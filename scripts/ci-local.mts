@@ -49,6 +49,13 @@ const steps: Step[] = [
     when: "gateway/package.json",
   },
   {
+    // PRD P11: the listed tokens bought, passed on and sold on forks of HSK Chain; hostile tokens refused
+    name: "Token safety fork tests",
+    cmd: pnpm,
+    args: ["--filter", "@daruma/gateway", "test:sim"],
+    when: "gateway/package.json",
+  },
+  {
     // the gateway's copy of the contracts' ABIs must equal what forge just built
     name: "ABIs in sync",
     cmd: pnpm,

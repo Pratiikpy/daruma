@@ -11,6 +11,7 @@ import { readTokens, type TokenInfo } from "./reads/pools.js";
 import { quoteTtlBlocks } from "./quote/maths.js";
 import { createSor } from "./quote/sor.js";
 import type { QuoteDeps } from "./quote/service.js";
+import { SafetyCache } from "./sim/safetyCache.js";
 import { verifyNetwork, type Check, type Readiness } from "./startup/verify.js";
 import { mandateVaultAbi, referenceFeedAbi } from "./abi/contracts.js";
 import { Engine } from "./engine/engine.js";
@@ -51,6 +52,8 @@ export class Gateway {
   private keeperInstance: Engine | null = null;
   private readonly timers: NodeJS.Timeout[] = [];
   private readonly locks: string[] = [];
+
+  private safetyCache: SafetyCache | null = null;
 
   constructor(
     readonly net: NetworkConfig,
@@ -186,6 +189,14 @@ export class Gateway {
 
   ready(): Readiness | null {
     return this.readiness;
+  }
+
+  /** The token safety verdicts (PRD P11), kept per pool. */
+  safety(): SafetyCache {
+    // one vector trades as the vault the agent's engine serves, when there is one
+    const vault = this.options.engine?.wiring.vault ?? this.options.keeper?.wiring.vault;
+    this.safetyCache ??= new SafetyCache(this.net, this.client, vault);
+    return this.safetyCache;
   }
 
   poolIndex(): PoolIndex | null {

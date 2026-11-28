@@ -10,6 +10,7 @@
     "test": "vitest run --dir test/unit",
     "test:live": "vitest run --dir test/live",
     "test:engine": "vitest run --dir test/engine",
+    "test:sim": "vitest run --dir test/sim",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

@@ -230,6 +230,18 @@ export function buildServer(gw: Gateway, options: ServerOptions = {}): FastifyIn
     },
   );
 
+  // PRD P11: the asset of a listed pool, bought, passed on and sold on a fork of the chain (src/sim/tokenSafety.ts)
+  app.get(
+    "/v1/pools/:address/safety",
+    { schema: { params: Type.Object({ address: AddressString }, { additionalProperties: false }) } },
+    async (req) => {
+      requireReady();
+      const pool = knownPool(gw, req.params.address);
+      const { safety, cached } = await gw.safety().get(pool);
+      return toJson({ chainId, cached, safety });
+    },
+  );
+
   app.get(
     "/v1/pools/:address/twap",
     {

@@ -66,6 +66,12 @@ class Recorder:
             raise RecordError("the snapshot does not hash to the hash it is recorded under")
         return self.ledger.append("reference", {"referenceHash": snap_hash, "reference": snap})
 
+    def safety(self, verdict: dict[str, Any], certified: bool, why: str) -> Entry:
+        """A token safety verdict (PRD P11) as the kernel took it: the gateway's evidence, and whether it certified."""
+        if "forkBlock" not in verdict or "vectors" not in verdict:
+            raise RecordError("a safety verdict carries its fork block and every vector")
+        return self.ledger.append("safety", {"verdict": verdict, "certified": certified, "why": why})
+
     def ruling(self, r: Ruling, snapshot_seq: int) -> Entry:
         self._expect(snapshot_seq, "snapshot", "factsHash", r.facts_hash)
         return self.ledger.append(
