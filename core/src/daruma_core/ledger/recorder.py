@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from daruma_core.hashing import content_hash
 from daruma_core.kernel.approval import Approval
 from daruma_core.kernel.kernel import facts_plain
 from daruma_core.kernel.types import Facts, Ruling
@@ -58,6 +59,12 @@ class Recorder:
     def snapshot(self, facts: Facts, facts_hash: str) -> Entry:
         """The facts a ruling was made on, whole, with the hash the ruling names."""
         return self.ledger.append("snapshot", {"factsHash": facts_hash, "facts": facts_plain(facts)})
+
+    def reference(self, snap: dict[str, Any], snap_hash: str) -> Entry:
+        """A world-reference snapshot: every book the fused price came from, which a visitor recomputes it from."""
+        if content_hash(snap) != snap_hash:
+            raise RecordError("the snapshot does not hash to the hash it is recorded under")
+        return self.ledger.append("reference", {"referenceHash": snap_hash, "reference": snap})
 
     def ruling(self, r: Ruling, snapshot_seq: int) -> Entry:
         self._expect(snapshot_seq, "snapshot", "factsHash", r.facts_hash)

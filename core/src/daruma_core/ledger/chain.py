@@ -42,8 +42,8 @@ from daruma_core.hashing import canonical_json
 
 GENESIS_PREV = "0" * 64
 KINDS = frozenset(
-    {"genesis", "snapshot", "view", "plan", "ruling", "approval", "decision", "intent", "fill", "settlement", "anchor",
-     "void"}
+    {"genesis", "snapshot", "reference", "view", "plan", "ruling", "approval", "decision", "intent", "fill",
+     "settlement", "anchor", "void"}
 )  # fmt: skip
 _SEQ = re.compile(r"0|[1-9][0-9]*")
 _HEX64 = re.compile(r"[0-9a-f]{64}")

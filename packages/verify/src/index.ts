@@ -39,6 +39,7 @@ export interface Anchored {
 const KINDS = new Set([
   "genesis",
   "snapshot",
+  "reference",
   "view",
   "plan",
   "ruling",

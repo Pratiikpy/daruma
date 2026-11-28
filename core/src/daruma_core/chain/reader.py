@@ -9,6 +9,7 @@ signatures are written out below; ``tests/test_reader.py`` checks each against t
 from __future__ import annotations
 
 import json
+import urllib.error
 import urllib.request
 from itertools import count
 from typing import Any
@@ -69,9 +70,16 @@ Block = int | str
 """A block by number, or by hash (``0x`` and 64 hex): a hash pins every read to one block even across a reorg."""
 
 
+TAGS = frozenset({"latest", "safe", "finalized"})
+
+
 def block_param(block: Block) -> Any:
-    """The JSON-RPC block parameter: a number, or an EIP-1898 hash that must still be canonical."""
+    """The JSON-RPC block parameter: a number, a tag, or an EIP-1898 hash that must still be canonical."""
     if isinstance(block, str):
+        if block in TAGS:
+            return block
+        if len(block) != 66 or not block.startswith("0x"):
+            raise ChainError(f"{block!r} is neither a block hash nor one of {sorted(TAGS)}")
         return {"blockHash": block, "requireCanonical": True}
     return hex(block)
 
@@ -103,9 +111,16 @@ class Rpc:
 
     def request(self, method: str, params: list[Any]) -> Any:
         body = json.dumps({"jsonrpc": "2.0", "id": next(self._ids), "method": method, "params": params}).encode()
-        req = urllib.request.Request(self.url, body, {"content-type": "application/json"})
-        with urllib.request.urlopen(req, timeout=self.timeout_s) as res:
-            answer = json.loads(res.read())
+        # HSK Chain's public RPC refuses Python's default User-Agent with 403 (found 2026-11-28): name ourselves
+        headers = {"content-type": "application/json", "user-agent": "daruma-core/0.1"}
+        req = urllib.request.Request(self.url, body, headers)
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout_s) as res:
+                answer = json.loads(res.read())
+        except urllib.error.HTTPError as error:
+            raise ChainError(f"{method}: HTTP {error.code} from the node") from error
+        except (OSError, ValueError) as error:
+            raise ChainError(f"{method}: {error}") from error
         if "error" in answer:
             err = answer["error"]
             data = err.get("data")

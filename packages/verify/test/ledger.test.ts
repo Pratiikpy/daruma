@@ -116,7 +116,8 @@ describe("what a forger without the key can and cannot do", () => {
     }
   });
 
-  it("a change at any byte of an entry is caught or makes the line unreadable", async () => {
+  // thousands of edited records, each verified in full: seconds of work, given a limit of its own
+  it("a change at any byte of an entry is caught or makes the line unreadable", { timeout: 60_000 }, async () => {
     const lines = text.split("\n").filter((l) => l !== "");
     for (const n of [0, 3, lines.length - 1]) {
       const line = lines[n] as string;
