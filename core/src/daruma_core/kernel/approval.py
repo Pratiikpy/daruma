@@ -32,7 +32,20 @@ _HEX = re.compile(r"0x[0-9a-fA-F]*")
 APPROVAL_KEY_BYTES = 32
 MAX_FEE_CEILING_WEI = 10**18
 KINDS = frozenset(
-    {"commit", "reveal", "settle", "swap", "heartbeat", "pauseEntries", "tighten", "stopOut", "checkpoint", "anchor"}
+    {
+        "commit",
+        "reveal",
+        "settle",
+        "swap",
+        "heartbeat",
+        "pauseEntries",
+        "tighten",
+        "stopOut",
+        "checkpoint",
+        "anchor",
+        "refUpdate",
+        "settleUnrevealed",
+    }
 )
 
 

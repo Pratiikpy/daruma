@@ -11,11 +11,21 @@ import { readTokens, type TokenInfo } from "./reads/pools.js";
 import { quoteTtlBlocks } from "./quote/maths.js";
 import { createSor } from "./quote/sor.js";
 import type { QuoteDeps } from "./quote/service.js";
-import { verifyNetwork, type Readiness } from "./startup/verify.js";
+import { verifyNetwork, type Check, type Readiness } from "./startup/verify.js";
+import { mandateVaultAbi, referenceFeedAbi } from "./abi/contracts.js";
 import { Engine } from "./engine/engine.js";
 import { Journal } from "./engine/journal.js";
-import type { Wiring } from "./engine/calls.js";
+import { AGENT_KINDS, KEEPER_KINDS, type Wiring } from "./engine/calls.js";
 import type { LocalAccount } from "viem";
+
+export interface EngineOptions {
+  readonly signer: LocalAccount;
+  readonly wiring: Omit<Wiring, "chainId" | "agent">;
+  readonly journalPath: string;
+  readonly owner: string;
+  /** The key approvals are signed with; without it any caller with the token could approve (tests only). */
+  readonly approvalKey?: Uint8Array;
+}
 
 export interface GatewayOptions {
   /** Where the pool index is kept between runs. */
@@ -24,15 +34,10 @@ export interface GatewayOptions {
   readonly withSor: boolean;
   /** Whether `start` brings the pool index up to date (a full first scan takes minutes). Default true. */
   readonly discoverOnStart?: boolean;
-  /** The transaction engine: the agent's key, the vault and book it may call, and where its journal lives. */
-  readonly engine?: {
-    readonly signer: LocalAccount;
-    readonly wiring: Omit<Wiring, "chainId" | "agent">;
-    readonly journalPath: string;
-    readonly owner: string;
-    /** The risk kernel's approval key; without it any caller with the token could approve (tests only). */
-    readonly approvalKey?: Uint8Array;
-  };
+  /** The agent's transaction engine: its key, the vault and book it may call, and where its journal lives. */
+  readonly engine?: EngineOptions;
+  /** The keeper's engine: its own key and journal, and the feed it writes (calls.ts KEEPER_KINDS). */
+  readonly keeper?: EngineOptions;
 }
 
 export class Gateway {
@@ -43,8 +48,9 @@ export class Gateway {
   private readonly sor: QuoteDeps["sor"];
   private scanning: Promise<void> | null = null;
   private engineInstance: Engine | null = null;
-  private engineTimer: NodeJS.Timeout | null = null;
-  private lock: string | null = null;
+  private keeperInstance: Engine | null = null;
+  private readonly timers: NodeJS.Timeout[] = [];
+  private readonly locks: string[] = [];
 
   constructor(
     readonly net: NetworkConfig,
@@ -57,7 +63,12 @@ export class Gateway {
 
   /** Verify the network, load the saved pool index, and bring it up to date in the background. */
   async start(): Promise<Readiness> {
-    this.readiness = await verifyNetwork(this.client);
+    const network = await verifyNetwork(this.client);
+    const keeper = await this.keeperWiring();
+    this.readiness =
+      keeper === null
+        ? network
+        : { ...network, ready: network.ready && keeper.ok, checks: [...network.checks, keeper] };
     this.index = await loadIndex(this.options.indexPath);
     if (this.readiness.ready) this.startEngine();
     if (this.options.discoverOnStart !== false) {
@@ -88,24 +99,69 @@ export class Gateway {
   }
 
   /** Start the engine's loop: one pass a block. Each pass's failure is recorded by the engine, never thrown here. */
+  /**
+   * The keeper's key is the one the feed names as its keeper, and the feed is the one the vault reads: otherwise
+   * every write would revert, or write a feed nothing reads. Checked on chain before the keeper's engine starts.
+   */
+  private async keeperWiring(): Promise<Check | null> {
+    const k = this.options.keeper;
+    if (k === undefined) return null;
+    const feed = k.wiring.feed;
+    if (feed === undefined) return { name: "keeper", ok: false, detail: "the keeper has no feed configured" };
+    try {
+      const [keeper, reference] = await Promise.all([
+        this.client.public.readContract({ address: feed, abi: referenceFeedAbi, functionName: "keeper" }),
+        this.client.public.readContract({ address: k.wiring.vault, abi: mandateVaultAbi, functionName: "REFERENCE" }),
+      ]);
+      if (getAddress(keeper as Address) !== getAddress(k.signer.address)) {
+        return { name: "keeper", ok: false, detail: `the feed's keeper is ${keeper as string}, not this key` };
+      }
+      if (getAddress(reference as Address) !== getAddress(feed)) {
+        return { name: "keeper", ok: false, detail: `the vault reads the feed ${reference as string}, not ${feed}` };
+      }
+      return { name: "keeper", ok: true, detail: "the key is the feed's keeper, and the vault reads that feed" };
+    } catch (error) {
+      return { name: "keeper", ok: false, detail: `the keeper's wiring could not be read: ${String(error)}` };
+    }
+  }
+
+  /** The keeper's engine, when a keeper key is configured. */
+  keeperEngine(): Engine | null {
+    return this.keeperInstance;
+  }
+
+  /** Start both engines that are configured: the agent's and the keeper's, each with its own key and journal. */
   private startEngine(): void {
-    const e = this.options.engine;
-    if (e === undefined) return;
-    this.lock = takeKeyLock(this.net.chainId, e.signer.address);
+    const a = this.options.engine;
+    if (a !== undefined) this.engineInstance = this.startOne(a, AGENT_KINDS);
+    const k = this.options.keeper;
+    if (k !== undefined) this.keeperInstance = this.startOne(k, KEEPER_KINDS);
+  }
+
+  /** One engine's loop: one pass a block. Each pass's failure is recorded by the engine, never thrown here. */
+  private startOne(e: EngineOptions, kinds: ReadonlySet<string>): Engine {
+    this.locks.push(takeKeyLock(this.net.chainId, e.signer.address));
     const journal = new Journal(e.journalPath, `${this.net.chainId}:${e.signer.address}`, e.owner);
-    this.engineInstance = new Engine({
+    const engine = new Engine({
       client: this.client,
       journal,
-      wiring: { chainId: this.net.chainId, agent: e.signer.address, vault: e.wiring.vault, book: e.wiring.book },
+      wiring: {
+        chainId: this.net.chainId,
+        agent: e.signer.address,
+        vault: e.wiring.vault,
+        book: e.wiring.book,
+        ...(e.wiring.feed === undefined ? {} : { feed: e.wiring.feed }),
+      },
       signer: e.signer,
+      kinds,
       ...(e.approvalKey === undefined ? {} : { approvalKey: e.approvalKey }),
     });
     let running = false;
-    this.engineTimer = setInterval(
+    const timer = setInterval(
       () => {
-        if (running || this.engineInstance === null) return;
+        if (running) return;
         running = true;
-        this.engineInstance
+        engine
           .tick()
           .catch((error: unknown) =>
             journal.event("engine.pass-failed", { error: error instanceof Error ? error.message : String(error) }),
@@ -116,13 +172,16 @@ export class Gateway {
       },
       Math.min(5_000, Math.max(500, this.blockTimeMs())),
     );
-    this.engineTimer.unref();
+    timer.unref();
+    this.timers.push(timer);
+    return engine;
   }
 
   stop(): void {
-    if (this.engineTimer !== null) clearInterval(this.engineTimer);
+    for (const t of this.timers) clearInterval(t);
     this.engineInstance?.journal.close();
-    if (this.lock !== null) releaseKeyLock(this.lock);
+    this.keeperInstance?.journal.close();
+    for (const lock of this.locks) releaseKeyLock(lock);
   }
 
   ready(): Readiness | null {

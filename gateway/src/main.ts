@@ -9,6 +9,10 @@
 //   GATEWAY_APPROVAL_KEY_FILE  a file holding APPROVAL_KEY=<64 hex>: the key the risk kernel signs approvals with;
 //                     required with the engine. GATEWAY_TOKEN is required with the engine too.
 //   GATEWAY_JOURNAL   the engine's journal (default data/journal-<chain id>.sqlite beside the gateway)
+//   GATEWAY_KEEPER_KEY_FILE  a file holding KEEPER_PRIVATE_KEY=0x...; with GATEWAY_FEED (and the vault and book) it
+//                     turns on the keeper's own engine, under /v1/keeper. It needs GATEWAY_KEEPER_APPROVAL_KEY_FILE
+//                     (APPROVAL_KEY=<64 hex>, the keeper's own, never the risk kernel's) and the token.
+//   GATEWAY_KEEPER_JOURNAL  the keeper engine's journal (default data/keeper-<chain id>.sqlite)
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { hostname } from "node:os";
@@ -45,6 +49,37 @@ function engineOptions(env: NodeJS.ProcessEnv, chainId: number) {
   };
 }
 
+/** The keeper engine's settings from the environment, or undefined when no keeper key is configured. */
+function keeperOptions(env: NodeJS.ProcessEnv, chainId: number) {
+  const keyFile = env.GATEWAY_KEEPER_KEY_FILE;
+  if (keyFile === undefined) return undefined;
+  if (env.GATEWAY_VAULT === undefined || env.GATEWAY_BOOK === undefined || env.GATEWAY_FEED === undefined) {
+    throw new Error("the keeper needs GATEWAY_VAULT, GATEWAY_BOOK and GATEWAY_FEED beside GATEWAY_KEEPER_KEY_FILE");
+  }
+  const approvalFile = env.GATEWAY_KEEPER_APPROVAL_KEY_FILE;
+  if (approvalFile === undefined) throw new Error("the keeper needs GATEWAY_KEEPER_APPROVAL_KEY_FILE");
+  const key = secretFrom(keyFile, "KEEPER_PRIVATE_KEY", /^0x[0-9a-fA-F]{64}$/);
+  const approvalKey = Buffer.from(secretFrom(approvalFile, "APPROVAL_KEY", /^[0-9a-fA-F]{64}$/), "hex");
+  if (env.GATEWAY_APPROVAL_KEY_FILE !== undefined) {
+    const agentKey = secretFrom(env.GATEWAY_APPROVAL_KEY_FILE, "APPROVAL_KEY", /^[0-9a-fA-F]{64}$/);
+    if (agentKey.toLowerCase() === approvalKey.toString("hex")) {
+      throw new Error("the keeper's approval key must not be the risk kernel's: each key approves its own calls");
+    }
+  }
+  return {
+    signer: privateKeyToAccount(key as Hex),
+    wiring: {
+      vault: getAddress(env.GATEWAY_VAULT.toLowerCase()),
+      book: getAddress(env.GATEWAY_BOOK.toLowerCase()),
+      feed: getAddress(env.GATEWAY_FEED.toLowerCase()),
+    },
+    journalPath:
+      env.GATEWAY_KEEPER_JOURNAL ?? fileURLToPath(new URL(`../data/keeper-${chainId}.sqlite`, import.meta.url)),
+    owner: `${hostname()}:${process.pid}:${randomUUID()}`,
+    approvalKey,
+  };
+}
+
 /** One `NAME=value` line from a secrets file, checked against its shape; never logged. */
 function secretFrom(file: string, name: string, shape: RegExp): string {
   const line = readFileSync(file, "utf8")
@@ -66,7 +101,8 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
   }
   const indexPath = fileURLToPath(new URL(`../.cache/pools-${net.chainId}.json`, import.meta.url));
   const engine = engineOptions(env, net.chainId);
-  if (engine !== undefined && (token === undefined || token.length < 32)) {
+  const keeper = keeperOptions(env, net.chainId);
+  if ((engine !== undefined || keeper !== undefined) && (token === undefined || token.length < 32)) {
     throw new Error(
       "the engine signs with the agent key: it needs GATEWAY_TOKEN of at least 32 characters, even on localhost",
     );
@@ -75,6 +111,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
     indexPath,
     withSor: env.GATEWAY_SOR !== "0",
     ...(engine === undefined ? {} : { engine }),
+    ...(keeper === undefined ? {} : { keeper }),
   });
   const readiness = await gw.start();
   log("ready", { chainId: net.chainId, ready: readiness.ready, checks: readiness.checks });

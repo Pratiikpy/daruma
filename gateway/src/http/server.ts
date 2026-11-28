@@ -357,6 +357,8 @@ export function buildServer(gw: Gateway, options: ServerOptions = {}): FastifyIn
   );
 
   registerIntentRoutes(app, () => gw.engine(), chainId);
+  // the keeper's own engine: its own key, journal and calls (calls.ts KEEPER_KINDS)
+  registerIntentRoutes(app, () => gw.keeperEngine(), chainId, "/v1/keeper");
   return app;
 }
 

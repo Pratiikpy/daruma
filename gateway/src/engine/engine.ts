@@ -12,9 +12,17 @@
 // defect that made Kairos buy twice (research/harvest/own-kairos.md section 8, defect 5).
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { decodeErrorResult, keccak256, type Address, type Hex, type LocalAccount, type TransactionReceipt } from "viem";
-import { decisionBookAbi, mandateVaultAbi } from "../abi/contracts.js";
+import { decisionBookAbi, mandateVaultAbi, referenceFeedAbi } from "../abi/contracts.js";
 import type { ChainClient } from "../chain/client.js";
-import { buildCall, termsFromJson, termsToJson, verifyBeforeSigning, type Terms, type Wiring } from "./calls.js";
+import {
+  AGENT_KINDS,
+  buildCall,
+  termsFromJson,
+  termsToJson,
+  verifyBeforeSigning,
+  type Terms,
+  type Wiring,
+} from "./calls.js";
 import {
   bumpedFees,
   DEFAULT_FEES,
@@ -79,6 +87,8 @@ export interface EngineDeps {
    */
   readonly approvalKey?: Uint8Array;
   readonly maxFeeCeilingWei?: bigint;
+  /** The calls this engine's key may make (calls.ts AGENT_KINDS or KEEPER_KINDS); the agent's by default. */
+  readonly kinds?: ReadonlySet<string>;
   /** Called at the named gaps between steps; a test throws here to stop the process (K1 to K10). */
   readonly crash?: (point: string) => void;
   readonly leaseMs?: number;
@@ -220,6 +230,9 @@ export class Engine {
     }
     if (this.halted() !== undefined) throw new Error(`HALTED: ${this.halted() ?? ""}`);
     if (a.terms.kind === "cancel") throw new Error("INVALID_PARAMS: a cancel is asked for with requestCancel");
+    if (!(this.d.kinds ?? AGENT_KINDS).has(a.terms.kind)) {
+      throw new Error(`INVALID_PARAMS: this key may not make a ${a.terms.kind} call`);
+    }
     const max = this.d.maxFeeCeilingWei ?? MAX_FEE_CEILING_WEI;
     if (a.feeCeilingWei <= 0n || a.feeCeilingWei > max) {
       throw new Error(`INVALID_PARAMS: the fee ceiling must be from 1 to ${max} wei`);
@@ -863,7 +876,7 @@ function short(s: string): string {
   return s.split("\n")[0]?.slice(0, 200) ?? "";
 }
 
-/** The vault's or the book's named error from a failed call, or null when the failure was not a revert. */
+/** The vault's, the book's or the feed's named error from a failed call, or null when it was not a revert. */
 export function revertReason(error: unknown): string | null {
   const walk = (e: unknown): Hex | null => {
     if (e === null || typeof e !== "object") return null;
@@ -876,7 +889,7 @@ export function revertReason(error: unknown): string | null {
   const data = walk(error);
   const text = message(error);
   if (data !== null && data.length >= 10) {
-    for (const abi of [mandateVaultAbi, decisionBookAbi]) {
+    for (const abi of [mandateVaultAbi, decisionBookAbi, referenceFeedAbi]) {
       try {
         const d = decodeErrorResult({ abi, data });
         return `${d.errorName}(${(d.args ?? []).map((x) => String(x)).join(", ")})`;

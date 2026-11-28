@@ -19,7 +19,7 @@ from typing import Any
 
 from eth_abi.abi import encode
 
-from daruma_core.chain.reader import Reverted, Rpc, selector
+from daruma_core.chain.reader import ChainError, Reverted, Rpc, selector
 
 MAINNET_RPC = "https://mainnet.hsk.xyz"
 FORK_BLOCK = 30_751_000
@@ -133,7 +133,7 @@ def start(port: int) -> Fork:
         try:
             rpc.request("eth_chainId", [])
             break
-        except OSError:
+        except (OSError, ChainError):  # not listening yet
             time.sleep(0.5)
     else:
         proc.terminate()

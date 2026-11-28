@@ -314,6 +314,8 @@ describe("approvals the risk kernel mints", () => {
         "stopOut",
         "checkpoint",
         "anchor",
+        "refUpdate",
+        "settleUnrevealed",
       ]),
     );
   });

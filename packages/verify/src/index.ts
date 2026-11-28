@@ -49,6 +49,7 @@ const KINDS = new Set([
   "fill",
   "settlement",
   "anchor",
+  "keeper",
   "void",
 ]);
 

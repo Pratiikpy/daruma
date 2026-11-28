@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.request
+from dataclasses import dataclass
 from itertools import count
 from typing import Any
 
@@ -18,8 +19,9 @@ from eth_abi.abi import decode, encode
 from eth_abi.exceptions import DecodingError
 from eth_hash.auto import keccak
 
-from daruma_core.chain.pricing import PositionView
+from daruma_core.chain.pricing import PositionView, StopReason
 from daruma_core.chain.vault import Mandate, PoolConfig, Trade
+from daruma_core.keeper.duties import FeedState, OpenDecision, Position
 from daruma_core.kernel.types import PoolFacts, Simulation, SimulationStage, VaultFacts
 from daruma_core.ledger.anchors import Anchored, BookState
 
@@ -308,3 +310,87 @@ def read_book_state(rpc: Rpc, book: str, block: Block) -> BookState:
     (root,) = call_view(rpc, book, "lastRoot", (), ("bytes32",), (), block)
     (last,) = call_view(rpc, book, "lastAnchoredRecord", (), ("uint64",), (), block)
     return BookState(anchor_count=int(count), last_root="0x" + root.hex(), last_anchored_record=int(last))
+
+
+DECISION_TUPLE = (
+    "(bytes32,bytes32,uint64,uint64,uint8,bool,bool,bool,bool,bool,(address,bool,int24,uint16,uint32,bool),int24,int24,"
+    "int24,uint32)"
+)
+STATUS = {1: "committed", 2: "revealed", 3: "settled", 4: "unrevealed"}
+
+
+@dataclass(frozen=True)
+class KeeperFacts:
+    """What the keeper reads at one block: the feed for the pool, the book's open decisions, the vault's day, every
+    listed position with its fired exit, and what the watch alerts need."""
+
+    feed: FeedState
+    open_decisions: list[OpenDecision]
+    oldest_open: int
+    vault_day: int
+    positions: list[Position]
+    agent_heartbeat: int
+    heartbeat_timeout: int
+    spot_tick: int
+    ref_tick: int
+    ref_fresh: bool
+    max_ref_dev: int
+
+
+def read_keeper_facts(rpc: Rpc, vault: str, pool: str, block: Block, max_open: int = 2_048) -> KeeperFacts:
+    """Every open decision from the oldest open one, read in full (a decision never revealed holds ``oldestOpen`` for
+    eight days, so a fixed window would leave later ones unread); and for each position, whether the vault would take
+    ``stopOut`` from the keeper now."""
+    (feed_addr,) = view(rpc, vault, "REFERENCE", block)
+    (book,) = view(rpc, vault, "BOOK", block)
+    cfg = call_view(rpc, feed_addr, "configOf", ("address",), ("bool", "uint24", "uint24", "uint32", "uint32"),
+                    (pool,), block)  # fmt: skip
+    ref = call_view(rpc, feed_addr, "refOf", ("address",), ("int24", "uint64", "uint24"), (pool,), block)
+    ref_tick, _, ref_fresh = view(rpc, feed_addr, "read", block, pool)
+    feed = FeedState(bool(cfg[0]), int(cfg[1]), int(cfg[2]), int(cfg[3]), int(cfg[4]), int(ref[0]), int(ref[1]),
+                     int(ref[2]))  # fmt: skip
+    (count,) = call_view(rpc, book, "count", (), ("uint256",), (), block)
+    oldest, _ = call_view(rpc, book, "oldestOpen", (), ("uint256", "uint64"), (), block)
+    decisions: list[OpenDecision] = []
+    for i in range(int(oldest), min(int(count), int(oldest) + max_open)):
+        (d,) = call_view(rpc, book, "decision", ("uint256",), (DECISION_TUPLE,), (i,), block)
+        status = STATUS.get(int(d[4]), "none")
+        if status in {"committed", "revealed"}:
+            decisions.append(OpenDecision(i, status, int(d[3]), int(d[10][4])))
+    (day,) = call_view(rpc, vault, "day", (), ("uint64",), (), block)
+    (m,) = view(rpc, vault, "currentMandate", block)
+    mandate = Mandate(*m)
+    risk = view(rpc, vault, "riskState", block)
+    (n_pools,) = call_view(rpc, vault, "poolCount", (), ("uint256",), (), block)
+    positions: list[Position] = []
+    for i in range(int(n_pools)):
+        (p,) = call_view(rpc, vault, "poolList", ("uint256",), ("address",), (i,), block)
+        (cfg_p,) = view(rpc, vault, "pools", block, p)
+        asset = str(cfg_p[0])
+        qty = int(view(rpc, vault, "positions", block, asset)[0])
+        (reason,) = call_view(rpc, vault, "stopStatus", ("address",), ("uint8",), (asset,), block)
+        refused = ""
+        if qty > 0 and int(reason) != 0:
+            refused = _stop_refusal(rpc, feed_addr, p, mandate, block)
+        positions.append(Position(asset, qty, StopReason(int(reason)), refused))
+    slot0 = call_view(rpc, pool, "slot0", *POOL_VIEWS["slot0"], (), block)
+    return KeeperFacts(feed, decisions, int(oldest), int(day), positions, int(risk[10]), mandate.heartbeat_timeout,
+                       int(slot0[1]), int(ref_tick), bool(ref_fresh), mandate.max_ref_dev_bps)  # fmt: skip
+
+
+def _stop_refusal(rpc: Rpc, feed: str, pool: str, mandate: Mandate, block: Block) -> str:
+    """Why ``VaultLedger.stopOut`` would refuse a caller who is not the owner, or empty: the world price must be
+    fresh, the TWAP within the exit band of it, and spot within the exit band of the TWAP."""
+    tick, _, fresh = view(rpc, feed, "read", block, pool)
+    if not fresh:
+        return "the world price is stale (ReferenceStale)"
+    twap = mean_tick(rpc, pool, mandate.twap_window, block)
+    if twap is None:
+        return "the pool has no TWAP (TwapUnavailable)"
+    band = mandate.exit_slip_bps
+    if abs(twap - int(tick)) > band:
+        return f"the TWAP is {twap - int(tick)} ticks from the world, band {band} (PoolOffReference)"
+    spot = int(call_view(rpc, pool, "slot0", *POOL_VIEWS["slot0"], (), block)[1])
+    if abs(spot - twap) > band:
+        return f"spot is {spot - twap} ticks from the TWAP, band {band} (SpotOffAnchor)"
+    return ""

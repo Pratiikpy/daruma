@@ -72,6 +72,15 @@ const TermsSchema = Type.Union([
     { additionalProperties: false },
   ),
   Type.Object({ kind: Type.Literal("settle"), id: Uint }, { additionalProperties: false }),
+  Type.Object({ kind: Type.Literal("settleUnrevealed"), id: Uint }, { additionalProperties: false }),
+  Type.Object(
+    {
+      kind: Type.Literal("refUpdate"),
+      pool: Address,
+      tick: Type.Integer({ minimum: -887_272, maximum: 887_272 }),
+    },
+    { additionalProperties: false },
+  ),
   Type.Object(
     {
       kind: Type.Literal("swap"),
@@ -124,6 +133,10 @@ export function termsFromRequest(t: Static<typeof TermsSchema>): Terms {
       };
     case "settle":
       return { kind: "settle", id: BigInt(t.id) };
+    case "settleUnrevealed":
+      return { kind: "settleUnrevealed", id: BigInt(t.id) };
+    case "refUpdate":
+      return { kind: "refUpdate", pool: getAddress(t.pool.toLowerCase()), tick: t.tick };
     case "swap":
       return {
         kind: "swap",
@@ -188,15 +201,20 @@ const MAX_STREAMS = 16;
 /** Events written per pass at most, so one stream far behind cannot hold the process. */
 const STREAM_BATCH = 500;
 
-export function registerIntentRoutes(app: FastifyInstance, engine: () => Engine | null, chainId: number): void {
+export function registerIntentRoutes(
+  app: FastifyInstance,
+  engine: () => Engine | null,
+  chainId: number,
+  prefix = "/v1",
+): void {
   const typed = app.withTypeProvider<TypeBoxTypeProvider>();
   const need = (): Engine => {
     const e = engine();
-    if (e === null) throw new Error("NOT_READY: no agent key is configured; the engine is off");
+    if (e === null) throw new Error(`NOT_READY: no key is configured for ${prefix}; that engine is off`);
     return e;
   };
 
-  typed.post("/v1/intents", { schema: { body: SubmitSchema } }, async (req, reply) => {
+  typed.post(`${prefix}/intents`, { schema: { body: SubmitSchema } }, async (req, reply) => {
     const e = need();
     const key = req.headers["idempotency-key"];
     if (key !== req.body.approvalId)
@@ -213,7 +231,7 @@ export function registerIntentRoutes(app: FastifyInstance, engine: () => Engine 
   });
 
   typed.get(
-    "/v1/intents/:id",
+    `${prefix}/intents/:id`,
     { schema: { params: Type.Object({ id: Bytes32 }, { additionalProperties: false }) } },
     async (req) => {
       const e = need();
@@ -231,7 +249,7 @@ export function registerIntentRoutes(app: FastifyInstance, engine: () => Engine 
   );
 
   typed.get(
-    "/v1/intents",
+    `${prefix}/intents`,
     {
       schema: {
         querystring: Type.Object(
@@ -253,7 +271,7 @@ export function registerIntentRoutes(app: FastifyInstance, engine: () => Engine 
   );
 
   typed.post(
-    "/v1/intents/:id/cancel",
+    `${prefix}/intents/:id/cancel`,
     { schema: { params: Type.Object({ id: Bytes32 }, { additionalProperties: false }) } },
     async (req, reply) => {
       const intent = need().requestCancel(req.params.id);
@@ -263,7 +281,7 @@ export function registerIntentRoutes(app: FastifyInstance, engine: () => Engine 
   );
 
   typed.get(
-    "/v1/events",
+    `${prefix}/events`,
     {
       schema: {
         querystring: Type.Object(

@@ -2,7 +2,7 @@
 // exactly what was approved (invariant I4 of research/harvest/CHAIN_LAYER_SPEC.md). The agent key can reach two
 // contracts, the vault and the decision book, plus a zero-value transfer to itself to retire a nonce (I10).
 import { decodeFunctionData, encodeFunctionData, getAddress, type Address, type Hex } from "viem";
-import { decisionBookAbi, mandateVaultAbi } from "../abi/contracts.js";
+import { decisionBookAbi, mandateVaultAbi, referenceFeedAbi } from "../abi/contracts.js";
 
 export interface TradeTerms {
   readonly pool: Address;
@@ -59,6 +59,10 @@ export type Terms =
       readonly text: string;
     }
   | { readonly kind: "settle"; readonly id: bigint }
+  /** Score a decision never revealed, after the reveal grace (anyone may). */
+  | { readonly kind: "settleUnrevealed"; readonly id: bigint }
+  /** Write the world reference for a pool (the keeper alone may, within the feed's bounds). */
+  | { readonly kind: "refUpdate"; readonly pool: Address; readonly tick: number }
   | { readonly kind: "swap"; readonly trade: TradeTerms }
   | { readonly kind: "heartbeat" }
   /** Sell up to `maxSliceIn` of a position whose exit rule has fired, at the vault's exit band (anyone may). */
@@ -73,10 +77,38 @@ export type Terms =
 
 export interface Wiring {
   readonly chainId: number;
+  /** The key this engine signs with: the agent's, or the keeper's. */
   readonly agent: Address;
   readonly vault: Address;
   readonly book: Address;
+  /** The reference feed, which only the keeper writes. */
+  readonly feed?: Address;
 }
+
+/** The calls the agent's key may make. */
+export const AGENT_KINDS: ReadonlySet<string> = new Set([
+  "commit",
+  "reveal",
+  "settle",
+  "swap",
+  "heartbeat",
+  "pauseEntries",
+  "tighten",
+  "stopOut",
+  "checkpoint",
+  "anchor",
+  "cancel",
+]);
+
+/** The calls the keeper's key may make: the reference, settlements, stops anyone may take, and the day. */
+export const KEEPER_KINDS: ReadonlySet<string> = new Set([
+  "refUpdate",
+  "settle",
+  "settleUnrevealed",
+  "stopOut",
+  "checkpoint",
+  "cancel",
+]);
 
 export interface BuiltCall {
   readonly to: Address;
@@ -113,6 +145,20 @@ export function buildCall(w: Wiring, t: Terms): BuiltCall {
         value: 0n,
         data: encodeFunctionData({ abi: decisionBookAbi, functionName: "settle", args: [t.id] }),
       };
+    case "settleUnrevealed":
+      return {
+        to: w.book,
+        value: 0n,
+        data: encodeFunctionData({ abi: decisionBookAbi, functionName: "settleUnrevealed", args: [t.id] }),
+      };
+    case "refUpdate": {
+      if (w.feed === undefined) throw new Error("this engine has no reference feed to write");
+      return {
+        to: w.feed,
+        value: 0n,
+        data: encodeFunctionData({ abi: referenceFeedAbi, functionName: "update", args: [t.pool, t.tick] }),
+      };
+    }
     case "swap":
       return {
         to: w.vault,
@@ -209,7 +255,11 @@ export function verifyBeforeSigning(w: Wiring, t: Terms, req: SignRequest, feeCe
     if (req.data !== "0x") throw new TermsMismatchError("a cancel carries no data");
     return;
   }
-  const abi = eq(expected.to, w.vault) ? mandateVaultAbi : decisionBookAbi;
+  const abi = eq(expected.to, w.vault)
+    ? mandateVaultAbi
+    : w.feed !== undefined && eq(expected.to, w.feed)
+      ? referenceFeedAbi
+      : decisionBookAbi;
   let decoded: { functionName: string; args?: readonly unknown[] };
   try {
     decoded = decodeFunctionData({ abi, data: req.data }) as { functionName: string; args?: readonly unknown[] };
