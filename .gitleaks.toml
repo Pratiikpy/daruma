@@ -1,0 +1,16 @@
+# The secrets scan covers what can be committed. Installed dependencies are not committed and carry test fixtures
+# that look like keys, so they are left out; everything else uses gitleaks' default rules.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "installed dependencies and build output"
+paths = ['''node_modules''', '''contracts[\/](lib|out|cache)''', '''\.venv''']
+
+# An EVM private key is 32 bytes of hex. A transaction or record hash has the same shape, so the rule fires only when
+# the value sits beside a word that names a key.
+[[rules]]
+id = "evm-private-key"
+description = "EVM private key near a key-like name"
+regex = '''(?i)(private[_ -]?key|priv[_ -]?key|secret|mnemonic|seed|deployer[_ -]?key|agent[_ -]?key|signer[_ -]?key|_KEY)["'\s:=]{1,5}(0x)?[a-f0-9]{64}\b'''
+keywords = ["key", "secret", "mnemonic", "seed"]

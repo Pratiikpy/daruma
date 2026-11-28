@@ -1,0 +1,21 @@
+node_modules/
+dist/
+.env
+.env.*
+*.log
+coverage/
+# Foundry
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+# keys and local state never enter the repository
+.secrets/
+*.key
+# agents' working copies of the repo
+.claude/

@@ -1,0 +1,66 @@
+/**
+ * `pnpm ci:local`: the same steps as `.github/workflows/ci.yml`, run on this machine. The contract and Python steps
+ * run once their projects exist (`contracts/foundry.toml`, `core/pyproject.toml`); until then they are reported as
+ * not present, never as passed.
+ */
+
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
+
+interface Step {
+  name: string;
+  cmd: string;
+  args: string[];
+  cwd?: string;
+  when?: string;
+}
+
+const steps: Step[] = [
+  { name: "Type check", cmd: pnpm, args: ["typecheck"] },
+  { name: "Lint and format", cmd: pnpm, args: ["lint"] },
+  { name: "Tests", cmd: pnpm, args: ["test"] },
+  { name: "Contract tests", cmd: "forge", args: ["test"], cwd: "contracts", when: "contracts/foundry.toml" },
+  {
+    name: "Python lint",
+    cmd: "uv",
+    args: ["run", "--frozen", "ruff", "check", "."],
+    cwd: "core",
+    when: "core/pyproject.toml",
+  },
+  { name: "Python types", cmd: "uv", args: ["run", "--frozen", "mypy", "."], cwd: "core", when: "core/pyproject.toml" },
+  {
+    name: "Python tests",
+    cmd: "uv",
+    args: ["run", "--frozen", "pytest", "-q"],
+    cwd: "core",
+    when: "core/pyproject.toml",
+  },
+  { name: "Claims", cmd: pnpm, args: ["claims:check"] },
+  { name: "Secrets scan", cmd: pnpm, args: ["secrets:scan"] },
+];
+
+let failed = 0;
+for (const s of steps) {
+  if (s.when && !existsSync(join(root, s.when))) {
+    console.log(`NOT PRESENT  ${s.name} (${s.when} does not exist yet)`);
+    continue;
+  }
+  const started = Date.now();
+  const r = spawnSync(s.cmd, s.args, {
+    cwd: join(root, s.cwd ?? ""),
+    encoding: "utf8",
+    // pnpm is a .cmd script on Windows, which only a shell can start; its arguments here are fixed strings
+    shell: s.cmd.endsWith(".cmd"),
+  });
+  const ok = r.status === 0;
+  if (!ok) failed++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${s.name} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+  if (!ok) console.log(`${r.stdout ?? ""}${r.stderr ?? ""}`.trim().split(/\r?\n/).slice(-25).join("\n"));
+}
+console.log(failed ? `\n${failed} step(s) failed` : "\nAll present steps passed");
+process.exit(failed ? 1 : 0);

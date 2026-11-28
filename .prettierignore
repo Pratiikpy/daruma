@@ -1,0 +1,15 @@
+# generated or vendored: written by tools, never by hand
+node_modules
+dist
+**/coverage
+contracts/lib
+contracts/out
+contracts/cache
+.claude
+.venv
+# formatted by their own tools
+*.md
+*.json
+*.html
+*.yml
+*.yaml
