@@ -9,10 +9,10 @@ from collections.abc import Iterator
 import pytest
 
 from daruma_core.chain.pricing import StopReason
-from daruma_core.chain.reader import STATUS, read_keeper_facts, read_vault
+from daruma_core.chain.reader import STATUS, KeeperFacts, read_keeper_facts, read_vault
 from daruma_core.chain.vault import Trade
 from daruma_core.keeper.duties import KeeperState, Target, day_duty, reference_duty, settlement_duty, stop_duty
-from daruma_core.kernel.approval import approve_swap, derive_trade
+from daruma_core.kernel.approval import Approval, approve_swap, derive_trade
 from daruma_core.kernel.kernel import rule
 from daruma_core.kernel.types import Proposal, SimulationStage
 from fork import ACCOUNTS, POOL, Fork, calldata, start
@@ -46,29 +46,29 @@ def _send(fork: Fork, terms: dict[str, object]) -> None:
         raise AssertionError(f"the keeper never makes a {kind} call")
 
 
-def _facts_now(fork: Fork) -> tuple[int, object]:
+def _facts_now(fork: Fork) -> tuple[int, KeeperFacts]:
     head, now = fork.head()
-    return now, read_keeper_facts(fork.rpc, fork.vault, POOL, head)
+    return now, read_keeper_facts(fork.rpc, fork.vault, head)
 
 
 def test_the_reference_moves_toward_the_world_inside_the_feeds_bounds(fork: Fork) -> None:
     now, facts = _facts_now(fork)
-    start_tick = facts.feed.tick  # type: ignore[attr-defined]
+    start_tick = facts.pool(POOL).feed.tick
     world = start_tick + 700  # further than one step of 500
-    acts, alerts = reference_duty(POOL, facts.feed, Target(world, "ok", "test"), now)  # type: ignore[attr-defined]
+    acts, alerts = reference_duty(POOL, facts.pool(POOL).feed, Target(world, "ok", "test"), now)
     assert acts[0].terms["tick"] == start_tick + 500 and any("allows" in a.reason for a in alerts)
     _send(fork, acts[0].terms)
     now, facts = _facts_now(fork)
-    assert facts.feed.tick == start_tick + 500  # type: ignore[attr-defined]
+    assert facts.pool(POOL).feed.tick == start_tick + 500
     # the hourly budget of 2000 is not yet spent: the rest of the way in the next step
-    acts, _ = reference_duty(POOL, facts.feed, Target(world, "ok", "test"), now)  # type: ignore[attr-defined]
+    acts, _ = reference_duty(POOL, facts.pool(POOL).feed, Target(world, "ok", "test"), now)
     _send(fork, acts[0].terms)
     now, facts = _facts_now(fork)
-    assert facts.feed.tick == world  # type: ignore[attr-defined]
+    assert facts.pool(POOL).feed.tick == world
     # back to the pool's own price for the trades below
     for _ in range(3):
         _, f2 = _facts_now(fork)
-        acts, _ = reference_duty(POOL, f2.feed, Target(f2.spot_tick, "ok", "test"), now)  # type: ignore[attr-defined]
+        acts, _ = reference_duty(POOL, f2.pool(POOL).feed, Target(f2.pool(POOL).spot_tick, "ok", "test"), now)
         if acts:
             _send(fork, acts[0].terms)
 
@@ -79,11 +79,13 @@ def test_a_decision_is_settled_in_its_window_and_the_day_is_rolled(fork: Fork) -
     decision_id = _decide(fork, trade, b"settle-me")
     fork.warp(3_601)  # the note's horizon is an hour; nobody touches the feed meanwhile: a calm market
     now, facts = _facts_now(fork)
-    acts, _ = settlement_duty(facts.open_decisions, now)  # type: ignore[attr-defined]
+    acts, _ = settlement_duty(facts.open_decisions, now)
     mine = [a for a in acts if a.terms["id"] == decision_id]
     assert mine and mine[0].terms["kind"] == "settle"
     # the keeper writes the reference first in a pass with a settlement due, even for no move (review finding 2)
-    ref, _ = reference_duty(POOL, facts.feed, Target(facts.feed.tick, "ok", "calm"), now, settle_due=True)  # type: ignore[attr-defined]
+    ref, _ = reference_duty(
+        POOL, facts.pool(POOL).feed, Target(facts.pool(POOL).feed.tick, "ok", "calm"), now, settle_due=True
+    )
     assert ref, "a settlement due forces a write"
     _send(fork, ref[0].terms)
     _send(fork, mine[0].terms)
@@ -95,11 +97,11 @@ def test_a_decision_is_settled_in_its_window_and_the_day_is_rolled(fork: Fork) -
     assert d[7] is True, "scored on a world price written near its horizon"
     fork.warp(86_400)
     now, facts = _facts_now(fork)
-    roll = day_duty(facts.vault_day, now)  # type: ignore[attr-defined]
+    roll = day_duty(facts.vault_day, now)
     assert roll and roll[0].terms == {"kind": "checkpoint"}
     _send(fork, roll[0].terms)
     now, facts = _facts_now(fork)
-    assert facts.vault_day == now // 86_400  # type: ignore[attr-defined]
+    assert facts.vault_day == now // 86_400
 
 
 def test_a_silent_agents_position_is_closed_out_by_the_keeper(fork: Fork) -> None:
@@ -123,7 +125,7 @@ def test_a_silent_agents_position_is_closed_out_by_the_keeper(fork: Fork) -> Non
     fork.warp(7_300)
     fork.refresh_reference()  # the keeper keeps the world price fresh, as its reference duty does
     now, facts = _facts_now(fork)
-    whsk = [x for x in facts.positions if x.qty > 0]  # type: ignore[attr-defined]
+    whsk = [x for x in facts.positions if x.qty > 0]
     assert whsk and whsk[0].stop is StopReason.DEAD_MAN
     acts, _, _ = stop_duty(whsk, KeeperState(), now)
     assert acts and acts[0].terms["kind"] == "stopOut"
@@ -142,7 +144,7 @@ def test_one_keeper_pass_reads_mints_submits_and_records(fork: Fork, tmp_path: o
     from daruma_core.kernel.approval import approval_id
     from daruma_core.ledger.chain import Ledger, Signer, verify_directory
 
-    sent: list[object] = []
+    sent: list[Approval] = []
 
     class Gateway:
         """Records what it is sent; every intent stays in flight until the test says otherwise."""
@@ -150,7 +152,7 @@ def test_one_keeper_pass_reads_mints_submits_and_records(fork: Fork, tmp_path: o
         def __init__(self) -> None:
             self.states: dict[str, str] = {}
 
-        def submit(self, approval: object) -> dict[str, object]:
+        def submit(self, approval: Approval) -> dict[str, object]:
             sent.append(approval)
             intent = "0x" + f"{len(sent):064x}"
             self.states[intent] = "PENDING"
@@ -165,8 +167,8 @@ def test_one_keeper_pass_reads_mints_submits_and_records(fork: Fork, tmp_path: o
     fork.warp(86_400)  # a new day, so the day duty acts too
     k = Keeper(
         rpc=fork.rpc, gateway=Gateway(), ledger=lg, signer=ApprovalSigner(177, fork.vault, ACCOUNTS["keeper"]),
-        approval_key=keeper_key, vault=fork.vault, pool=POOL,
-        target_for=lambda rpc, rec, block, now_ms, chain_id, pool: Target(-301_400, "ok", "a fixed world for the test"),
+        approval_key=keeper_key, vault=fork.vault,
+        target_for=lambda rpc, rec, block, now_ms, chain_id, pool, quote: Target(-301_400, "ok", "a fixed world"),
     )  # fmt: skip
     actions, _alerts = k.pass_once()
     kinds = {a.terms["kind"] for a in actions}
@@ -174,7 +176,7 @@ def test_one_keeper_pass_reads_mints_submits_and_records(fork: Fork, tmp_path: o
     assert len(sent) == len(actions)
     for approval in sent:
         a = approval  # an Approval: its id is the keeper key's HMAC over exactly these terms
-        assert a.approval_id == approval_id(keeper_key, a.signer, a.terms, a.fee_ceiling_wei, a.deadline_unix)  # type: ignore[attr-defined]
+        assert a.approval_id == approval_id(keeper_key, a.signer, a.terms, a.fee_ceiling_wei, a.deadline_unix)
     entries = [lg.body_of(i) for i in range(1, lg.count())]
     assert sum(1 for e in entries if "action" in e) == len(actions)
     # the next pass while those are still in flight sends nothing twice

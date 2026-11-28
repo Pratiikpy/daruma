@@ -22,9 +22,18 @@ from daruma_core.reference.ticks import tick_for_price
 from daruma_core.reference.venues import PARSERS, VenueBook, VenueError
 
 APRO_HSK_USD = "0x86CE42c1b714149Dc3A7b17169EF67b5F78A224b"
+APRO_FEEDS = {
+    "HSK": APRO_HSK_USD,
+    "ETH": "0xbB091f3b515059b7A887eDcC73dC2a2Fa65E0242",
+    "BTC": "0x204ED500ab56A2E19B051561258E3A45c850360F",
+}
+"""APRO's USD feeds on HSK Chain mainnet (docs.apro.com price-feed-contract, HashKey; each read on chain 2026-11-28:
+``description`` HSK/USD, ETH/USD, BTC/USD, 8 decimals)."""
 """APRO's HSK/USD push feed on mainnet (``description()`` reads "HSK/USD"; checked 2026-11-28). It answers off-chain
 calls only, so it is a slow check beside the venues, never a source of the price."""
-APRO_MAX_AGE_S = 86_400
+APRO_MAX_AGE_S = 90_000
+"""APRO's HashKey feeds publish at least every 24 hours (their heartbeat, docs.apro.com price-feed-contract), so a
+round is older than expected only past 25 hours; observed ages on 2026-11-28 were 6 h (BTC) to 22 h (ETH)."""
 """The feed updates about every 13 hours (research/hsk/HSK_FACTS.md); a day without an update says nothing."""
 APRO_BAND_BPS = 300
 _TIMES = frozenset({"current", "update", "time", "timestamp", "t", "lastUpdateId", "sequence"})
@@ -39,27 +48,35 @@ class Apro:
     why: str
 
 
-def read_apro(rpc: Rpc, block: Block, now_s: int, fused_mid: Decimal | None) -> Apro:
-    """APRO's latest HSK/USD round as a check on the fused mid (USD and USDT taken as equal within the band)."""
+def read_apro(rpc: Rpc, block: Block, now_s: int, fused_mid: Decimal | None, asset: str = "HSK") -> Apro:
+    """APRO's latest round for ``asset`` in USD as a check on the fused mid (USD and USDT taken as equal within the
+    band)."""
+    feed = APRO_FEEDS.get(asset)
+    if feed is None:
+        return Apro(None, 0, None, f"APRO has no {asset}/USD feed on HSK Chain")
     try:
-        (decimals,) = call_view(rpc, APRO_HSK_USD, "decimals", (), ("uint8",), (), block)
+        (decimals,) = call_view(rpc, feed, "decimals", (), ("uint8",), (), block)
         _, answer, _, updated, _ = call_view(
-            rpc, APRO_HSK_USD, "latestRoundData", (), ("uint80", "int256", "uint256", "uint256", "uint80"), (), block
+            rpc, feed, "latestRoundData", (), ("uint80", "int256", "uint256", "uint256", "uint80"), (), block
         )
     except (ChainError, Reverted, DecodingError) as error:
         return Apro(None, 0, None, f"APRO could not be read: {error}")
     if int(answer) <= 0:
         return Apro(None, int(updated), None, f"APRO answered {answer}, which is not a price")
-    if int(updated) > now_s + 300:
-        return Apro(None, int(updated), None, "APRO's round is stamped in the future")
-    price = Decimal(int(answer)) / Decimal(10) ** int(decimals)
-    age = now_s - int(updated)
+    return judge_apro(Decimal(int(answer)) / Decimal(10) ** int(decimals), int(updated), now_s, fused_mid)
+
+
+def judge_apro(price: Decimal, updated: int, now_s: int, fused_mid: Decimal | None) -> Apro:
+    """APRO's round judged against the fused mid now: a round read a few minutes ago is judged again, at its own age."""
+    if updated > now_s + 300:
+        return Apro(None, updated, None, "APRO's round is stamped in the future")
+    age = now_s - updated
     if age > APRO_MAX_AGE_S:
-        return Apro(price, int(updated), None, f"APRO is {age} s old")
+        return Apro(price, updated, None, f"APRO is {age} s old")
     if fused_mid is None:
-        return Apro(price, int(updated), None, "no fused price to check")
+        return Apro(price, updated, None, "no fused price to check")
     off = abs(price - fused_mid) / fused_mid * BPS
-    return Apro(price, int(updated), off <= APRO_BAND_BPS, f"APRO is {off:.0f} bps from the venues, {age} s old")
+    return Apro(price, updated, off <= APRO_BAND_BPS, f"APRO is {off:.0f} bps from the venues, {age} s old")
 
 
 @dataclass(frozen=True)
@@ -99,6 +116,8 @@ def take(
     side: str,
     form: PoolForm = WHSK_USDT,
     rules: Rules = DEFAULT_RULES,
+    asset: str = "HSK",
+    tokens: dict[str, str] | None = None,
 ) -> tuple[dict[str, Any], Reference, str]:
     """The snapshot, the reference fused from the live books, and the snapshot's hash. The result is computed from the
     books as read and recorded beside them; ``check`` proves the record reproduces it."""
@@ -109,6 +128,9 @@ def take(
                      "agrees": apro.agrees, "why": apro.why}  # fmt: skip
     snap: dict[str, Any] = {
         "atMs": now_ms,
+        "asset": asset,
+        # which pool the price was for, and its tokens, so each reference entry pairs with the feed write it fed
+        "tokens": tokens,
         "sizeQuote": str(size_quote),
         "side": side,
         "rules": rules,
@@ -133,7 +155,10 @@ def recompute(snap: dict[str, Any]) -> Reference:
         if name in seen or name not in PARSERS:
             raise VenueError(f"the snapshot holds venue {name!r} twice or a venue with no parser")
         seen.add(name)
-        books.append(PARSERS[name](_ints(v["answer"]), int(v["sentMs"]), int(v["receivedMs"])))
+        # a snapshot written before assets were recorded is HSK's: the only asset read then
+        books.append(
+            PARSERS[name](_ints(v["answer"]), int(v["sentMs"]), int(v["receivedMs"]), str(snap.get("asset", "HSK")))
+        )
     r = snap["rules"]
     rules = r if isinstance(r, Rules) else Rules(**{k: int(x) for k, x in r.items()})
     return fuse(books, int(snap["atMs"]), Decimal(snap["sizeQuote"]), str(snap["side"]), rules)

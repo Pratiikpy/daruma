@@ -95,15 +95,15 @@ def _facts(f: Fork, p: Proposal, stage: SimulationStage, trade: Trade | None = N
     )
 
 
-def _decide(f: Fork, trade: Trade, label: bytes) -> int:
+def _decide(f: Fork, trade: Trade, label: bytes, pool: str = POOL) -> int:
     """Commit a decision to ``trade`` and reveal it, as the agent: what the engine does with the minted approvals."""
     number, _ = f.head()
     vf, *_ = read_vault(f.rpc, f.vault, POOL, 177, number)
-    level = mean_tick(f.rpc, POOL, 300, number)
+    level = mean_tick(f.rpc, pool, 300, number)
     assert level is not None
     # the book measures the price over the 300 seconds ending at the commit block, which drifts by a few ticks after
     # a buy: a level in the middle of the allowed 10 to 50 ticks above it stays inside the band
-    note = (POOL, True, level + 30, 6_000, 3_600, True)
+    note = (pool, True, level + 30, 6_000, 3_600, True)
     salt = keccak(label)
     text = "the kernel fork test decision"
     (commit_hash,) = decode(

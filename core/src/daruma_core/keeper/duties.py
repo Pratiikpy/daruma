@@ -39,6 +39,8 @@ class Alert:
     kind: str
     reason: str
     at: int
+    subject: str = ""
+    """What the alert is about (a pool, an asset), so two pools' alerts are never taken for one."""
 
 
 @dataclass(frozen=True)
@@ -76,14 +78,16 @@ def reference_duty(
     decision scored on a stale world."""
     alerts: list[Alert] = []
     if not feed.enabled:
-        return [], [Alert("reference", f"the feed is not configured for {pool}", now)]
+        return [], [Alert("reference", f"the feed is not configured for {pool}", now, pool)]
     stale_at = feed.updated_at + feed.max_age
     if target.tick is None:
-        alerts.append(Alert("reference", f"the reference is {target.state}: {target.why}; the feed goes stale at "
-                                         f"{stale_at} and buying stops", now))  # fmt: skip
+        why = (
+            f"{pool}: the reference is {target.state}: {target.why}; the feed goes stale at {stale_at} and buying stops"
+        )
+        alerts.append(Alert("reference", why, now, pool))
         return [], alerts
     if target.state not in {"ok", "testnet"}:
-        alerts.append(Alert("reference", f"the reference is {target.state}: {target.why}", now))
+        alerts.append(Alert("reference", f"{pool}: the reference is {target.state}: {target.why}", now, pool))
     if now < feed.updated_at + feed.min_interval:
         return [], alerts
     budget = min(feed.max_hour_ticks, feed.budget + (now - feed.updated_at) * feed.max_hour_ticks // HOUR)
@@ -92,7 +96,8 @@ def reference_duty(
     move = max(-allowed, min(allowed, delta))
     ageing = now - feed.updated_at >= feed.max_age // 2
     if move != delta:
-        alerts.append(Alert("reference", f"the world is {delta} ticks away; the feed allows {allowed} now", now))
+        alerts.append(Alert("reference", f"{pool}: the world is {delta} ticks away; the feed allows {allowed} now", now,
+                            pool))  # fmt: skip
     if move == 0 and not (ageing or settle_due):
         return [], alerts
     if abs(delta) < MIN_MOVE_TICKS and not (ageing or settle_due):
@@ -113,6 +118,8 @@ class OpenDecision:
     """``committed`` or ``revealed``."""
     committed_at: int
     horizon: int
+    pool: str = ""
+    """The pool the decision's claim is about (its note's ``pool``)."""
 
 
 def settlement_duty(
@@ -182,8 +189,11 @@ def stop_duty(positions: list[Position], state: KeeperState, now: int) -> tuple[
         if not (urgent or now - first >= STOP_GRACE_S):
             continue
         if p.refused:
-            alerts.append(Alert("stop", f"{p.stop.name.lower()} fired on {p.asset} but the vault refuses a third "
-                                        f"address now: {p.refused}; only the owner can exit", now))  # fmt: skip
+            why = (
+                f"{p.stop.name.lower()} fired on {p.asset} but the vault refuses a third address now: {p.refused}; "
+                "only the owner can exit"
+            )
+            alerts.append(Alert("stop", why, now, p.asset))
             continue
         who = "the agent is silent" if p.stop is StopReason.DEAD_MAN else f"the agent left it {now - first} s"
         actions.append(Action({"kind": "stopOut", "asset": p.asset, "maxSliceIn": p.qty},
@@ -192,7 +202,8 @@ def stop_duty(positions: list[Position], state: KeeperState, now: int) -> tuple[
 
 
 def watch(*, agent_heartbeat: int, heartbeat_timeout: int, spot_tick: int, ref_tick: int, ref_fresh: bool,
-          max_ref_dev: int, keeper_last_pass: int, pass_every_s: int, now: int) -> list[Alert]:  # fmt: skip
+          max_ref_dev: int, keeper_last_pass: int, pass_every_s: int, now: int,
+          pool: str = "") -> list[Alert]:  # fmt: skip
     """The alerts a stranger watching the vault would want: a silent agent, a silent keeper, a pool away from the
     world."""
     out: list[Alert] = []
@@ -203,9 +214,10 @@ def watch(*, agent_heartbeat: int, heartbeat_timeout: int, spot_tick: int, ref_t
     if keeper_last_pass and now - keeper_last_pass > 3 * pass_every_s:
         out.append(Alert("keeper", f"the keeper last ran {now - keeper_last_pass} s ago", now))
     if ref_fresh and abs(spot_tick - ref_tick) > max_ref_dev:
-        out.append(Alert("price", f"the pool is {spot_tick - ref_tick} ticks from the world, band {max_ref_dev}", now))
+        out.append(Alert("price", f"the pool {pool} is {spot_tick - ref_tick} ticks from the world, band {max_ref_dev}",
+                         now, pool))  # fmt: skip
     if not ref_fresh:
-        out.append(Alert("price", "the world reference on chain is stale: buying is stopped", now))
+        out.append(Alert("price", f"the world reference for {pool} on chain is stale: buying is stopped", now, pool))
     return out
 
 
