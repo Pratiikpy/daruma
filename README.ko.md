@@ -31,6 +31,8 @@ HSK Chain Horizon Hackathon 서울의 AI 에이전트 트레이딩 트랙 출품
 달마는 다른 사람들의 작업 위에 만들어졌으며, 허락을 받아 사용합니다.
 
 - 저장소 도구(린트, 포맷, 주장 검사기 구조)는 Lingxi에서 가져와 고쳤습니다.
+- OpenZeppelin Contracts (MIT 라이선스), 릴리스 <!--f:openzeppelin-version-->5.4.0<!--/f-->을 서브모듈로 고정해 사용합니다.
+- Foundry 테스트 라이브러리 forge-std (MIT 또는 Apache-2.0 라이선스), 서브모듈로 고정해 사용합니다.
 
 가져온 부분이 늘어날 때마다 이 목록도 늘어나며, 각 항목은 출처를 밝힙니다.
 

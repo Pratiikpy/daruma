@@ -24,6 +24,14 @@ const steps: Step[] = [
   { name: "Type check", cmd: pnpm, args: ["typecheck"] },
   { name: "Lint and format", cmd: pnpm, args: ["lint"] },
   { name: "Tests", cmd: pnpm, args: ["test"] },
+  { name: "Contract format", cmd: "forge", args: ["fmt", "--check"], cwd: "contracts", when: "contracts/foundry.toml" },
+  {
+    name: "Contract build, no warnings",
+    cmd: "forge",
+    args: ["build", "--force", "--deny-warnings"],
+    cwd: "contracts",
+    when: "contracts/foundry.toml",
+  },
   { name: "Contract tests", cmd: "forge", args: ["test"], cwd: "contracts", when: "contracts/foundry.toml" },
   {
     name: "Python lint",

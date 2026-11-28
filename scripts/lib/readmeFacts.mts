@@ -23,6 +23,7 @@ export const NAMES_WITH_DIGITS = [
   "EIP-1559",
   "ERC-20",
   "Multicall3",
+  "Apache-2.0",
 ];
 
 /** Every marked fact, in order of appearance. */

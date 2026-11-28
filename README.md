@@ -31,6 +31,8 @@ number the script cannot recompute fails the check. The table of claims and how 
 Daruma is built on work by others, used with permission:
 
 - Repository tooling (lint, format, claims checker structure) adapted from Lingxi.
+- OpenZeppelin Contracts, MIT licence, pinned as a submodule at its release <!--f:openzeppelin-version-->5.4.0<!--/f-->.
+- forge-std, the Foundry test library, MIT or Apache-2.0 licence, pinned as a submodule.
 
 This list grows as parts are taken; each entry names its source.
 

@@ -78,6 +78,12 @@ const AUTO: Record<string, Check> = {
 const FACTS: Record<string, () => Promise<string>> = {
   "chain-mainnet": async () => String(parseInt(await rpc(MAINNET, "eth_chainId", []), 16)),
   "chain-testnet": async () => String(parseInt(await rpc(TESTNET, "eth_chainId", []), 16)),
+  "openzeppelin-version": async () =>
+    (
+      JSON.parse(readFileSync(join(root, "contracts/lib/openzeppelin-contracts/package.json"), "utf8")) as {
+        version: string;
+      }
+    ).version,
 };
 
 // the sheet
