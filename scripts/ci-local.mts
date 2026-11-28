@@ -42,6 +42,20 @@ const steps: Step[] = [
   },
   { name: "Contract tests", cmd: "forge", args: ["test"], cwd: "contracts", when: "contracts/foundry.toml" },
   {
+    // the transaction engine against local forks of HSK Chain with the real contracts: every crash point and RPC fault
+    name: "Engine fault-injection tests",
+    cmd: pnpm,
+    args: ["--filter", "@daruma/gateway", "test:engine"],
+    when: "gateway/package.json",
+  },
+  {
+    // the gateway's copy of the contracts' ABIs must equal what forge just built
+    name: "ABIs in sync",
+    cmd: pnpm,
+    args: ["-s", "abis", "--check"],
+    when: "gateway/package.json",
+  },
+  {
     name: "Python lint",
     cmd: "uv",
     args: ["run", "--frozen", "ruff", "check", "."],

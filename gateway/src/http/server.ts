@@ -13,6 +13,7 @@ import { readTwap } from "../reads/twap.js";
 import { quote } from "../quote/service.js";
 import type { Gateway } from "../service.js";
 import { errorEnvelope, statusOf, toJson } from "./errors.js";
+import { registerIntentRoutes } from "./intents.js";
 
 const AddressString = Type.String({ pattern: "^0x[0-9a-fA-F]{40}$" });
 const UintString = Type.String({ pattern: "^[0-9]{1,78}$" });
@@ -54,6 +55,21 @@ export function addr(value: string): Address {
 export interface ServerOptions {
   /** Required on every route but `health` when set. */
   readonly token?: string;
+  /**
+   * Host names a request may name in its Host header. A page in a browser can rebind its own domain to 127.0.0.1;
+   * its requests then carry that domain as Host, and are refused. Default: the loopback names.
+   */
+  readonly allowedHosts?: readonly string[];
+}
+
+const LOOPBACK = ["127.0.0.1", "localhost", "::1", "[::1]"];
+
+/** The host name of a Host header, without its port. */
+export function hostOf(header: string | undefined): string {
+  if (header === undefined) return "";
+  const h = header.trim().toLowerCase();
+  if (h.startsWith("[")) return h.slice(0, h.indexOf("]") + 1);
+  return h.split(":")[0] ?? "";
 }
 
 export function buildServer(gw: Gateway, options: ServerOptions = {}): FastifyInstance {
@@ -67,6 +83,16 @@ export function buildServer(gw: Gateway, options: ServerOptions = {}): FastifyIn
   app.addHook("onRequest", async (req, reply) => {
     requests++;
     reply.header("x-request-id", `r${requests}`);
+    // the gateway serves programs, never browsers: a request with an Origin came from a web page, and a request naming
+    // another host is a page that rebound its domain to this machine
+    if (req.headers.origin !== undefined) {
+      return reply
+        .code(403)
+        .send(errorEnvelope("FORBIDDEN", "requests from web pages are refused", chainId, `r${requests}`));
+    }
+    if (!(options.allowedHosts ?? LOOPBACK).includes(hostOf(req.headers.host))) {
+      return reply.code(403).send(errorEnvelope("FORBIDDEN", "this host name is not served", chainId, `r${requests}`));
+    }
     if (options.token === undefined || req.url === "/v1/health") return;
     if (!sameSecret(req.headers.authorization ?? "", `Bearer ${options.token}`)) {
       return reply.code(401).send(errorEnvelope("UNAUTHORIZED", "a bearer token is required", chainId, `r${requests}`));
@@ -330,6 +356,7 @@ export function buildServer(gw: Gateway, options: ServerOptions = {}): FastifyIn
     },
   );
 
+  registerIntentRoutes(app, () => gw.engine(), chainId);
   return app;
 }
 

@@ -1,0 +1,301 @@
+// The engine's HTTP routes (research/harvest/CHAIN_LAYER_SPEC.md 4.2 "Execution"): submit an approved intent,
+// idempotently by its approval id; read one or many; ask for one to stop; and a server-sent stream of every
+// transition, with a sequence number to resume from.
+import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
+import type { FastifyInstance } from "fastify";
+import { Type, type Static } from "typebox";
+import { getAddress, type Hex } from "viem";
+import type { Terms } from "../engine/calls.js";
+import type { Engine } from "../engine/engine.js";
+import type { IntentState } from "../engine/journal.js";
+import { toJson } from "./errors.js";
+
+const Address = Type.String({ pattern: "^0x[0-9a-fA-F]{40}$" });
+const Bytes32 = Type.String({ pattern: "^0x[0-9a-fA-F]{64}$" });
+const Uint = Type.String({ pattern: "^[0-9]{1,78}$" });
+const Small = (max: number) => Type.Integer({ minimum: 0, maximum: max });
+
+const NoteSchema = Type.Object(
+  {
+    pool: Address,
+    above: Type.Boolean(),
+    levelTick: Type.Integer({ minimum: -887_272, maximum: 887_272 }),
+    probBps: Small(10_000),
+    horizon: Small(4_294_967_295),
+    trade: Type.Boolean(),
+  },
+  { additionalProperties: false },
+);
+
+const MandateSchema = Type.Object(
+  {
+    version: Uint,
+    expiry: Uint,
+    maxTradeQuote: Uint,
+    dailyNotionalQuote: Uint,
+    dailyCostQuote: Uint,
+    maxTradesPerDay: Small(65_535),
+    cooldown: Small(4_294_967_295),
+    maxAssetBps: Small(65_535),
+    minCashBps: Small(65_535),
+    maxSlippageBps: Small(65_535),
+    maxSpotTwapBps: Small(65_535),
+    maxRefDevBps: Small(65_535),
+    maxImpactBps: Small(65_535),
+    dailyLossBps: Small(65_535),
+    minTradeProbBps: Small(65_535),
+    stopLossBps: Small(65_535),
+    trailingBps: Small(65_535),
+    maxHolding: Small(4_294_967_295),
+    takeProfitBps: Small(65_535),
+    exitSlipBps: Small(65_535),
+    twapWindow: Small(4_294_967_295),
+    heartbeatTimeout: Small(4_294_967_295),
+    closeOnHalt: Type.Boolean(),
+  },
+  { additionalProperties: false },
+);
+
+const TermsSchema = Type.Union([
+  Type.Object(
+    { kind: Type.Literal("commit"), commitHash: Bytes32, executionHash: Bytes32 },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal("reveal"),
+      id: Uint,
+      note: NoteSchema,
+      salt: Bytes32,
+      text: Type.String({ maxLength: 2_000 }),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object({ kind: Type.Literal("settle"), id: Uint }, { additionalProperties: false }),
+  Type.Object(
+    {
+      kind: Type.Literal("swap"),
+      trade: Type.Object(
+        { pool: Address, buy: Type.Boolean(), amountIn: Uint, minOut: Uint, deadline: Uint, decisionId: Uint },
+        { additionalProperties: false },
+      ),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object({ kind: Type.Literal("heartbeat") }, { additionalProperties: false }),
+  Type.Object({ kind: Type.Literal("pauseEntries"), reason: Bytes32 }, { additionalProperties: false }),
+  Type.Object({ kind: Type.Literal("tighten"), mandate: MandateSchema }, { additionalProperties: false }),
+]);
+
+const SubmitSchema = Type.Object(
+  {
+    approvalId: Bytes32,
+    terms: TermsSchema,
+    feeCeilingWei: Uint,
+    deadlineUnix: Type.Integer({ minimum: 1, maximum: 2 ** 40 }),
+  },
+  { additionalProperties: false },
+);
+
+/** Terms from their JSON form: decimal strings become bigints, addresses are checksummed. */
+export function termsFromRequest(t: Static<typeof TermsSchema>): Terms {
+  switch (t.kind) {
+    case "commit":
+      return { kind: "commit", commitHash: t.commitHash as Hex, executionHash: t.executionHash as Hex };
+    case "reveal":
+      return {
+        kind: "reveal",
+        id: BigInt(t.id),
+        note: { ...t.note, pool: getAddress(t.note.pool.toLowerCase()) },
+        salt: t.salt as Hex,
+        text: t.text,
+      };
+    case "settle":
+      return { kind: "settle", id: BigInt(t.id) };
+    case "swap":
+      return {
+        kind: "swap",
+        trade: {
+          pool: getAddress(t.trade.pool.toLowerCase()),
+          buy: t.trade.buy,
+          amountIn: BigInt(t.trade.amountIn),
+          minOut: BigInt(t.trade.minOut),
+          deadline: BigInt(t.trade.deadline),
+          decisionId: BigInt(t.trade.decisionId),
+        },
+      };
+    case "heartbeat":
+      return { kind: "heartbeat" };
+    case "pauseEntries":
+      return { kind: "pauseEntries", reason: t.reason as Hex };
+    case "tighten":
+      return {
+        kind: "tighten",
+        mandate: {
+          ...t.mandate,
+          version: BigInt(t.mandate.version),
+          expiry: BigInt(t.mandate.expiry),
+          maxTradeQuote: BigInt(t.mandate.maxTradeQuote),
+          dailyNotionalQuote: BigInt(t.mandate.dailyNotionalQuote),
+          dailyCostQuote: BigInt(t.mandate.dailyCostQuote),
+        },
+      };
+  }
+}
+
+const STATES = new Set<string>([
+  "PLANNED",
+  "VERIFIED",
+  "SIMULATED",
+  "NONCE_ASSIGNED",
+  "SIGNED",
+  "BROADCAST",
+  "PENDING",
+  "INCLUDED",
+  "INCLUDED_REVERTED",
+  "SAFE",
+  "FINAL",
+  "FINAL_REVERTED",
+  "REJECTED",
+  "EXPIRED_UNSENT",
+  "CANCELLING",
+  "CANCELLED",
+  "UNKNOWN",
+  "CONFLICT",
+]);
+
+/** Open event streams, process-wide, and the most allowed: each holds a timer and a socket. */
+let streams = 0;
+const MAX_STREAMS = 16;
+/** Events written per pass at most, so one stream far behind cannot hold the process. */
+const STREAM_BATCH = 500;
+
+export function registerIntentRoutes(app: FastifyInstance, engine: () => Engine | null, chainId: number): void {
+  const typed = app.withTypeProvider<TypeBoxTypeProvider>();
+  const need = (): Engine => {
+    const e = engine();
+    if (e === null) throw new Error("NOT_READY: no agent key is configured; the engine is off");
+    return e;
+  };
+
+  typed.post("/v1/intents", { schema: { body: SubmitSchema } }, async (req, reply) => {
+    const e = need();
+    const key = req.headers["idempotency-key"];
+    if (key !== req.body.approvalId)
+      throw new Error("INVALID_PARAMS: the Idempotency-Key header must equal the approval id");
+    const before = e.journal.intents().length;
+    const intent = e.submit({
+      approvalId: req.body.approvalId as Hex,
+      terms: termsFromRequest(req.body.terms),
+      feeCeilingWei: BigInt(req.body.feeCeilingWei),
+      deadlineUnix: req.body.deadlineUnix,
+    });
+    reply.code(e.journal.intents().length > before ? 202 : 200);
+    return toJson({ chainId, intentId: intent.intent_id, state: intent.state });
+  });
+
+  typed.get(
+    "/v1/intents/:id",
+    { schema: { params: Type.Object({ id: Bytes32 }, { additionalProperties: false }) } },
+    async (req) => {
+      const e = need();
+      const intent = e.journal.intent(req.params.id);
+      if (intent === undefined) throw new Error(`UNKNOWN_INTENT: ${req.params.id}`);
+      return toJson({
+        chainId,
+        intent,
+        attempts: e.journal.attempts(intent.intent_id).map(({ raw_tx: _raw, ...a }) => a),
+        transitions: e.journal.transitions(intent.intent_id),
+        fill: e.journal.fill(intent.intent_id) ?? null,
+        halted: e.halted() ?? null,
+      });
+    },
+  );
+
+  typed.get(
+    "/v1/intents",
+    {
+      schema: {
+        querystring: Type.Object(
+          { state: Type.Optional(Type.String({ maxLength: 20 })) },
+          { additionalProperties: false },
+        ),
+      },
+    },
+    async (req) => {
+      const e = need();
+      const state = req.query.state;
+      if (state !== undefined && !STATES.has(state)) throw new Error(`INVALID_PARAMS: ${state} is not an intent state`);
+      return toJson({
+        chainId,
+        intents: e.journal.intents(state === undefined ? {} : { state: state as IntentState }),
+        halted: e.halted() ?? null,
+      });
+    },
+  );
+
+  typed.post(
+    "/v1/intents/:id/cancel",
+    { schema: { params: Type.Object({ id: Bytes32 }, { additionalProperties: false }) } },
+    async (req, reply) => {
+      const intent = need().requestCancel(req.params.id);
+      reply.code(202);
+      return toJson({ chainId, intentId: intent.intent_id, state: intent.state });
+    },
+  );
+
+  typed.get(
+    "/v1/events",
+    {
+      schema: {
+        querystring: Type.Object(
+          { after: Type.Optional(Type.String({ pattern: "^[0-9]{1,15}$" })) },
+          { additionalProperties: false },
+        ),
+      },
+    },
+    async (req, reply) => {
+      const e = need();
+      if (streams >= MAX_STREAMS) {
+        throw new Error(`RATE_LIMITED: at most ${MAX_STREAMS} event streams at once`);
+      }
+      const header = req.headers["last-event-id"];
+      let seq = Number(typeof header === "string" && /^[0-9]{1,15}$/.test(header) ? header : (req.query.after ?? "0"));
+      // the stream is written by hand from here: Fastify must not also try to send a reply
+      reply.hijack();
+      streams++;
+      reply.raw.writeHead(200, {
+        "content-type": "text/event-stream",
+        "cache-control": "no-cache",
+        connection: "keep-alive",
+      });
+      let waiting = false;
+      const push = (): void => {
+        // a reader that is not keeping up gets nothing more until its buffer drains; it resumes from its last id
+        if (waiting || reply.raw.destroyed) return;
+        for (const ev of e.journal.eventsSince(seq, STREAM_BATCH)) {
+          seq = ev.seq;
+          if (
+            !reply.raw.write(`id: ${ev.seq}
+event: ${ev.type}
+data: ${ev.payload}
+
+`)
+          ) {
+            waiting = true;
+            reply.raw.once("drain", () => {
+              waiting = false;
+            });
+            return;
+          }
+        }
+      };
+      push();
+      const timer = setInterval(push, 1_000);
+      req.raw.on("close", () => {
+        clearInterval(timer);
+        streams--;
+      });
+    },
+  );
+}

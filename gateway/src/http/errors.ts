@@ -5,6 +5,7 @@
 export const ERROR_CODES = {
   INVALID_PARAMS: { status: 400, retryable: false },
   UNAUTHORIZED: { status: 401, retryable: false },
+  FORBIDDEN: { status: 403, retryable: false },
   UNKNOWN_TOKEN: { status: 404, retryable: false },
   POOL_NOT_VERIFIED: { status: 400, retryable: false },
   NO_ROUTE_FOUND: { status: 404, retryable: false },
@@ -14,6 +15,12 @@ export const ERROR_CODES = {
   RATE_LIMITED: { status: 429, retryable: true },
   RPC_UNAVAILABLE: { status: 503, retryable: true },
   NOT_READY: { status: 503, retryable: true },
+  UNKNOWN_INTENT: { status: 404, retryable: false },
+  ALREADY_SETTLED: { status: 409, retryable: false },
+  IDEMPOTENCY_CONFLICT: { status: 409, retryable: false },
+  TERMS_MISMATCH: { status: 400, retryable: false },
+  LEASE_NOT_HELD: { status: 503, retryable: true },
+  HALTED: { status: 423, retryable: false },
   INTERNAL: { status: 500, retryable: false },
 } as const;
 

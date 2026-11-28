@@ -1,0 +1,219 @@
+// Every call the agent key may make, built from approved terms, and the check that what is about to be signed is
+// exactly what was approved (invariant I4 of research/harvest/CHAIN_LAYER_SPEC.md). The agent key can reach two
+// contracts, the vault and the decision book, plus a zero-value transfer to itself to retire a nonce (I10).
+import { decodeFunctionData, encodeFunctionData, getAddress, type Address, type Hex } from "viem";
+import { decisionBookAbi, mandateVaultAbi } from "../abi/contracts.js";
+
+export interface TradeTerms {
+  readonly pool: Address;
+  readonly buy: boolean;
+  readonly amountIn: bigint;
+  readonly minOut: bigint;
+  readonly deadline: bigint;
+  readonly decisionId: bigint;
+}
+
+export interface NoteTerms {
+  readonly pool: Address;
+  readonly above: boolean;
+  readonly levelTick: number;
+  readonly probBps: number;
+  readonly horizon: number;
+  readonly trade: boolean;
+}
+
+/** The vault's mandate, field for field (contracts/src/MandateVault.sol `Mandate`). */
+export interface MandateTerms {
+  readonly version: bigint;
+  readonly expiry: bigint;
+  readonly maxTradeQuote: bigint;
+  readonly dailyNotionalQuote: bigint;
+  readonly dailyCostQuote: bigint;
+  readonly maxTradesPerDay: number;
+  readonly cooldown: number;
+  readonly maxAssetBps: number;
+  readonly minCashBps: number;
+  readonly maxSlippageBps: number;
+  readonly maxSpotTwapBps: number;
+  readonly maxRefDevBps: number;
+  readonly maxImpactBps: number;
+  readonly dailyLossBps: number;
+  readonly minTradeProbBps: number;
+  readonly stopLossBps: number;
+  readonly trailingBps: number;
+  readonly maxHolding: number;
+  readonly takeProfitBps: number;
+  readonly exitSlipBps: number;
+  readonly twapWindow: number;
+  readonly heartbeatTimeout: number;
+  readonly closeOnHalt: boolean;
+}
+
+export type Terms =
+  | { readonly kind: "commit"; readonly commitHash: Hex; readonly executionHash: Hex }
+  | {
+      readonly kind: "reveal";
+      readonly id: bigint;
+      readonly note: NoteTerms;
+      readonly salt: Hex;
+      readonly text: string;
+    }
+  | { readonly kind: "settle"; readonly id: bigint }
+  | { readonly kind: "swap"; readonly trade: TradeTerms }
+  | { readonly kind: "heartbeat" }
+  | { readonly kind: "pauseEntries"; readonly reason: Hex }
+  | { readonly kind: "tighten"; readonly mandate: MandateTerms }
+  | { readonly kind: "cancel" };
+
+export interface Wiring {
+  readonly chainId: number;
+  readonly agent: Address;
+  readonly vault: Address;
+  readonly book: Address;
+}
+
+export interface BuiltCall {
+  readonly to: Address;
+  readonly data: Hex;
+  readonly value: 0n;
+}
+
+/** The call for a set of terms. */
+export function buildCall(w: Wiring, t: Terms): BuiltCall {
+  switch (t.kind) {
+    case "commit":
+      return {
+        to: w.book,
+        value: 0n,
+        data: encodeFunctionData({
+          abi: decisionBookAbi,
+          functionName: "commit",
+          args: [t.commitHash, t.executionHash],
+        }),
+      };
+    case "reveal":
+      return {
+        to: w.book,
+        value: 0n,
+        data: encodeFunctionData({
+          abi: decisionBookAbi,
+          functionName: "reveal",
+          args: [t.id, t.note, t.salt, t.text],
+        }),
+      };
+    case "settle":
+      return {
+        to: w.book,
+        value: 0n,
+        data: encodeFunctionData({ abi: decisionBookAbi, functionName: "settle", args: [t.id] }),
+      };
+    case "swap":
+      return {
+        to: w.vault,
+        value: 0n,
+        data: encodeFunctionData({ abi: mandateVaultAbi, functionName: "swap", args: [t.trade] }),
+      };
+    case "heartbeat":
+      return { to: w.vault, value: 0n, data: encodeFunctionData({ abi: mandateVaultAbi, functionName: "heartbeat" }) };
+    case "pauseEntries":
+      return {
+        to: w.vault,
+        value: 0n,
+        data: encodeFunctionData({ abi: mandateVaultAbi, functionName: "pauseEntries", args: [t.reason] }),
+      };
+    case "tighten":
+      return {
+        to: w.vault,
+        value: 0n,
+        data: encodeFunctionData({ abi: mandateVaultAbi, functionName: "tighten", args: [t.mandate] }),
+      };
+    case "cancel":
+      return { to: w.agent, value: 0n, data: "0x" };
+  }
+}
+
+export class TermsMismatchError extends Error {
+  constructor(what: string) {
+    super(`TERMS_MISMATCH: ${what}`);
+  }
+}
+
+export interface SignRequest {
+  readonly chainId: number;
+  readonly from: Address;
+  readonly to: Address;
+  readonly data: Hex;
+  readonly value: bigint;
+  readonly gas: bigint;
+  readonly maxFeePerGas: bigint;
+  readonly maxPriorityFeePerGas: bigint;
+}
+
+const eq = (x: string, y: string): boolean => x.toLowerCase() === y.toLowerCase();
+
+function sameArgs(decoded: readonly unknown[], expected: readonly unknown[]): boolean {
+  const norm = (v: unknown): unknown =>
+    typeof v === "string" && /^0x[0-9a-fA-F]{40}$/.test(v)
+      ? getAddress(v)
+      : typeof v === "number"
+        ? BigInt(v)
+        : Array.isArray(v)
+          ? v.map(norm)
+          : v !== null && typeof v === "object"
+            ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, norm(x)]))
+            : v;
+  return JSON.stringify(decoded.map(norm), big) === JSON.stringify(expected.map(norm), big);
+}
+
+const big = (_k: string, v: unknown): unknown => (typeof v === "bigint" ? `${v}n` : v);
+
+/**
+ * Decode what is about to be signed and compare every part with the approved terms, with no network call in between.
+ * Any difference refuses the signature.
+ */
+export function verifyBeforeSigning(w: Wiring, t: Terms, req: SignRequest, feeCeilingWei: bigint): void {
+  if (req.chainId !== w.chainId) throw new TermsMismatchError(`chain ${req.chainId} is not ${w.chainId}`);
+  if (!eq(req.from, w.agent)) throw new TermsMismatchError("not signed by the agent key");
+  if (req.value !== 0n) throw new TermsMismatchError("the agent never sends value");
+  if (req.gas * req.maxFeePerGas > feeCeilingWei) {
+    throw new TermsMismatchError(`gas ${req.gas} at ${req.maxFeePerGas} wei is above the fee ceiling ${feeCeilingWei}`);
+  }
+  if (req.maxPriorityFeePerGas > req.maxFeePerGas) throw new TermsMismatchError("the tip is above the fee cap");
+  const expected = buildCall(w, t);
+  if (!eq(req.to, expected.to)) throw new TermsMismatchError(`target ${req.to} is not ${expected.to}`);
+  if (t.kind === "cancel") {
+    if (req.data !== "0x") throw new TermsMismatchError("a cancel carries no data");
+    return;
+  }
+  const abi = eq(expected.to, w.vault) ? mandateVaultAbi : decisionBookAbi;
+  let decoded: { functionName: string; args?: readonly unknown[] };
+  try {
+    decoded = decodeFunctionData({ abi, data: req.data }) as { functionName: string; args?: readonly unknown[] };
+  } catch {
+    throw new TermsMismatchError("the data does not decode as a call the agent may make");
+  }
+  const want = decodeFunctionData({ abi, data: expected.data }) as { functionName: string; args?: readonly unknown[] };
+  if (decoded.functionName !== want.functionName)
+    throw new TermsMismatchError(`function ${decoded.functionName} is not ${want.functionName}`);
+  if (!sameArgs(decoded.args ?? [], want.args ?? []))
+    throw new TermsMismatchError(`the arguments of ${want.functionName} differ from the approval`);
+  if (t.kind === "swap" && t.trade.minOut === 0n) throw new TermsMismatchError("a swap needs a minimum out");
+}
+
+/** Terms as JSON for the journal: every bigint as `{"$big": "<decimal>"}`, so no string a caller sends can be read back
+ *  as a number (a reveal text of "42n" stays text). */
+export function termsToJson(t: Terms): string {
+  return JSON.stringify(t, (_k, v: unknown) => (typeof v === "bigint" ? { $big: v.toString() } : v));
+}
+
+/** Terms back from the journal. */
+export function termsFromJson(s: string): Terms {
+  return JSON.parse(s, (_k, v: unknown) => {
+    if (v !== null && typeof v === "object" && !Array.isArray(v)) {
+      const keys = Object.keys(v);
+      const big = (v as { $big?: unknown }).$big;
+      if (keys.length === 1 && typeof big === "string" && /^-?\d+$/.test(big)) return BigInt(big);
+    }
+    return v;
+  }) as Terms;
+}

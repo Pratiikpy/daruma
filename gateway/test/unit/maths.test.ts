@@ -170,7 +170,9 @@ describe("startup", () => {
   });
 
   it("measures block time from consecutive timestamps", () => {
-    expect(blockTimeStats([10n, 12n, 14n, 16n, 20n])).toEqual({ mean: 2500, p95: 4000, samples: 4 });
+    expect(blockTimeStats([10n, 12n, 14n, 16n, 20n])).toEqual({ mean: 2500, median: 2000, p95: 4000, samples: 4 });
+    // one long gap moves the mean, not the median
+    expect(blockTimeStats([0n, 2n, 4n, 6n, 3_606n]).median).toBe(2000);
     expect(() => blockTimeStats([1n])).toThrow();
   });
 

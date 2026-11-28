@@ -1,5 +1,8 @@
 // The gateway's state for one network: the chain client, readiness, the pools to consider (configured and
 // discovered), a token cache keyed by address and code hash, and the router. The HTTP layer reads only this.
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { getAddress, keccak256, type Address } from "viem";
 import { createChainClient, type BlockRef, type ChainClient } from "./chain/client.js";
 import type { NetworkConfig } from "./config/networks.js";
@@ -9,6 +12,10 @@ import { quoteTtlBlocks } from "./quote/maths.js";
 import { createSor } from "./quote/sor.js";
 import type { QuoteDeps } from "./quote/service.js";
 import { verifyNetwork, type Readiness } from "./startup/verify.js";
+import { Engine } from "./engine/engine.js";
+import { Journal } from "./engine/journal.js";
+import type { Wiring } from "./engine/calls.js";
+import type { LocalAccount } from "viem";
 
 export interface GatewayOptions {
   /** Where the pool index is kept between runs. */
@@ -17,6 +24,15 @@ export interface GatewayOptions {
   readonly withSor: boolean;
   /** Whether `start` brings the pool index up to date (a full first scan takes minutes). Default true. */
   readonly discoverOnStart?: boolean;
+  /** The transaction engine: the agent's key, the vault and book it may call, and where its journal lives. */
+  readonly engine?: {
+    readonly signer: LocalAccount;
+    readonly wiring: Omit<Wiring, "chainId" | "agent">;
+    readonly journalPath: string;
+    readonly owner: string;
+    /** The risk kernel's approval key; without it any caller with the token could approve (tests only). */
+    readonly approvalKey?: Uint8Array;
+  };
 }
 
 export class Gateway {
@@ -26,6 +42,9 @@ export class Gateway {
   private readonly tokens = new Map<string, TokenInfo>();
   private readonly sor: QuoteDeps["sor"];
   private scanning: Promise<void> | null = null;
+  private engineInstance: Engine | null = null;
+  private engineTimer: NodeJS.Timeout | null = null;
+  private lock: string | null = null;
 
   constructor(
     readonly net: NetworkConfig,
@@ -40,6 +59,7 @@ export class Gateway {
   async start(): Promise<Readiness> {
     this.readiness = await verifyNetwork(this.client);
     this.index = await loadIndex(this.options.indexPath);
+    if (this.readiness.ready) this.startEngine();
     if (this.options.discoverOnStart !== false) {
       // in the background: readiness does not wait for it, and a failure is reported, not thrown
       this.refreshPools().catch(() => {});
@@ -60,6 +80,49 @@ export class Gateway {
         });
     }
     return this.scanning;
+  }
+
+  /** The engine, when an agent key is configured. */
+  engine(): Engine | null {
+    return this.engineInstance;
+  }
+
+  /** Start the engine's loop: one pass a block. Each pass's failure is recorded by the engine, never thrown here. */
+  private startEngine(): void {
+    const e = this.options.engine;
+    if (e === undefined) return;
+    this.lock = takeKeyLock(this.net.chainId, e.signer.address);
+    const journal = new Journal(e.journalPath, `${this.net.chainId}:${e.signer.address}`, e.owner);
+    this.engineInstance = new Engine({
+      client: this.client,
+      journal,
+      wiring: { chainId: this.net.chainId, agent: e.signer.address, vault: e.wiring.vault, book: e.wiring.book },
+      signer: e.signer,
+      ...(e.approvalKey === undefined ? {} : { approvalKey: e.approvalKey }),
+    });
+    let running = false;
+    this.engineTimer = setInterval(
+      () => {
+        if (running || this.engineInstance === null) return;
+        running = true;
+        this.engineInstance
+          .tick()
+          .catch((error: unknown) =>
+            journal.event("engine.pass-failed", { error: error instanceof Error ? error.message : String(error) }),
+          )
+          .finally(() => {
+            running = false;
+          });
+      },
+      Math.min(5_000, Math.max(500, this.blockTimeMs())),
+    );
+    this.engineTimer.unref();
+  }
+
+  stop(): void {
+    if (this.engineTimer !== null) clearInterval(this.engineTimer);
+    this.engineInstance?.journal.close();
+    if (this.lock !== null) releaseKeyLock(this.lock);
   }
 
   ready(): Readiness | null {
@@ -99,7 +162,7 @@ export class Gateway {
   }
 
   blockTimeMs(): number {
-    return this.readiness?.blockTimeMs?.mean ?? 2000;
+    return this.readiness?.blockTimeMs?.median ?? 2000;
   }
 
   quoteTtlBlocks(): number {
@@ -114,5 +177,44 @@ export class Gateway {
       sor: this.sor,
       blockTimeMs: () => this.blockTimeMs(),
     };
+  }
+}
+
+/**
+ * One engine per key on this machine, whatever journal file it was given: a lock file named by chain and key, holding
+ * the process id. A lock left by a process that is gone is taken over.
+ */
+export function takeKeyLock(chainId: number, agent: string): string {
+  const path = join(tmpdir(), `daruma-engine-${chainId}-${agent.toLowerCase()}.lock`);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      writeFileSync(path, String(process.pid), { flag: "wx" });
+      return path;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      const holder = Number(readFileSync(path, "utf8"));
+      if (Number.isInteger(holder) && holder > 0 && alive(holder)) {
+        throw new Error(`LEASE_NOT_HELD: process ${holder} already runs the engine for this key`);
+      }
+      rmSync(path, { force: true });
+    }
+  }
+  throw new Error("LEASE_NOT_HELD: the engine lock could not be taken");
+}
+
+export function releaseKeyLock(path: string): void {
+  try {
+    if (Number(readFileSync(path, "utf8")) === process.pid) rmSync(path, { force: true });
+  } catch {
+    // already gone
+  }
+}
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
   }
 }

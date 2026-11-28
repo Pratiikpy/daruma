@@ -1,0 +1,135 @@
+// A fill is booked only from on-chain evidence that agrees (research/harvest/CHAIN_LAYER_SPEC.md section 12; ARGUS
+// `confirm.py`'s two-record rule, own-argus-local.md 3.6): the vault's own `Traded` event, the ERC-20 `Transfer` logs
+// in the same receipt, and the vault's balance change between the block before and the inclusion block. All three must
+// agree to the unit; any difference is DISAGREED and halts the engine. Nothing is ever taken from a quote.
+import { decodeEventLog, getAddress, parseAbiItem, type Address, type TransactionReceipt } from "viem";
+import { mandateVaultAbi } from "../abi/contracts.js";
+import { erc20Abi, v3PoolAbi } from "../chain/abis.js";
+import type { ChainClient } from "../chain/client.js";
+import type { Terms, Wiring } from "./calls.js";
+
+const transferEvent = parseAbiItem("event Transfer(address indexed from, address indexed to, uint256 value)");
+
+export interface FillEvidence {
+  readonly verdict: "CONFIRMED" | "DISAGREED" | "UNCORROBORATED";
+  readonly amountIn: bigint;
+  readonly amountOut: bigint;
+  readonly sources: {
+    readonly traded: { amountIn: bigint; amountOut: bigint } | null;
+    readonly transfers: { amountIn: bigint; amountOut: bigint };
+    readonly balances: { amountIn: bigint; amountOut: bigint } | null;
+    readonly tokenIn: Address;
+    readonly tokenOut: Address;
+  };
+}
+
+/** Read the three records of an included swap and judge whether they agree. */
+export async function reconcileFill(
+  client: ChainClient,
+  w: Wiring,
+  terms: Terms,
+  r: TransactionReceipt,
+): Promise<FillEvidence> {
+  if (terms.kind !== "swap") throw new Error("only a swap has a fill");
+  const t = terms.trade;
+  const block = r.blockNumber;
+  const [token0, token1, quote] = await Promise.all([
+    client.public.readContract({ address: t.pool, abi: v3PoolAbi, functionName: "token0", blockNumber: block }),
+    client.public.readContract({ address: t.pool, abi: v3PoolAbi, functionName: "token1", blockNumber: block }),
+    client.public.readContract({
+      address: w.vault,
+      abi: mandateVaultAbi,
+      functionName: "QUOTE",
+      blockNumber: block,
+    }) as Promise<Address>,
+  ]);
+  const asset = getAddress(token0) === getAddress(quote) ? getAddress(token1) : getAddress(token0);
+  const tokenIn = t.buy ? getAddress(quote) : asset;
+  const tokenOut = t.buy ? asset : getAddress(quote);
+  const vault = getAddress(w.vault);
+
+  // 1. the vault's own account of the trade
+  let traded: { amountIn: bigint; amountOut: bigint } | null = null;
+  for (const log of r.logs) {
+    if (getAddress(log.address) !== vault) continue;
+    try {
+      const ev = decodeEventLog({ abi: mandateVaultAbi, data: log.data, topics: log.topics });
+      if (ev.eventName === "Traded") {
+        const a = ev.args as unknown as { amountIn: bigint; amountOut: bigint; decisionId: bigint };
+        if (a.decisionId === t.decisionId) traded = { amountIn: a.amountIn, amountOut: a.amountOut };
+      }
+    } catch {
+      // another of the vault's events
+    }
+  }
+
+  // 2. the token transfers in the receipt
+  let sentIn = 0n;
+  let receivedOut = 0n;
+  for (const log of r.logs) {
+    const addr = getAddress(log.address);
+    if (addr !== tokenIn && addr !== tokenOut) continue;
+    let ev;
+    try {
+      ev = decodeEventLog({ abi: [transferEvent], data: log.data, topics: log.topics });
+    } catch {
+      continue;
+    }
+    const { from, to, value } = ev.args;
+    if (addr === tokenIn && getAddress(from) === vault) sentIn += value;
+    if (addr === tokenOut && getAddress(to) === vault) receivedOut += value;
+  }
+
+  // 3. the vault's balances before and after
+  let balances: { amountIn: bigint; amountOut: bigint } | null = null;
+  try {
+    const read = (token: Address, at: bigint) =>
+      client.public.readContract({
+        address: token,
+        abi: erc20Abi,
+        functionName: "balanceOf",
+        args: [vault],
+        blockNumber: at,
+      });
+    const [inBefore, inAfter, outBefore, outAfter] = await Promise.all([
+      read(tokenIn, block - 1n),
+      read(tokenIn, block),
+      read(tokenOut, block - 1n),
+      read(tokenOut, block),
+    ]);
+    // other transactions in the same block may move the vault's balances too (a donation, a stop anyone may call):
+    // their transfers, read from the block's own logs, are taken out, so the balance change measured is this
+    // transaction's alone
+    const others = await client.public.getLogs({
+      address: [tokenIn, tokenOut],
+      event: transferEvent,
+      fromBlock: block,
+      toBlock: block,
+    });
+    let otherIn = 0n;
+    let otherOut = 0n;
+    for (const log of others) {
+      if (log.transactionHash === r.transactionHash) continue;
+      const { from, to, value } = log.args as { from: Address; to: Address; value: bigint };
+      const token = getAddress(log.address);
+      const delta = (getAddress(to) === vault ? value : 0n) - (getAddress(from) === vault ? value : 0n);
+      if (token === tokenIn) otherIn += delta;
+      if (token === tokenOut) otherOut += delta;
+    }
+    balances = { amountIn: inBefore - inAfter + otherIn, amountOut: outAfter - outBefore - otherOut };
+  } catch {
+    // an endpoint without state at the block before: the gap is recorded, not filled in
+  }
+
+  const transfers = { amountIn: sentIn, amountOut: receivedOut };
+  const records = [traded, transfers, balances].filter((x): x is { amountIn: bigint; amountOut: bigint } => x !== null);
+  const agree = records.every((x) => x.amountIn === transfers.amountIn && x.amountOut === transfers.amountOut);
+  // a successful vault swap always emits Traded for its decision: its absence is a disagreement, not a missing record
+  const verdict = !agree || traded === null ? "DISAGREED" : balances === null ? "UNCORROBORATED" : "CONFIRMED";
+  return {
+    verdict,
+    amountIn: transfers.amountIn,
+    amountOut: transfers.amountOut,
+    sources: { traded, transfers, balances, tokenIn, tokenOut },
+  };
+}

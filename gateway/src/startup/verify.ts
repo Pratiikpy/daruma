@@ -18,7 +18,12 @@ export interface Readiness {
   readonly ready: boolean;
   readonly at: BlockRef;
   readonly checks: readonly Check[];
-  readonly blockTimeMs: { readonly mean: number; readonly p95: number; readonly samples: number } | null;
+  readonly blockTimeMs: {
+    readonly mean: number;
+    readonly median: number;
+    readonly p95: number;
+    readonly samples: number;
+  } | null;
 }
 
 /** The address a V3 factory deploys a pool to, computed as the SDK's `computePoolAddress` does. */
@@ -31,14 +36,21 @@ export function computePoolAddress(factory: Address, tokenA: Address, tokenB: Ad
 }
 
 /** Mean and 95th percentile of the gaps between `samples` consecutive blocks ending at `at`. */
-export function blockTimeStats(timestamps: readonly bigint[]): { mean: number; p95: number; samples: number } {
+export function blockTimeStats(timestamps: readonly bigint[]): {
+  mean: number;
+  median: number;
+  p95: number;
+  samples: number;
+} {
   if (timestamps.length < 2) throw new Error("block time needs at least two blocks");
   const sorted = [...timestamps].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
   const gaps = sorted.slice(1).map((t, i) => Number(t - (sorted[i] as bigint)) * 1000);
   const mean = gaps.reduce((s, g) => s + g, 0) / gaps.length;
   const ordered = [...gaps].sort((x, y) => x - y);
   const p95 = ordered[Math.min(ordered.length - 1, Math.ceil(0.95 * ordered.length) - 1)] as number;
-  return { mean, p95, samples: gaps.length };
+  // the median is what timings use: one long gap (a halt, a test's time warp) must not slow every timer
+  const median = ordered[Math.floor(ordered.length / 2)] as number;
+  return { mean, median, p95, samples: gaps.length };
 }
 
 async function run(name: string, body: () => Promise<string>): Promise<Check> {
@@ -136,7 +148,7 @@ export async function verifyNetwork(client: ChainClient, blockSamples = 50): Pro
       for (let n = at.number - BigInt(blockSamples); n <= at.number; n++)
         stamps.push((await client.block(n)).timestamp);
       blockTimeMs = blockTimeStats(stamps);
-      return `mean ${blockTimeMs.mean} ms, p95 ${blockTimeMs.p95} ms over ${blockTimeMs.samples} blocks`;
+      return `median ${blockTimeMs.median} ms, mean ${blockTimeMs.mean} ms, p95 ${blockTimeMs.p95} ms over ${blockTimeMs.samples} blocks`;
     }),
   );
   return { ready: checks.every((x) => x.ok), at, checks, blockTimeMs };

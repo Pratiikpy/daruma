@@ -21,3 +21,5 @@ __pycache__/
 .claude/
 # the gateway's pool index, rebuilt from the factory's logs
 gateway/.cache/
+# the engine's journal: operational records, kept on the machine that runs the gateway
+gateway/data/
