@@ -64,6 +64,7 @@ TERMS: list[dict[str, Any]] = [
     {"kind": "pauseEntries", "reason": "0x" + "44" * 32},
     {"kind": "stopOut", "asset": "0xB210D2120d57b758EE163cFfb43e73728c471Cf1", "maxSliceIn": 10**21},
     {"kind": "checkpoint"},
+    {"kind": "anchor", "root": "0x" + "C0" * 32, "fromRecord": 0, "toRecord": 41},
     {
         "kind": "reveal",
         "id": 8,

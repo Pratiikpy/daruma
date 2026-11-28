@@ -25,7 +25,7 @@ import {
   type FeePolicy,
   type Fees,
 } from "./fees.js";
-import { reconcileFill } from "./fills.js";
+import { hasFill, reconcileFill } from "./fills.js";
 import {
   StaleStateError,
   TERMINAL,
@@ -112,7 +112,19 @@ export const HEX_FIELDS: ReadonlySet<string> = new Set([
   "executionHash",
   "salt",
   "reason",
+  "root",
 ]);
+
+/** Keys in Python's order: by Unicode code point, not by UTF-16 code unit as JavaScript's `<` compares. */
+function byCodePoint(x: string, y: string): number {
+  const a = Array.from(x, (c) => c.codePointAt(0) as number);
+  const b = Array.from(y, (c) => c.codePointAt(0) as number);
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const d = (a[i] as number) - (b[i] as number);
+    if (d !== 0) return d;
+  }
+  return a.length - b.length;
+}
 
 /** Canonical JSON as the core writes it (core/src/daruma_core/hashing.py), for the values terms hold. */
 export function canonicalJson(value: unknown, key = ""): string {
@@ -130,7 +142,7 @@ export function canonicalJson(value: unknown, key = ""): string {
   if (typeof value === "object") {
     const entries = Object.entries(value as Record<string, unknown>)
       .filter(([, v]) => v !== undefined)
-      .sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0));
+      .sort(([x], [y]) => byCodePoint(x, y));
     return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v, k)}`).join(",")}}`;
   }
   throw new Error(`no canonical form for ${typeof value}`);
@@ -769,7 +781,7 @@ export class Engine {
       evidence,
       { included_attempt_id: mined.attempt_id },
     );
-    if (ok && i.kind === "swap") await this.reconcile(i, r);
+    if (ok && hasFill(i.kind)) await this.reconcile(i, r);
   }
 
   private async reconcile(i: IntentRow, r: TransactionReceipt): Promise<void> {
@@ -812,7 +824,7 @@ export class Engine {
     if (n > ctx.head.number) return this.reorged(i, inc, null); // the chain is now shorter than the inclusion
     const now = await this.d.client.block(n);
     if (now.hash !== inc.block_hash) return this.reorged(i, inc, now.hash);
-    if (i.kind === "swap" && i.state !== "INCLUDED_REVERTED" && this.d.journal.fill(i.intent_id) === undefined) {
+    if (hasFill(i.kind) && i.state !== "INCLUDED_REVERTED" && this.d.journal.fill(i.intent_id) === undefined) {
       const r = await this.d.client.public.getTransactionReceipt({
         hash: (this.d.journal.attempt(inc.attempt_id) as AttemptRow).tx_hash as Hex,
       });

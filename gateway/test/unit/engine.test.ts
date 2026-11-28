@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { encodeErrorResult, getAddress, type Address, type Hex } from "viem";
+import { encodeErrorResult, getAddress, keccak256, type Address, type Hex, type TransactionReceipt } from "viem";
+import type { ChainClient } from "../../src/chain/client.js";
+import { reconcileFill } from "../../src/engine/fills.js";
 import { decisionBookAbi, mandateVaultAbi } from "../../src/abi/contracts.js";
 import {
   buildCall,
@@ -301,7 +303,18 @@ describe("approvals the risk kernel mints", () => {
 
   it("has a vector for every kind of call the kernel approves", () => {
     expect(new Set(vectors.map((v) => v.request.terms.kind))).toEqual(
-      new Set(["heartbeat", "commit", "reveal", "settle", "swap", "pauseEntries", "tighten", "stopOut", "checkpoint"]),
+      new Set([
+        "heartbeat",
+        "commit",
+        "reveal",
+        "settle",
+        "swap",
+        "pauseEntries",
+        "tighten",
+        "stopOut",
+        "checkpoint",
+        "anchor",
+      ]),
     );
   });
 
@@ -348,5 +361,37 @@ describe("the calls a protective exit and a new day need", () => {
   it("refuses a lone surrogate, and lowercases only the hex fields", () => {
     expect(() => canonicalJson({ text: `lone ${String.fromCharCode(0xd800)}` })).toThrow(/surrogate/);
     expect(canonicalJson({ text: "0xAB\n", salt: "0xAB" })).toBe(JSON.stringify({ salt: "0xab", text: "0xAB\n" }));
+  });
+});
+
+describe("a stop exit's fill", () => {
+  it("is DISAGREED when the receipt has the transfers but no StopOut event from the agent", async () => {
+    const asset = getAddress(`0x${"aa".repeat(20)}`);
+    const quote = getAddress(`0x${"bb".repeat(20)}`);
+    const pad = (a: string) => `0x${a.slice(2).toLowerCase().padStart(64, "0")}` as Hex;
+    const transfer = (token: Address, from: Address, to: Address, value: bigint) => ({
+      address: token,
+      topics: [keccak256(new TextEncoder().encode("Transfer(address,address,uint256)")), pad(from), pad(to)] as [
+        Hex,
+        ...Hex[],
+      ],
+      data: pad(`0x${value.toString(16)}`),
+    });
+    const pool = getAddress(`0x${"cc".repeat(20)}`);
+    const receipt = {
+      blockNumber: 100n,
+      transactionHash: `0x${"dd".repeat(32)}`,
+      logs: [transfer(asset, W.vault, pool, 5n * 10n ** 18n), transfer(quote, pool, W.vault, 400_000n)],
+    } as unknown as TransactionReceipt;
+    const client = {
+      public: {
+        readContract: async (q: { functionName: string }) => (q.functionName === "QUOTE" ? quote : 0n),
+        getLogs: async () => [],
+      },
+    } as unknown as ChainClient;
+    const fill = await reconcileFill(client, W, { kind: "stopOut", asset, maxSliceIn: 10n ** 24n }, receipt);
+    expect(fill.verdict).toBe("DISAGREED");
+    expect(fill.sources.traded).toBeNull();
+    expect(fill.amountIn).toBe(5n * 10n ** 18n);
   });
 });

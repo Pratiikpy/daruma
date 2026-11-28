@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import json
 import urllib.request
-from dataclasses import dataclass
 from itertools import count
 from typing import Any
 
@@ -21,6 +20,7 @@ from eth_hash.auto import keccak
 from daruma_core.chain.pricing import PositionView
 from daruma_core.chain.vault import Mandate, PoolConfig, Trade
 from daruma_core.kernel.types import PoolFacts, Simulation, SimulationStage, VaultFacts
+from daruma_core.ledger.anchors import Anchored, BookState
 
 MANDATE_TUPLE = (
     "(uint64,uint64,uint128,uint128,uint128,uint16,uint32,uint16,uint16,uint16,uint16,uint16,uint16,uint16,uint16,"
@@ -80,11 +80,13 @@ class ChainError(RuntimeError):
     """The node answered with an error that is not a revert, or not at all."""
 
 
-@dataclass(frozen=True)
 class Reverted(Exception):
-    """An ``eth_call`` that reverted, with its data."""
+    """An ``eth_call`` that reverted, with its data. A plain exception: Python sets ``__traceback__`` on whatever it
+    raises, which a frozen dataclass refuses."""
 
-    data: str
+    def __init__(self, data: str) -> None:
+        super().__init__(f"reverted with {data[:74]}")
+        self.data = data
 
 
 def selector(name: str, args: tuple[str, ...]) -> bytes:
@@ -254,3 +256,40 @@ def simulate(rpc: Rpc, vault: str, agent: str, trade: Trade, block: Block) -> Si
         return Simulation(passed=False, revert=r.data, vault_min_out=0, stage=SimulationStage.VAULT)
     (plan,) = decode([PLAN_TUPLE], bytes.fromhex(str(result)[2:]))
     return Simulation(passed=True, revert=None, vault_min_out=plan[6], stage=SimulationStage.VAULT)
+
+
+ANCHORED_TOPIC = "0x" + keccak(b"Anchored(uint256,bytes32,uint64,uint64,bytes32)").hex()
+LOG_PAGE_BLOCKS = 5_000
+"""HSK Chain's RPC answers ``eth_getLogs`` over 5,000 blocks and refuses 9,999 (research/hsk/HSK_FACTS.md)."""
+
+
+def read_anchors(rpc: Rpc, book: str, from_block: int, to_block: int) -> list[Anchored]:
+    """Every ``Anchored`` event of the book between two blocks, in order, read in pages the RPC accepts."""
+    out: list[Anchored] = []
+    start = from_block
+    while start <= to_block:
+        end = min(to_block, start + LOG_PAGE_BLOCKS - 1)
+        logs = rpc.request(
+            "eth_getLogs",
+            [{"address": book, "topics": [ANCHORED_TOPIC], "fromBlock": hex(start), "toBlock": hex(end)}],
+        )
+        for log in logs:
+            index = int(log["topics"][1], 16)
+            root, from_record, to_record, prev = decode(
+                ["bytes32", "uint64", "uint64", "bytes32"], bytes.fromhex(str(log["data"])[2:])
+            )
+            out.append(
+                Anchored(index, "0x" + root.hex(), from_record, to_record, "0x" + prev.hex(), log["transactionHash"],
+                         int(log["blockNumber"], 16))
+            )  # fmt: skip
+        start = end + 1
+    out.sort(key=lambda a: a.index)
+    return out
+
+
+def read_book_state(rpc: Rpc, book: str, block: Block) -> BookState:
+    """The book's own count and last root at the block: what a list of ``Anchored`` events must account for."""
+    (count,) = call_view(rpc, book, "anchorCount", (), ("uint256",), (), block)
+    (root,) = call_view(rpc, book, "lastRoot", (), ("bytes32",), (), block)
+    (last,) = call_view(rpc, book, "lastAnchoredRecord", (), ("uint64",), (), block)
+    return BookState(anchor_count=int(count), last_root="0x" + root.hex(), last_anchored_record=int(last))

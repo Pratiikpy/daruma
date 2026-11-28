@@ -23,29 +23,47 @@ export interface FillEvidence {
   };
 }
 
-/** Read the three records of an included swap and judge whether they agree. */
+/** The calls that move the vault's tokens, and so have a fill: a swap, and a stop's exit. */
+export function hasFill(kind: string): boolean {
+  return kind === "swap" || kind === "stopOut";
+}
+
+/**
+ * Read the three records of an included swap or stop exit and judge whether they agree. A swap's own record is the
+ * vault's `Traded` event for its decision; a stop's is its `StopOut` event for the asset, called by the agent.
+ */
 export async function reconcileFill(
   client: ChainClient,
   w: Wiring,
   terms: Terms,
   r: TransactionReceipt,
 ): Promise<FillEvidence> {
-  if (terms.kind !== "swap") throw new Error("only a swap has a fill");
-  const t = terms.trade;
+  if (terms.kind !== "swap" && terms.kind !== "stopOut") throw new Error("only a swap or a stop exit has a fill");
   const block = r.blockNumber;
-  const [token0, token1, quote] = await Promise.all([
-    client.public.readContract({ address: t.pool, abi: v3PoolAbi, functionName: "token0", blockNumber: block }),
-    client.public.readContract({ address: t.pool, abi: v3PoolAbi, functionName: "token1", blockNumber: block }),
-    client.public.readContract({
+  const quote = getAddress(
+    (await client.public.readContract({
       address: w.vault,
       abi: mandateVaultAbi,
       functionName: "QUOTE",
       blockNumber: block,
-    }) as Promise<Address>,
-  ]);
-  const asset = getAddress(token0) === getAddress(quote) ? getAddress(token1) : getAddress(token0);
-  const tokenIn = t.buy ? getAddress(quote) : asset;
-  const tokenOut = t.buy ? asset : getAddress(quote);
+    })) as Address,
+  );
+  let asset: Address;
+  let buy: boolean;
+  if (terms.kind === "swap") {
+    const t = terms.trade;
+    const [token0, token1] = await Promise.all([
+      client.public.readContract({ address: t.pool, abi: v3PoolAbi, functionName: "token0", blockNumber: block }),
+      client.public.readContract({ address: t.pool, abi: v3PoolAbi, functionName: "token1", blockNumber: block }),
+    ]);
+    asset = getAddress(token0) === quote ? getAddress(token1) : getAddress(token0);
+    buy = t.buy;
+  } else {
+    asset = getAddress(terms.asset);
+    buy = false;
+  }
+  const tokenIn = buy ? quote : asset;
+  const tokenOut = buy ? asset : quote;
   const vault = getAddress(w.vault);
 
   // 1. the vault's own account of the trade
@@ -54,9 +72,15 @@ export async function reconcileFill(
     if (getAddress(log.address) !== vault) continue;
     try {
       const ev = decodeEventLog({ abi: mandateVaultAbi, data: log.data, topics: log.topics });
-      if (ev.eventName === "Traded") {
+      if (terms.kind === "swap" && ev.eventName === "Traded") {
         const a = ev.args as unknown as { amountIn: bigint; amountOut: bigint; decisionId: bigint };
-        if (a.decisionId === t.decisionId) traded = { amountIn: a.amountIn, amountOut: a.amountOut };
+        if (a.decisionId === terms.trade.decisionId) traded = { amountIn: a.amountIn, amountOut: a.amountOut };
+      }
+      if (terms.kind === "stopOut" && ev.eventName === "StopOut") {
+        const a = ev.args as unknown as { asset: Address; caller: Address; amountIn: bigint; amountOut: bigint };
+        if (getAddress(a.asset) === asset && getAddress(a.caller) === getAddress(w.agent)) {
+          traded = { amountIn: a.amountIn, amountOut: a.amountOut };
+        }
       }
     } catch {
       // another of the vault's events
@@ -124,7 +148,7 @@ export async function reconcileFill(
   const transfers = { amountIn: sentIn, amountOut: receivedOut };
   const records = [traded, transfers, balances].filter((x): x is { amountIn: bigint; amountOut: bigint } => x !== null);
   const agree = records.every((x) => x.amountIn === transfers.amountIn && x.amountOut === transfers.amountOut);
-  // a successful vault swap always emits Traded for its decision: its absence is a disagreement, not a missing record
+  // a successful swap always emits Traded for its decision, and a stop exit StopOut: an absence is a disagreement
   const verdict = !agree || traded === null ? "DISAGREED" : balances === null ? "UNCORROBORATED" : "CONFIRMED";
   return {
     verdict,

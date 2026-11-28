@@ -1,0 +1,125 @@
+"""What goes into the record, one function per kind, so every writer writes the same shape (PRD V1: every snapshot
+used, view, plan, ruling, approval, transaction and outcome, refusals included).
+
+A refusal is a ruling that approves nothing: it is written like any other, before anything else happens, so the
+record of what the agent turned down is as complete as the record of what it did. Each writer checks what it links
+to, through the ledger's index (no rescan): a ruling names its snapshot and the facts hash must match; an approval
+and a decision name a ruling with the same id; a fill names a real transaction.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from daruma_core.kernel.approval import Approval
+from daruma_core.kernel.kernel import facts_plain
+from daruma_core.kernel.types import Facts, Ruling
+from daruma_core.ledger.anchors import Anchored
+from daruma_core.ledger.chain import Entry, Ledger
+
+_TX = re.compile(r"0x[0-9a-f]{64}")
+VERDICTS = frozenset({"CONFIRMED", "UNCORROBORATED", "DISAGREED"})
+
+
+class RecordError(ValueError):
+    """A write that would put an inconsistent entry in the record."""
+
+
+class Recorder:
+    """The agent's writes to its ledger."""
+
+    def __init__(self, ledger: Ledger) -> None:
+        self.ledger = ledger
+
+    def _expect(self, seq: int, kind: str, field: str, value: Any) -> None:
+        if not 0 <= seq < self.ledger.count() or self.ledger.kind_of(seq) != kind:
+            raise RecordError(f"entry {seq} is not a {kind}")
+        if self.ledger.body_of(seq).get(field) != value:
+            raise RecordError(f"entry {seq}'s {field} is not {value!r}")
+
+    def view(self, *, source: str, asset: str, direction: str, confidence_bps: int, horizon_s: int,
+             evidence: list[str], abstain: bool, prompt_hash: str, response_hash: str) -> Entry:  # fmt: skip
+        """A model's view, with the evidence it cited and the hashes of what it was asked and what it said."""
+        return self.ledger.append(
+            "view",
+            {"source": source, "asset": asset, "direction": direction, "confidenceBps": confidence_bps,
+             "horizonS": horizon_s, "evidence": evidence, "abstain": abstain, "promptHash": prompt_hash,
+             "responseHash": response_hash},
+        )  # fmt: skip
+
+    def plan(self, *, plan_hash: str, steps: list[dict[str, Any]], views: list[int]) -> Entry:
+        """A compiled plan, exact amounts, with the views it came from."""
+        for seq in views:
+            if self.ledger.kind_of(seq) != "view":
+                raise RecordError(f"entry {seq} is not a view")
+        return self.ledger.append("plan", {"planHash": plan_hash, "steps": steps, "views": views})
+
+    def snapshot(self, facts: Facts, facts_hash: str) -> Entry:
+        """The facts a ruling was made on, whole, with the hash the ruling names."""
+        return self.ledger.append("snapshot", {"factsHash": facts_hash, "facts": facts_plain(facts)})
+
+    def ruling(self, r: Ruling, snapshot_seq: int) -> Entry:
+        self._expect(snapshot_seq, "snapshot", "factsHash", r.facts_hash)
+        return self.ledger.append(
+            "ruling",
+            {"rulingId": r.ruling_id, "snapshot": snapshot_seq, "proposal": r.proposal, "verdicts": r.verdicts,
+             "approvedAmountIn": r.approved_amount_in, "bindingGate": r.binding_gate,
+             "bindingReason": r.binding_reason, "refused": not r.approved},
+        )  # fmt: skip
+
+    def approval(self, a: Approval, ruling_seq: int) -> Entry:
+        self._expect(ruling_seq, "ruling", "rulingId", a.ruling_id)
+        return self.ledger.append(
+            "approval",
+            {"approvalId": a.approval_id, "ruling": ruling_seq, "rulingId": a.ruling_id, "signer": a.signer,
+             "terms": a.terms, "feeCeilingWei": a.fee_ceiling_wei, "deadlineUnix": a.deadline_unix},
+        )  # fmt: skip
+
+    def decision(self, *, decision_id: int, note: dict[str, Any], salt: str, text: str, commit_hash: str,
+                 execution_hash: str, ruling_seq: int, ruling_id: str) -> Entry:  # fmt: skip
+        """A decision as committed to the book: what will be revealed, and what it commits the vault to."""
+        self._expect(ruling_seq, "ruling", "rulingId", ruling_id)
+        return self.ledger.append(
+            "decision",
+            {"decisionId": decision_id, "note": note, "salt": salt, "text": text, "commitHash": commit_hash,
+             "executionHash": execution_hash, "ruling": ruling_seq},
+        )  # fmt: skip
+
+    def intent(self, *, intent_id: str, state: str, previous: str | None, reason: str, evidence: dict[str, Any],
+               gateway_seq: int) -> Entry:  # fmt: skip
+        """One state change of the transaction engine for an approved call, as its event stream reported it."""
+        return self.ledger.append(
+            "intent",
+            {"intentId": intent_id, "from": previous, "state": state, "reason": reason, "evidence": evidence,
+             "gatewaySeq": gateway_seq},
+        )  # fmt: skip
+
+    def fill(self, *, intent_id: str, kind: str, tx_hash: str, block_hash: str, amount_in: int, amount_out: int,
+             verdict: str, sources: dict[str, Any], gateway_seq: int) -> Entry:  # fmt: skip
+        """A fill, from the engine's three-record reconciliation; a DISAGREED one is recorded too, as what happened."""
+        if _TX.fullmatch(tx_hash) is None or _TX.fullmatch(block_hash) is None:
+            raise RecordError("a fill carries the hashes of the transaction and the block that made it")
+        if verdict not in VERDICTS:
+            raise RecordError(f"no fill verdict {verdict!r}")
+        if kind not in {"swap", "stopOut"}:
+            raise RecordError(f"a {kind} has no fill")
+        return self.ledger.append(
+            "fill",
+            {"intentId": intent_id, "kind": kind, "txHash": tx_hash, "blockHash": block_hash, "amountIn": amount_in,
+             "amountOut": amount_out, "verdict": verdict, "sources": sources, "gatewaySeq": gateway_seq},
+        )  # fmt: skip
+
+    def settlement(self, *, decision_id: int, outcome: dict[str, Any], tx_hash: str) -> Entry:
+        """A decision settled on chain at its horizon, as the book's ``Settled`` event states it."""
+        if _TX.fullmatch(tx_hash) is None:
+            raise RecordError("a settlement carries the hash of its transaction")
+        return self.ledger.append("settlement", {"decisionId": decision_id, "outcome": outcome, "txHash": tx_hash})
+
+    def anchor(self, a: Anchored) -> Entry:
+        """A range the book holds, recorded once its block is final (``read_anchors`` up to the finalized block)."""
+        return self.ledger.append(
+            "anchor",
+            {"index": a.index, "root": a.root, "fromRecord": a.from_record, "toRecord": a.to_record,
+             "prevRoot": a.prev_root, "txHash": a.tx_hash, "block": a.block_number},
+        )  # fmt: skip

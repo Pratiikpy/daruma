@@ -26,13 +26,13 @@ from daruma_core.hashing import canonical_json
 from daruma_core.kernel.kernel import facts_hash
 from daruma_core.kernel.types import Facts, KernelError, Ruling, SimulationStage
 
-HEX_FIELDS = frozenset({"vault", "agent", "pool", "asset", "commitHash", "executionHash", "salt", "reason"})
+HEX_FIELDS = frozenset({"vault", "agent", "pool", "asset", "commitHash", "executionHash", "salt", "reason", "root"})
 """The fields holding addresses or hashes, written in lower case (``gateway/src/engine/engine.ts`` ``HEX_FIELDS``)."""
 _HEX = re.compile(r"0x[0-9a-fA-F]*")
 APPROVAL_KEY_BYTES = 32
 MAX_FEE_CEILING_WEI = 10**18
 KINDS = frozenset(
-    {"commit", "reveal", "settle", "swap", "heartbeat", "pauseEntries", "tighten", "stopOut", "checkpoint"}
+    {"commit", "reveal", "settle", "swap", "heartbeat", "pauseEntries", "tighten", "stopOut", "checkpoint", "anchor"}
 )
 
 
@@ -89,7 +89,7 @@ def approval_id(key: bytes, s: Signer, terms: dict[str, Any], fee_ceiling_wei: i
 # the fields the gateway's schema takes as decimal strings (uint64 and wider); the narrower ones are JSON numbers
 _STRING_INTS = frozenset(
     {"id", "amountIn", "minOut", "deadline", "decisionId", "version", "expiry", "maxTradeQuote", "dailyNotionalQuote",
-     "dailyCostQuote", "maxSliceIn"}
+     "dailyCostQuote", "maxSliceIn", "fromRecord", "toRecord"}
 )  # fmt: skip
 
 

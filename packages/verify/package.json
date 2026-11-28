@@ -1,0 +1,14 @@
+{
+  "name": "@daruma/verify",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Verifies Daruma's record in a browser or in Node with nothing but Web Crypto: the chain, every signature and the on-chain anchors.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

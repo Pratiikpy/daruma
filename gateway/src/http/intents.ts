@@ -85,6 +85,10 @@ const TermsSchema = Type.Union([
   Type.Object({ kind: Type.Literal("heartbeat") }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("stopOut"), asset: Address, maxSliceIn: Uint }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("checkpoint") }, { additionalProperties: false }),
+  Type.Object(
+    { kind: Type.Literal("anchor"), root: Bytes32, fromRecord: Uint, toRecord: Uint },
+    { additionalProperties: false },
+  ),
   Type.Object({ kind: Type.Literal("pauseEntries"), reason: Bytes32 }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("tighten"), mandate: MandateSchema }, { additionalProperties: false }),
 ]);
@@ -138,6 +142,8 @@ export function termsFromRequest(t: Static<typeof TermsSchema>): Terms {
       return { kind: "stopOut", asset: getAddress(t.asset.toLowerCase()), maxSliceIn: BigInt(t.maxSliceIn) };
     case "checkpoint":
       return { kind: "checkpoint" };
+    case "anchor":
+      return { kind: "anchor", root: t.root as Hex, fromRecord: BigInt(t.fromRecord), toRecord: BigInt(t.toRecord) };
     case "pauseEntries":
       return { kind: "pauseEntries", reason: t.reason as Hex };
     case "tighten":

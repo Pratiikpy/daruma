@@ -1,0 +1,25 @@
+{
+ "head": "9bf761069cdc7f119d7868ad11e5b1085046525bf8f408d44ce86f42091b8cfd",
+ "count": 12,
+ "publicKey": "0bbc346a57667c380120bd9c7fd7e51d2c5fdfea37cd2f5bf405b2c6bf6f2d78",
+ "files": [
+  "2026-11-28.jsonl",
+  "2026-11-29.jsonl"
+ ],
+ "anchored": [
+  {
+   "index": 0,
+   "root": "0xe38230f905fc4b206e196e22978ae2a220f4319d2e426f44189a4b8a9a6f0d70",
+   "fromRecord": 0,
+   "toRecord": 8,
+   "prevRoot": "0x0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "index": 1,
+   "root": "0x9bf761069cdc7f119d7868ad11e5b1085046525bf8f408d44ce86f42091b8cfd",
+   "fromRecord": 9,
+   "toRecord": 11,
+   "prevRoot": "0xe38230f905fc4b206e196e22978ae2a220f4319d2e426f44189a4b8a9a6f0d70"
+  }
+ ]
+}

@@ -65,6 +65,8 @@ export type Terms =
   | { readonly kind: "stopOut"; readonly asset: Address; readonly maxSliceIn: bigint }
   /** Roll the vault's day and re-mark its risk state (anyone may). */
   | { readonly kind: "checkpoint" }
+  /** Commit the root of the next contiguous range of the record (the agent alone may). */
+  | { readonly kind: "anchor"; readonly root: Hex; readonly fromRecord: bigint; readonly toRecord: bigint }
   | { readonly kind: "pauseEntries"; readonly reason: Hex }
   | { readonly kind: "tighten"; readonly mandate: MandateTerms }
   | { readonly kind: "cancel" };
@@ -127,6 +129,16 @@ export function buildCall(w: Wiring, t: Terms): BuiltCall {
       };
     case "checkpoint":
       return { to: w.vault, value: 0n, data: encodeFunctionData({ abi: mandateVaultAbi, functionName: "checkpoint" }) };
+    case "anchor":
+      return {
+        to: w.book,
+        value: 0n,
+        data: encodeFunctionData({
+          abi: decisionBookAbi,
+          functionName: "anchor",
+          args: [t.root, t.fromRecord, t.toRecord],
+        }),
+      };
     case "pauseEntries":
       return {
         to: w.vault,

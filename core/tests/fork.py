@@ -19,7 +19,7 @@ from typing import Any
 
 from eth_abi.abi import encode
 
-from daruma_core.chain.reader import Rpc, selector
+from daruma_core.chain.reader import Reverted, Rpc, selector
 
 MAINNET_RPC = "https://mainnet.hsk.xyz"
 FORK_BLOCK = 30_751_000
@@ -64,7 +64,10 @@ class Fork:
         # the gas limit the transaction engine sets: the estimate with 25% headroom (gateway/src/engine/fees.ts).
         # Anvil alone sends with the bare estimate, and a pool's `observe` can cost more a second later than when it
         # was estimated (its binary search depends on the target time), which ran reveals out of gas
-        estimate = int(self.rpc.request("eth_estimateGas", [{"from": frm, "to": to, "data": data}]), 16)
+        try:
+            estimate = int(self.rpc.request("eth_estimateGas", [{"from": frm, "to": to, "data": data}]), 16)
+        except Reverted as r:
+            raise ForkError(f"transaction from {who} to {to} with {data[:10]} reverted: {r.data}") from r
         limit = (estimate * 125 + 99) // 100
         tx = self.rpc.request("eth_sendTransaction", [{"from": frm, "to": to, "data": data, "gas": hex(limit)}])
         receipt: dict[str, Any] | None = None

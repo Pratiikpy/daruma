@@ -5,9 +5,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import { encodeFunctionData, keccak256, parseAbi, type Hex } from "viem";
+import { decisionBookAbi } from "../../src/abi/contracts.js";
 import { approvalIdFor, Engine } from "../../src/engine/engine.js";
 import { Journal, type IntentState } from "../../src/engine/journal.js";
-import { ACCOUNTS, approvalId, Chain, tempJournalPath, USDT } from "./harness.js";
+import { ACCOUNTS, approvalId, Chain, tempJournalPath, USDT, WHSK } from "./harness.js";
 
 let chain: Chain;
 const CEILING = 10n ** 17n;
@@ -273,6 +274,55 @@ describe("the engine review's findings", () => {
     expect(fills).toHaveLength(1);
     const now = await chain.client().public.getTransactionReceipt({ hash: fills[0]?.tx_hash as Hex });
     expect(fills[0]?.block_hash).toBe(now.blockHash);
+  });
+
+  it("B7: a stop exit through stopOut is booked like a swap, from the vault's StopOut event", async () => {
+    // the swaps above left a position; two hours without a heartbeat is the dead-man rule, which anyone may act on
+    await chain.warp(7_300);
+    await chain.refreshReference();
+    const p = proc();
+    const id = p.engine.submit({
+      approvalId: approvalId("stop-exit"),
+      terms: { kind: "stopOut", asset: WHSK, maxSliceIn: 10n ** 24n },
+      feeCeilingWei: CEILING,
+      deadlineUnix: FAR,
+    }).intent_id;
+    expect(DONE).toContain(await run(p, id));
+    const fill = p.journal.fill(id);
+    expect(fill?.verdict).toBe("CONFIRMED");
+    expect(BigInt(fill?.amount_in ?? "0")).toBeGreaterThan(0n);
+    expect(BigInt(fill?.amount_out ?? "0")).toBeGreaterThan(0n);
+    expect(fill?.tx_hash).toMatch(/^0x[0-9a-f]{64}$/);
+  });
+
+  it("B7: a period root goes through the engine like any agent call, and the book holds it", async () => {
+    const book = chain.wiring().book;
+    const read = (fn: "anchorCount" | "lastRoot" | "lastAnchoredRecord") =>
+      chain.client().public.readContract({ address: book, abi: decisionBookAbi, functionName: fn });
+    const count = (await read("anchorCount")) as bigint;
+    const from = count === 0n ? 0n : ((await read("lastAnchoredRecord")) as bigint) + 1n;
+    const root = keccak256(new TextEncoder().encode("a ledger head")) as Hex;
+    const p = proc();
+    const id = p.engine.submit({
+      approvalId: approvalId("anchor-1"),
+      terms: { kind: "anchor", root, fromRecord: from, toRecord: from + 6n },
+      feeCeilingWei: CEILING,
+      deadlineUnix: FAR,
+    }).intent_id;
+    expect(DONE).toContain(await run(p, id));
+    expect(await read("lastRoot")).toBe(root);
+    expect(await read("anchorCount")).toBe(count + 1n);
+    expect(p.journal.fill(id)).toBeUndefined();
+    // a range that does not continue the last one is refused in simulation, and nothing is sent
+    const gap = p.engine.submit({
+      approvalId: approvalId("anchor-gap"),
+      terms: { kind: "anchor", root, fromRecord: from + 9n, toRecord: from + 9n },
+      feeCeilingWei: CEILING,
+      deadlineUnix: FAR,
+    }).intent_id;
+    expect(await run(p, gap, ["REJECTED"])).toBe("REJECTED");
+    expect(p.journal.intent(gap)?.state_reason).toMatch(/AnchorNotContiguous/);
+    expect(p.journal.attempts(gap)).toHaveLength(0);
   });
 
   it("a chain that becomes shorter than the inclusion block: back to pending, and it lands once", async () => {

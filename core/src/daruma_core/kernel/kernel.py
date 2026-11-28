@@ -19,15 +19,20 @@ from daruma_core.kernel.gates import GATES
 from daruma_core.kernel.types import Facts, GateStatus, KernelError, Proposal, Ruling
 
 
-def facts_hash(f: Facts) -> str:
-    """The content hash of the facts, with the stated probabilities written exactly (they are floats in ARGUS)."""
+def facts_plain(f: Facts) -> dict[str, Any]:
+    """The facts as the record holds them, with the stated probabilities written exactly (they are floats in ARGUS)."""
     plain: dict[str, Any] = {
         name: getattr(f, name) for name in f.__dataclass_fields__ if name not in {"predictions", "drawdown", "payoff"}
     }
     plain["predictions"] = [[repr(x.confidence), x.correct] for x in f.predictions]
     plain["drawdown"] = str(f.drawdown)
     plain["payoff"] = str(f.payoff)
-    return content_hash(plain)
+    return plain
+
+
+def facts_hash(f: Facts) -> str:
+    """The content hash of the facts: what a ruling names, and what its snapshot entry in the record hashes to."""
+    return content_hash(facts_plain(f))
 
 
 def rule(p: Proposal, f: Facts) -> Ruling:
@@ -146,4 +151,14 @@ def status_counts(r: Ruling) -> dict[str, int]:
     return out
 
 
-__all__ = ["Exit", "clipped", "exit_terms", "facts_hash", "protective", "replay", "rule", "status_counts"]
+__all__ = [
+    "Exit",
+    "clipped",
+    "exit_terms",
+    "facts_hash",
+    "facts_plain",
+    "protective",
+    "replay",
+    "rule",
+    "status_counts",
+]
