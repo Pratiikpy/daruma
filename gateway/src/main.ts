@@ -1,5 +1,6 @@
 // Start the gateway for one network: verify it, load and refresh the pool index, serve HTTP on localhost.
 //   GATEWAY_CHAIN_ID  133 (testnet, default) or 177 (mainnet)
+//   GATEWAY_RPC_URL   another node for that network (default: its public RPC); its chain id is checked at startup
 //   GATEWAY_PORT      default 15888
 //   GATEWAY_HOST      default 127.0.0.1; any other host needs GATEWAY_TOKEN
 //   GATEWAY_TOKEN     bearer token required on every route but /v1/health, when set
@@ -91,7 +92,12 @@ function secretFrom(file: string, name: string, shape: RegExp): string {
 }
 
 export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> {
-  const net = networkFor(Number(env.GATEWAY_CHAIN_ID ?? 133));
+  const base = networkFor(Number(env.GATEWAY_CHAIN_ID ?? 133));
+  // another node for the same network (a private one, or a local fork in a rehearsal); startup still checks its chain id
+  const rpcUrl = env.GATEWAY_RPC_URL;
+  if (rpcUrl !== undefined && !/^https?:\/\/\S+$/.test(rpcUrl))
+    throw new Error("GATEWAY_RPC_URL must be an http(s) URL");
+  const net = rpcUrl === undefined ? base : Object.freeze({ ...base, rpcUrl, wsUrl: null });
   const host = env.GATEWAY_HOST ?? "127.0.0.1";
   const port = Number(env.GATEWAY_PORT ?? 15888);
   const token = env.GATEWAY_TOKEN;

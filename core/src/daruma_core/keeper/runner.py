@@ -41,6 +41,7 @@ from daruma_core.keeper.duties import (
     watch,
 )
 from daruma_core.kernel.approval import Approval, Signer, approve
+from daruma_core.ledger.bridge import GatewayEvent
 from daruma_core.ledger.chain import Ledger
 from daruma_core.ledger.recorder import Recorder
 from daruma_core.reference import snapshot, testnet, venues
@@ -71,6 +72,8 @@ class GatewayClient:
     url: str
     token: str
     timeout_s: float = 20.0
+    prefix: str = "/v1/keeper"
+    """``/v1/keeper`` for the keeper's engine, ``/v1`` for the agent's."""
 
     def _call(self, method: str, path: str, body: dict[str, Any] | None, key: str | None = None) -> dict[str, Any]:
         headers = {"content-type": "application/json", "authorization": f"Bearer {self.token}",
@@ -91,11 +94,48 @@ class GatewayClient:
         return answer
 
     def submit(self, approval: Approval) -> dict[str, Any]:
-        return self._call("POST", "/v1/keeper/intents", approval.request(), approval.approval_id)
+        return self._call("POST", f"{self.prefix}/intents", approval.request(), approval.approval_id)
+
+    def intent(self, intent_id: str) -> dict[str, Any]:
+        """The intent as the engine's journal holds it, with its attempts and transitions."""
+        return self._call("GET", f"{self.prefix}/intents/{intent_id}", None)
 
     def state(self, intent_id: str) -> str:
-        answer = self._call("GET", f"/v1/keeper/intents/{intent_id}", None)
-        return str(answer.get("intent", {}).get("state", ""))
+        return str(self.intent(intent_id).get("intent", {}).get("state", ""))
+
+    def tx_hash(self, intent_id: str) -> str | None:
+        """The hash of the attempt that was included, once one was."""
+        answer = self.intent(intent_id)
+        included = answer.get("intent", {}).get("included_attempt_id")
+        for a in answer.get("attempts", []):
+            if a.get("attempt_id") == included:
+                return str(a["tx_hash"])
+        return None
+
+    def events(self, after: int, idle_s: float = 3.0) -> list[GatewayEvent]:
+        """The engine's events after sequence ``after``, read from its stream until it has nothing more for
+        ``idle_s`` seconds (the stream never closes by itself)."""
+        headers = {"authorization": f"Bearer {self.token}", "accept": "text/event-stream",
+                   "user-agent": "daruma-core/0.1"}  # fmt: skip
+        req = urllib.request.Request(f"{self.url}{self.prefix}/events?after={after}", headers=headers)
+        out: list[GatewayEvent] = []
+        current: dict[str, str] = {}
+        try:
+            with urllib.request.urlopen(req, timeout=idle_s) as res:
+                for raw in res:
+                    line = raw.decode("utf-8").rstrip("\r\n")
+                    if line == "":
+                        if "id" in current:
+                            out.append(GatewayEvent(int(current["id"]), current.get("event", ""),
+                                                    current.get("data", "")))  # fmt: skip
+                        current = {}
+                    elif ":" in line:
+                        field_name, _, value = line.partition(":")
+                        current[field_name] = value.lstrip(" ")
+        except (TimeoutError, OSError) as error:
+            if not out and "timed out" not in str(error):
+                raise GatewayError(f"the event stream could not be read: {error}") from error
+        return out
 
 
 APRO_REREAD_S = 600
@@ -208,7 +248,9 @@ class Keeper:
         self.ledger.append("keeper", {"action": a.terms, "reason": a.reason, "approvalId": approval.approval_id,
                                       "outcome": outcome, "block": block})  # fmt: skip
 
-    def pass_once(self, now_s: int | None = None) -> tuple[list[Action], list[Alert]]:
+    def pass_once(
+        self, now_s: int | None = None, trade_due: frozenset[str] = frozenset()
+    ) -> tuple[list[Action], list[Alert]]:
         """One pass at the latest block: every duty on its own, every call submitted once, everything recorded."""
         block = self.rpc.request("eth_getBlockByNumber", ["latest", False])
         at: str = block["hash"]
@@ -229,7 +271,8 @@ class Keeper:
                                          facts.quote)  # fmt: skip
             except Exception as error:  # the price sources failing must not stop the stops, settlements or the day
                 target = Target(None, "down", f"it could not be computed: {error}")
-            acts, ref_alerts = reference_duty(pf.pool, pf.feed, target, now, settle_due=pf.pool.lower() in settling)
+            acts, ref_alerts = reference_duty(pf.pool, pf.feed, target, now, settle_due=pf.pool.lower() in settling,
+                                              trade_due=pf.pool.lower() in {p.lower() for p in trade_due})  # fmt: skip
             ref_actions += acts
             alerts += ref_alerts
             if not pf.listed:

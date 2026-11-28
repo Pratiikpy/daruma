@@ -67,7 +67,7 @@ class Target:
 
 
 def reference_duty(
-    pool: str, feed: FeedState, target: Target, now: int, settle_due: bool = False
+    pool: str, feed: FeedState, target: Target, now: int, settle_due: bool = False, trade_due: bool = False
 ) -> tuple[list[Action], list[Alert]]:
     """One step toward the world tick, inside the feed's step, hourly budget and interval; never a write on a down
     reference, which lets the feed go stale so the vault stops buying while every exit stays open (PRD P14).
@@ -98,14 +98,18 @@ def reference_duty(
     if move != delta:
         alerts.append(Alert("reference", f"{pool}: the world is {delta} ticks away; the feed allows {allowed} now", now,
                             pool))  # fmt: skip
-    if move == 0 and not (ageing or settle_due):
+    # a settlement or a trade about to read the reference needs it written now, moved or not: the kernel accepts a
+    # world price only seconds old (``Policy.max_reference_age_s``)
+    forced = settle_due or trade_due
+    if move == 0 and not (ageing or forced):
         return [], alerts
-    if abs(delta) < MIN_MOVE_TICKS and not (ageing or settle_due):
+    if abs(delta) < MIN_MOVE_TICKS and not (ageing or forced):
         return [], alerts
     if move:
         why = f"toward the world tick {target.tick} by {move}"
     else:
-        why = "written for a settlement due now" if settle_due else "refreshed before it goes stale"
+        why = ("written for a settlement due now" if settle_due else "written for a trade about to read it"
+               if trade_due else "refreshed before it goes stale")  # fmt: skip
     return [Action({"kind": "refUpdate", "pool": pool, "tick": feed.tick + move}, why)], alerts
 
 

@@ -1,0 +1,101 @@
+"""``python -m daruma_core.spine``: one decision through the real path, resumable (``run.py``).
+
+The vault, book, feed, keeper and first pool come from the deployment's manifest; the agent is the one the vault names.
+The keys are read from files and never printed: the kernel's approval key (the gateway's ``GATEWAY_APPROVAL_KEY_FILE``),
+the keeper's approval key, the gateway's token and the record's signing seed. The plan's figures are the operator's,
+and every one of them is written into the record with the decision.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from dataclasses import asdict
+from decimal import Decimal
+from pathlib import Path
+
+from daruma_core.chain.reader import Rpc, call_view
+from daruma_core.deploy.__main__ import _key_file
+from daruma_core.deploy.tool import NETWORKS, Manifest
+from daruma_core.hashing import content_hash
+from daruma_core.keeper.runner import GatewayClient, Keeper
+from daruma_core.kernel.approval import Signer as ApprovalSigner
+from daruma_core.kernel.types import Policy
+from daruma_core.ledger.chain import Ledger, Signer
+from daruma_core.spine.facts import Proposer
+from daruma_core.spine.run import Plan, Spine, SpineError
+
+
+def _secret(path: Path, name: str) -> str:
+    values = _key_file(path)
+    if name not in values:
+        raise SystemExit(f"{path} does not hold {name}")
+    return values[name]
+
+
+def _ledger(directory: Path, seed: bytes, chain_id: int, vault: str, book: str) -> Ledger:
+    lg = Ledger(directory, Signer(seed))
+    if lg.count() == 0:
+        # the record commits at its start to the limits the kernel holds itself to, beside the vault's own
+        lg.genesis(chain_id=chain_id, vault=vault, book=book, policy_hash=content_hash(asdict(Policy())))
+    return lg
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m daruma_core.spine", description=__doc__)
+    ap.add_argument("--manifest", type=Path, required=True)
+    ap.add_argument("--rpc", help="a node other than the network's public one")
+    ap.add_argument("--gateway", default="http://127.0.0.1:15888")
+    ap.add_argument("--token-file", type=Path, required=True)
+    ap.add_argument("--approval-key-file", type=Path, required=True)
+    ap.add_argument("--keeper-approval-key-file", type=Path, required=True)
+    ap.add_argument("--ledger-seed-file", type=Path, required=True)
+    ap.add_argument("--record", type=Path, required=True, help="the record's directory (the keeper's sits beside it)")
+    ap.add_argument("--amount", default="2", help="USDT the buy spends")
+    ap.add_argument("--prob-bps", type=int, default=6000)
+    ap.add_argument("--edge-bps", type=int, default=100)
+    ap.add_argument("--horizon-s", type=int, default=3600)
+    ap.add_argument("--baseline-bps", type=int, default=3000, help="the asset weight the proposer's rules hold")
+    ap.add_argument("--tilt-bps", type=int, default=0)
+    ap.add_argument("--payoff", default="1.5", help="the claim's gain over its loss")
+    ap.add_argument(
+        "--text", default="Spine test on testnet: a small buy to prove the path end to end. Not a forecast."
+    )
+    a = ap.parse_args(argv)
+    m = Manifest.load(a.manifest).data
+    chain = int(m["chainId"])
+    net = NETWORKS[chain]
+    rpc = Rpc(a.rpc or net.rpc, timeout_s=60)
+    vault, book, pool = m["contracts"]["vault"], m["contracts"]["book"], next(iter(m["pools"]))
+    (agent,) = call_view(rpc, vault, "agent", (), ("address",), (), "latest")
+    token = _secret(a.token_file, "GATEWAY_TOKEN")
+    seed = bytes.fromhex(_secret(a.ledger_seed_file, "LEDGER_SEED"))
+    record = _ledger(a.record, seed, chain, vault, book)
+    keeper_record = _ledger(a.record.parent / f"{a.record.name}-keeper", seed, chain, vault, book)
+    decimals = {177: 6, 133: 18}[chain]
+    plan = Plan(pool=pool, amount_in=int(Decimal(a.amount) * 10**decimals), prob_bps=a.prob_bps, edge_bps=a.edge_bps,
+                horizon_s=a.horizon_s, text=a.text,
+                proposer=Proposer(a.baseline_bps, a.tilt_bps, Decimal(a.payoff)))  # fmt: skip
+    keeper_gw = GatewayClient(a.gateway, token, prefix="/v1/keeper")
+    keeper_key = bytes.fromhex(_secret(a.keeper_approval_key_file, "APPROVAL_KEY"))
+    keeper = Keeper(rpc=rpc, gateway=keeper_gw, ledger=keeper_record, signer=ApprovalSigner(chain, vault, m["keeper"]),
+                    approval_key=keeper_key, vault=vault)  # fmt: skip
+    book_block = min(int(t["block"]) for t in m["transactions"])
+    spine = Spine(rpc=rpc, chain_id=chain, vault=vault, book=book, agent=str(agent),
+                  agent_gateway=GatewayClient(a.gateway, token, prefix="/v1"), keeper=keeper, keeper_gateway=keeper_gw,
+                  ledger=record, approval_key=bytes.fromhex(_secret(a.approval_key_file, "APPROVAL_KEY")), plan=plan,
+                  state_path=a.record / "spine.json", book_block=book_block)  # fmt: skip
+    try:
+        step = spine.run()
+    except SpineError as error:
+        print(f"stopped: {error}", file=sys.stderr)
+        return 1
+    finally:
+        record.close()
+        keeper_record.close()
+    print(step)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
