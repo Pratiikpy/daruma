@@ -35,6 +35,10 @@ HSK Chain Horizon Hackathon 서울의 AI 에이전트 트레이딩 트랙 출품
 - Foundry 테스트 라이브러리 forge-std (MIT 또는 Apache-2.0 라이선스), 서브모듈로 고정해 사용합니다.
 - Uniswap v4-core, 릴리스 <!--f:v4core-version-->4.0.0<!--/f-->을 서브모듈로 고정해 사용합니다. MIT 라이선스인 `TickMath`와
   `FullMath` 라이브러리(그리고 이들이 가져오는 두 보조 파일)만 금고의 가격 계산에 씁니다.
+- HSKSwap의 공식 SDK 패키지를 수정 없이 게이트웨이의 의존성으로 씁니다. `@hskswap/sdk-core`(MIT)와
+  `@hskswap/smart-order-router`(GPL)이며, 후자는 모든 견적의 두 번째 의견입니다.
+- 게이트웨이의 HTTP 계층은 Hummingbot Gateway(Apache-2.0 라이선스)의 방식을 따릅니다. TypeBox 스키마를 쓰는 Fastify
+  라우트, 재시도하는 RPC 프록시, 정해진 오류 코드 집합입니다. viem(MIT 라이선스) 위에 만들었습니다.
 
 가져온 부분이 늘어날 때마다 이 목록도 늘어나며, 각 항목은 출처를 밝힙니다.
 

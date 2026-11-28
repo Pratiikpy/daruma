@@ -1,0 +1,27 @@
+{
+  "name": "@daruma/gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The only Daruma process that talks to HSK Chain: block-pinned reads, pool discovery and quotes.",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "test": "vitest run --dir test/unit",
+    "test:live": "vitest run --dir test/live",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@ethersproject/providers": "5.7.2",
+    "@fastify/type-provider-typebox": "6.3.0",
+    "@hskswap/sdk-core": "1.0.3",
+    "@hskswap/smart-order-router": "1.0.4",
+    "@uniswap/router-sdk": "2.11.12",
+    "ethers": "5.7.2",
+    "fastify": "5.12.8",
+    "jsbi": "3.2.5",
+    "node-cache": "5.1.2",
+    "typebox": "1.4.7",
+    "viem": "2.57.19"
+  }
+}

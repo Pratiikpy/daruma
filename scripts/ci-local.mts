@@ -24,6 +24,13 @@ const steps: Step[] = [
   { name: "Type check", cmd: pnpm, args: ["typecheck"] },
   { name: "Lint and format", cmd: pnpm, args: ["lint"] },
   { name: "Tests", cmd: pnpm, args: ["test"] },
+  {
+    // reads and quotes against HSK Chain mainnet and testnet, each checked against a direct eth_call at the same block
+    name: "Gateway live tests",
+    cmd: pnpm,
+    args: ["--filter", "@daruma/gateway", "test:live"],
+    when: "gateway/package.json",
+  },
   { name: "Contract format", cmd: "forge", args: ["fmt", "--check"], cwd: "contracts", when: "contracts/foundry.toml" },
   {
     // --sizes fails the build when any contract is over the 24,576-byte limit the chain enforces (EIP-170)

@@ -36,6 +36,10 @@ Daruma is built on work by others, used with permission:
 - Uniswap v4-core, pinned as a submodule at its release <!--f:v4core-version-->4.0.0<!--/f-->: only its `TickMath` and
   `FullMath` libraries (and the two helpers they import), which carry the MIT licence, are used, for the price
   arithmetic in the vault.
+- HSKSwap's official SDK packages, used unmodified as dependencies of the gateway: `@hskswap/sdk-core` (MIT) and
+  `@hskswap/smart-order-router` (GPL), the second opinion on every quote.
+- The gateway's HTTP layer follows patterns from Hummingbot Gateway (Apache-2.0 licence): Fastify routes with TypeBox
+  schemas, a retrying RPC proxy and a fixed set of error codes. It is built on viem (MIT licence).
 
 This list grows as parts are taken; each entry names its source.
 

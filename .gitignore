@@ -19,3 +19,5 @@ __pycache__/
 *.key
 # agents' working copies of the repo
 .claude/
+# the gateway's pool index, rebuilt from the factory's logs
+gateway/.cache/

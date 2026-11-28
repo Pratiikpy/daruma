@@ -2,3 +2,9 @@ packages:
   - "gateway"
   - "app"
   - "packages/*"
+
+# The HSKSwap router is a fork of Uniswap's and expects HSKSwap's own sdk-core, which knows chains 133 and 177
+# (research/harvest/hskswap-sdk.md section 3.6); one copy of it must resolve
+overrides:
+  "@uniswap/sdk-core": "npm:@hskswap/sdk-core@1.0.3"
+  "@uniswap/universal-router-sdk": "npm:@hskswap/universal_router_sdk@1.0.4"
