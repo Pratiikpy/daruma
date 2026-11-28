@@ -1,0 +1,66 @@
+# Deploying Daruma
+
+One tool deploys Daruma's contracts to HSK Chain testnet (chain id 133) or mainnet (177), and the same tool's checker
+lets anyone confirm a deployment against the chain afterwards.
+
+## What it deploys
+
+`contracts/script/Deploy.s.sol` deploys the reference feed, the decision book and the owner's vault, and the five
+libraries the vault links (`MandateRules`, `TradeGates`, `VaultAdmin`, `VaultLedger`, `VaultPricing`). Forge places the
+libraries through the deterministic CREATE2 deployer, so the same compiled code has the same library addresses on both
+networks.
+
+The script holds HSKSwap's addresses for each network and checks every one on chain before anything is sent: each must
+hold code, the router must name the factory, each pool must come from the factory with exactly its asset and USDT, and
+each token's `symbol` and `decimals` must match the table. Any chain id other than 133 and 177 is refused, so a network
+can only be given its own addresses.
+
+| Network | Pools listed |
+|---|---|
+| Mainnet (177) | WHSK/USDT, WETH/USDT, WBTC/USDT, each at 0.30% |
+| Testnet (133) | WHSK/USDT at 0.05%; testnet has no WETH or WBTC pool against USDT with liquidity |
+
+## Running it
+
+```sh
+cd core
+uv run python -m daruma_core.deploy testnet \
+  --key-file ../../.secrets/testnet-deployer.env \
+  --key-var TESTNET_DEPLOYER_KEY --address-var TESTNET_DEPLOYER_ADDRESS \
+  --guardian 0x... --keeper 0x... --follow
+```
+
+The key is read from the key file and handed to forge in its environment, never on a command line and never in the
+manifest. The run, in order:
+
+1. **Preflight.** The node's chain id; the block time over the last 100 blocks (2.0 seconds, within 10%); the
+   deployer's balance against forge's own cost estimate plus a quarter.
+2. **Deploy.** The broadcast, then every receipt read back from the chain.
+3. **Code check.** Every contract and library at its address is compared byte for byte with the compiled code, the
+   linked library addresses and the immutables aside; each library must hold its own address; the vault, book and
+   feed must be wired to each other and to the owner, guardian and keeper given.
+4. **History.** A pool's price history must cover the vault's TWAP window. Each pool's history is lengthened to 240
+   observations where it holds fewer. A V3 pool starts using the longer history only once its ring wraps, and it writes
+   at most one observation per block with a trade. On testnet, where pools are quiet, `FillHistory.s.sol` therefore
+   makes small real round-trip swaps, one per block, each with a minimum output of 99% of the quoter's quote and an
+   approval for exactly its amount. Every observation it writes is the pool's true price, and the manifest records the
+   swaps. On mainnet nothing is traded: the pools already hold 240 observations, and a pool short of history stops the
+   run.
+5. **Listing.** The vault holds one pending pool at a time, so pools are listed in turn: queue, wait the loosening
+   delay, apply. Each run reads the vault to see where it stands, so a stopped run resumes where it left off.
+6. **Source verification.** Every contract and library on the network's Blockscout (`hsk.blockscout.com`,
+   `testnet-explorer.hskchain.net`), confirmed by the explorer's API.
+
+Everything is recorded in `deployments/<chain id>.json`: the addresses, libraries, transactions, compiler, compiled
+code hashes, pools and source links.
+
+## Checking a deployment
+
+```sh
+cd core
+uv run python -m daruma_core.deploy.check ../deployments/133.json ../deployments/177.json
+```
+
+It reads only the manifest, the compiled artifacts and the chain. It confirms that every contract and library is the
+compiled code, that the wiring is as recorded, and that every pool called listed is listed. Given both files, it also
+confirms that testnet and mainnet run the same compiled code. `pnpm claims:check` runs it.

@@ -9,7 +9,7 @@
 import { type RunDeps, runTest } from "./lib/claimsRun.mts";
 import { markedFacts, uncheckedNumbers } from "./lib/readmeFacts.mts";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -71,6 +71,18 @@ const AUTO: Record<string, Check> = {
       expect(weth === net.whsk, `chain ${id}: router's WETH9 is ${weth}`);
     }
     return "on 177 and 133 the SwapRouter02 points at the HSKSwap factory and at WHSK";
+  },
+  deployments: async () => {
+    const dir = join(root, "deployments");
+    const files = existsSync(dir) ? readdirSync(dir).filter((f) => /^(133|177)\.json$/.test(f)) : [];
+    if (files.length === 0) return "no deployment is recorded yet";
+    const r = spawnSync(
+      "uv",
+      ["run", "--frozen", "python", "-m", "daruma_core.deploy.check", ...files.map((f) => join(dir, f))],
+      { cwd: join(root, "core"), encoding: "utf8", timeout: 600_000 },
+    );
+    if (r.status !== 0) throw new Error(`deployment check failed: ${(r.stderr || r.stdout).trim()}`);
+    return r.stdout.trim().replace(/\s+/g, " ");
   },
 };
 

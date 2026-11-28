@@ -76,6 +76,14 @@ export class Chain {
         "--chain-id",
         "177",
         "--silent",
+        // the public node bans an address that asks too fast (Cloudflare error 1015, seen 2026-11-28): pace the
+        // fork's reads and back off on a refusal
+        "--compute-units-per-second",
+        "150",
+        "--retries",
+        "8",
+        "--fork-retry-backoff",
+        "2000",
       ],
       {
         stdio: "ignore",

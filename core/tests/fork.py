@@ -23,6 +23,7 @@ from daruma_core.chain.reader import ChainError, Reverted, Rpc, selector
 
 MAINNET_RPC = "https://mainnet.hsk.xyz"
 FORK_BLOCK = 30_751_000
+PACING = ("--compute-units-per-second", "150", "--retries", "8", "--fork-retry-backoff", "2000")
 CONTRACTS = Path(__file__).resolve().parents[2] / "contracts"
 POOL = "0x4ff515761864e7838B0AdB8b5b2B8B7A068905dC"
 USDT = "0xF1B50eD67A9e2CC94Ad3c477779E2d4cBfFf9029"
@@ -107,28 +108,22 @@ class Fork:
         self.send("keeper", self.feed, calldata("update", ("address", "int24"), (POOL, tick)))
 
 
-def start(port: int) -> Fork:
+def anvil(
+    port: int, rpc_url: str = MAINNET_RPC, block: int = FORK_BLOCK, chain_id: int = 177
+) -> tuple[subprocess.Popen[bytes], Rpc]:
+    """A bare Anvil fork with the development accounts funded: nothing deployed."""
     for tool in ("anvil", "forge"):
         if shutil.which(tool) is None:
             raise ForkError(f"{tool} is not installed: the fork tests need Foundry")
     proc = subprocess.Popen(
-        [
-            "anvil",
-            "--fork-url",
-            MAINNET_RPC,
-            "--fork-block-number",
-            str(FORK_BLOCK),
-            "--port",
-            str(port),
-            "--chain-id",
-            "177",
-            "--silent",
-        ],
+        # the public node bans an address that asks too fast (Cloudflare error 1015 seen 2026-11-28 during a full CI
+        # run): each fork paces its reads and backs off on a refusal instead of failing
+        ["anvil", "--fork-url", rpc_url, "--fork-block-number", str(block), "--port", str(port), "--chain-id",
+         str(chain_id), "--silent", *PACING],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
-    )
-    url = f"http://127.0.0.1:{port}"
-    rpc = Rpc(url, timeout_s=60)
+    )  # fmt: skip
+    rpc = Rpc(f"http://127.0.0.1:{port}", timeout_s=60)
     for _ in range(120):
         try:
             rpc.request("eth_chainId", [])
@@ -140,6 +135,12 @@ def start(port: int) -> Fork:
         raise ForkError("anvil did not start")
     for addr in ACCOUNTS.values():
         rpc.request("anvil_setBalance", [addr, hex(10**21)])
+    return proc, rpc
+
+
+def start(port: int) -> Fork:
+    proc, rpc = anvil(port)
+    url = f"http://127.0.0.1:{port}"
     env = {"GUARDIAN": ACCOUNTS["guardian"], "KEEPER": ACCOUNTS["keeper"], "LOOSEN_DELAY": "3600"}
     deployed = subprocess.run(
         # Anvil's accounts are unlocked: the owner broadcasts without its key ever being written down
