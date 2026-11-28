@@ -13,8 +13,17 @@ Built for the AI Agent Trading track of the HSK Chain Horizon Hackathon, Seoul.
 
 ## Status
 
-In development. The contracts, the agent and the app are not built or deployed yet, so this README lists no address
-and no result. Every claim it makes is checked by `pnpm claims:check`.
+In development. The contracts are deployed and source-verified on HSK Chain testnet; nothing is on mainnet yet, and
+the agent and the app are not finished, so this README lists no result. Every claim it makes is checked by
+`pnpm claims:check`.
+
+| Testnet contract | Address |
+|---|---|
+| Vault | <!--f:testnet-vault-->0x58767cdfc12aa4b289f2cb330b35960058db58fa<!--/f--> |
+| Decision book | <!--f:testnet-book-->0x7d0a905327634f0e48b88bf44518f9c5fff61684<!--/f--> |
+| Reference feed | <!--f:testnet-feed-->0xf08ce1b29ac6fe7bcac993738c19484fa66e5592<!--/f--> |
+
+`deployments/` holds the full record; `docs/DEPLOY.md` explains how to check it against the chain.
 
 ## What it is built on
 

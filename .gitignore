@@ -23,3 +23,5 @@ __pycache__/
 gateway/.cache/
 # the engine's journal: operational records, kept on the machine that runs the gateway
 gateway/data/
+# forge's own record of a real deploy, kept beside the manifest the tool writes
+deployments/broadcast-*/

@@ -12,6 +12,7 @@ block); on mainnet nothing is traded and the run stops with the reason.
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING, Any
 
 from daruma_core.chain.reader import MANDATE_TUPLE, Rpc, call_view
@@ -61,6 +62,7 @@ def fill_history(st: Settings, m: Manifest, pool: str) -> None:
                    str(FILL_AMOUNT_WEI), "--broadcast", "--slow"])  # fmt: skip
         record["swaps"] += swaps
         record["rounds"] += 1
+        record.setdefault("transactions", []).extend(fill_transactions(st))
         index, card, ready = history(rpc, vault, pool)
         m.save(st.manifest_path)
         if ready:
@@ -68,6 +70,15 @@ def fill_history(st: Settings, m: Manifest, pool: str) -> None:
             m.save(st.manifest_path)
             return
     raise DeployError(f"the pool {pool} still holds {card} observations after {record['swaps']} swaps")
+
+
+def fill_transactions(st: Settings) -> list[str]:
+    """The hashes of the transactions the last fill round sent, from forge's record of it."""
+    from daruma_core.deploy.tool import broadcast_dir
+
+    path = broadcast_dir(st) / "FillHistory.s.sol" / str(st.network.chain_id) / "run-latest.json"
+    run = json.loads(path.read_text(encoding="utf-8"))
+    return [str(t["hash"]) for t in run.get("transactions", []) if t.get("hash")]
 
 
 def _afford(st: Settings, rpc: Rpc, swaps: int) -> None:

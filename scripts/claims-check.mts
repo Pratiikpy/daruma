@@ -72,6 +72,14 @@ const AUTO: Record<string, Check> = {
     }
     return "on 177 and 133 the SwapRouter02 points at the HSKSwap factory and at WHSK";
   },
+  "testnet-only": async () => {
+    const dir = join(root, "deployments");
+    expect(existsSync(join(dir, "133.json")), "no testnet deployment is recorded");
+    expect(!existsSync(join(dir, "177.json")), "a mainnet deployment is recorded: the README's status is out of date");
+    const m = manifest(133);
+    expect(m.sources?.state === "verified", "the testnet sources are not all verified");
+    return `testnet only, ${Object.keys(m.sources?.links ?? {}).length} contracts and libraries source-verified`;
+  },
   deployments: async () => {
     const dir = join(root, "deployments");
     const files = existsSync(dir) ? readdirSync(dir).filter((f) => /^(133|177)\.json$/.test(f)) : [];
@@ -86,8 +94,21 @@ const AUTO: Record<string, Check> = {
   },
 };
 
+interface Manifest {
+  contracts: Record<string, string>;
+  sources?: { state: string; links?: Record<string, string> };
+}
+const manifest = (chain: number): Manifest =>
+  JSON.parse(readFileSync(join(root, "deployments", `${chain}.json`), "utf8")) as Manifest;
+const contract = (chain: number, name: string): string =>
+  manifest(chain).contracts[name]?.toLowerCase() ?? fail(`the chain ${chain} manifest records no ${name}`);
+
 /** Each README fact, recomputed from its source. */
 const FACTS: Record<string, () => Promise<string>> = {
+  // the addresses come from the testnet manifest, which auto:deployments checks against the chain
+  "testnet-vault": async () => contract(133, "vault"),
+  "testnet-book": async () => contract(133, "book"),
+  "testnet-feed": async () => contract(133, "feed"),
   "chain-mainnet": async () => String(parseInt(await rpc(MAINNET, "eth_chainId", []), 16)),
   "chain-testnet": async () => String(parseInt(await rpc(TESTNET, "eth_chainId", []), 16)),
   "openzeppelin-version": async () =>

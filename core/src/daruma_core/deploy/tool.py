@@ -306,29 +306,64 @@ def _ctor_args(st: Settings, m: Manifest, name: str, source: str) -> str:
     return "0x" + args.hex()
 
 
+SOURCIFY = "https://sourcify.dev/server"
+
+
+def sourcify_verified(chain: int, address: str) -> bool:
+    """Whether Sourcify holds a full match for ``address`` (its creation and runtime code both match)."""
+    req = urllib.request.Request(f"{SOURCIFY}/v2/contract/{chain}/{address}",
+                                 headers={"user-agent": "daruma-deploy/0.1", "accept": "application/json"})  # fmt: skip
+    try:
+        with urllib.request.urlopen(req, timeout=30) as res:
+            data = json.loads(res.read())
+    except (OSError, ValueError):
+        return False
+    return data.get("match") in {"match", "exact_match"} and data.get("runtimeMatch") in {"match", "exact_match"}
+
+
 def verify_sources(st: Settings, m: Manifest) -> None:
-    """Each contract and library on the network's Blockscout, confirmed by the explorer's API."""
+    """Each contract and library on the network's Blockscout, confirmed by the explorer's API. The testnet explorer's
+    gateway refuses an upload over about 64 KB (HTTP 413; the vault's sources are 289 KB, measured 2026-11-28), so a
+    contract it refuses is verified on Sourcify instead, which supports both HSK Chain networks, and confirmed by
+    Sourcify's API as a full match."""
     if not st.verify_sources or st.local:
         m.data["sources"] = {"state": "not verified: a local fork has no explorer" if st.local else "skipped"}
         return
+    chain = st.network.chain_id
     libs: dict[str, str] = m.data["libraries"]
     targets = [(m.data["contracts"][k], f"{src}:{name}", src, name) for k, (src, name) in CONTRACTS.items()]
     targets += [(addr, lib, lib.rsplit(":", 1)[0], lib.rsplit(":", 1)[1]) for lib, addr in libs.items()]
     lib_args = [x for lib, addr in libs.items() for x in ("--libraries", f"{lib}:{addr}")]
-    result: dict[str, str] = {}
+    contract_names = {n for _, n in CONTRACTS.values()}
+    result: dict[str, str] = dict(m.data.get("sources", {}).get("links", {}))
     for addr, ident, source, name in targets:
-        if not explorer_verified(st.network, addr):
-            ctor = ["--constructor-args", _ctor_args(st, m, name, source)] if ident.startswith("src/") and name in {
-                n for _, n in CONTRACTS.values()} else []  # fmt: skip
+        if explorer_verified(st.network, addr):
+            result[ident] = f"{st.network.explorer}/address/{addr}?tab=contract"
+            continue
+        if sourcify_verified(chain, addr):
+            result[ident] = f"https://repo.sourcify.dev/{chain}/{addr}"
+            continue
+        ctor = ["--constructor-args", _ctor_args(st, m, name, source)] if name in contract_names else []
+        try:
             forge(st, ["verify-contract", addr, ident, "--verifier", "blockscout", "--verifier-url",
                        st.network.explorer_api, "--watch", *ctor, *lib_args])  # fmt: skip
+        except DeployError as error:
+            if "413" not in str(error):
+                raise
+            forge(st, ["verify-contract", addr, ident, "--chain-id", str(chain), "--verifier", "sourcify", "--watch",
+                       *lib_args])  # fmt: skip
         for _ in range(30):
             if explorer_verified(st.network, addr):
+                result[ident] = f"{st.network.explorer}/address/{addr}?tab=contract"
+                break
+            if sourcify_verified(chain, addr):
+                result[ident] = f"https://repo.sourcify.dev/{chain}/{addr}"
                 break
             time.sleep(10)
         else:
-            raise DeployError(f"{ident} at {addr} is not shown verified on {st.network.explorer}")
-        result[ident] = f"{st.network.explorer}/address/{addr}?tab=contract"
+            raise DeployError(f"{ident} at {addr} is shown verified neither on {st.network.explorer} nor on Sourcify")
+        m.data["sources"] = {"state": "verifying", "links": result}
+        m.save(st.manifest_path)
     m.data["sources"] = {"state": "verified", "links": result}
 
 

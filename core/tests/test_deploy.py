@@ -247,6 +247,10 @@ def test_testnet_with_a_real_key_fills_a_thin_pools_history_and_lists_it(testnet
     filled = m["filled"][TESTNET_POOL]
     assert filled["before"] == int(before[3]) and filled["after"] == 240
     assert filled["swaps"] >= int(before[3]) - int(before[2])
+    sent = filled["transactions"]
+    assert len(sent) >= 2 * filled["swaps"] + 1, "the wrap, then an approval and a swap each, all recorded"
+    for h in sent[:3]:
+        assert testnet.request("eth_getTransactionReceipt", [h])["status"] == "0x1"
     for token in ("0xCA8aAceEC5Db1e91B9Ed3a344bA026c4a2B3ebF6", "0x98B6173A8B7DFc52ce8bc88f1184a918A1CCaa4F"):
         (left,) = call_view(testnet, token, "allowance", ("address", "address"), ("uint256",),
                             (address, "0xa6914E66690c6794244B5f66a09eAEbf66254237"), "latest")  # fmt: skip
