@@ -5,7 +5,7 @@ useDefault = true
 
 [allowlist]
 description = "installed dependencies and build output"
-paths = ['''node_modules''', '''contracts[\/](lib|out|cache)''', '''\.venv''']
+paths = ['''node_modules''', '''contracts[\\/](lib|out|cache)[\\/]''', '''\.venv''']
 
 # An EVM private key is 32 bytes of hex. A transaction or record hash has the same shape, so the rule fires only when
 # the value sits beside a word that names a key.

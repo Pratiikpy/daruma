@@ -62,23 +62,24 @@ contract DecisionBookForkTest is Test {
     }
 
     function test_CommitRevealSettleOnTheRealPool() public {
-        int24 level = _independentMean(300, 0);
+        // ten ticks above the price: the book refuses a claim the price standing still would make true
+        int24 level = _independentMean(300, 0) + 10;
         DecisionBook.Note memory n = DecisionBook.Note({
             pool: address(POOL), above: true, levelTick: level, probBps: 5500, horizon: 1 hours, trade: false
         });
         bytes32 salt = keccak256("fork salt");
-        string memory text = "I put 55% on WHSK being at or above where it is now, in one hour.";
+        string memory text = "I put 55% on WHSK being above where it is now, in one hour.";
         bytes32 commitHash = book.commitmentOf(n, salt, text);
         vm.prank(agent);
         uint256 id = book.commit(commitHash, bytes32(0));
-        uint256 committedAt = block.timestamp;
+        uint256 committedAt = vm.getBlockTimestamp();
 
-        vm.roll(block.number + 1);
-        vm.warp(block.timestamp + 2);
+        vm.roll(vm.getBlockNumber() + 1);
+        vm.warp(vm.getBlockTimestamp() + 2);
         book.reveal(id, n, salt, text);
         assertEq(book.decision(id).commitTick, _independentMean(300, 2), "commit-time average from the real pool");
 
-        vm.roll(block.number + 1800);
+        vm.roll(vm.getBlockNumber() + 1800);
         vm.warp(committedAt + 1 hours + 60);
         book.settle(id);
         DecisionBook.Decision memory d = book.decision(id);

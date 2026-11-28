@@ -10,11 +10,13 @@ solc_version = "0.8.28"
 evm_version = "cancun"
 optimizer = true
 optimizer_runs = 2000
-via_ir = false
+# the IR pipeline: the vault holds a 22-field mandate and plans with many values in flight
+via_ir = true
 # every remapping written out, so a checkout with or without a library's own test folders builds the same bytes
 remappings = [
   "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
   "forge-std/=lib/forge-std/src/",
+  "@uniswap/v4-core/=lib/v4-core/",
 ]
 
 [fuzz]
@@ -36,3 +38,8 @@ sort_imports = true
 [rpc_endpoints]
 hsk = "https://mainnet.hsk.xyz"
 hsk_testnet = "https://testnet.hsk.xyz"
+
+[lint]
+# Time comparisons in these contracts measure minutes to days (cooldowns, horizons, staleness, expiries); a sequencer's
+# few seconds of timestamp skew cannot change an outcome, so this lint is noise here. Every other lint stays on.
+exclude_lints = ["block-timestamp"]

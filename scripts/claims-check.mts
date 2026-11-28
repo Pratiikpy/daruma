@@ -84,6 +84,14 @@ const FACTS: Record<string, () => Promise<string>> = {
         version: string;
       }
     ).version,
+  "v4core-version": async () => {
+    const r = spawnSync("git", ["describe", "--tags", "--exact-match"], {
+      cwd: join(root, "contracts/lib/v4-core"),
+      encoding: "utf8",
+    });
+    if (r.status !== 0) throw new Error(`v4-core is not pinned at a release tag: ${r.stderr.trim()}`);
+    return r.stdout.trim().replace(/^v/, "");
+  },
 };
 
 // the sheet

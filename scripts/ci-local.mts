@@ -26,9 +26,10 @@ const steps: Step[] = [
   { name: "Tests", cmd: pnpm, args: ["test"] },
   { name: "Contract format", cmd: "forge", args: ["fmt", "--check"], cwd: "contracts", when: "contracts/foundry.toml" },
   {
-    name: "Contract build, no warnings",
+    // --sizes fails the build when any contract is over the 24,576-byte limit the chain enforces (EIP-170)
+    name: "Contract build, no warnings, every contract deployable",
     cmd: "forge",
-    args: ["build", "--force", "--deny-warnings"],
+    args: ["build", "--force", "--deny", "warnings", "--sizes"],
     cwd: "contracts",
     when: "contracts/foundry.toml",
   },

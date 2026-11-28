@@ -41,7 +41,7 @@ contract DecisionBook is Ownable2Step {
     struct Note {
         /// the pool whose price the claim is about
         address pool;
-        /// true: the claim is that the average tick ends at or above `levelTick`; false: at or below it
+        /// true: the claim is that the average tick ends above `levelTick`; false: below it (a tie is false)
         bool above;
         int24 levelTick;
         /// the stated probability that the claim comes true, in basis points, 0 to 10,000
@@ -89,6 +89,8 @@ contract DecisionBook is Ownable2Step {
     uint32 public constant COMMIT_WINDOW = 300;
     /// @notice How far a claim's level may sit from that average, in ticks (about half a percent).
     uint24 public constant LEVEL_BAND_TICKS = 50;
+    /// @notice The least distance, on the claim's hard side, between a claim's level and the price when it was made.
+    uint24 public constant MIN_LEVEL_DISTANCE_TICKS = 10;
 
     // ---------------------------------------------------------------------------------------------------- state
 
@@ -262,8 +264,12 @@ contract DecisionBook is Ownable2Step {
             // forge-lint: disable-next-line(unsafe-typecast)
         ) = ago <= type(uint32).max ? IPoolOracle(note.pool).tryMeanTick(COMMIT_WINDOW, uint32(ago)) : (false, int24(0));
         if (!ok) revert TwapUnavailable(note.pool);
+        // and the level sits on the claim's hard side, at least MIN_LEVEL_DISTANCE_TICKS away: "ends above" a level
+        // over that price, "ends below" a level under it, and settlement counts a tie as false, so no claim is true
+        // because the price stood still or was nudged a tick
         int256 distance = int256(note.levelTick) - int256(commitTick);
-        if (distance > int256(uint256(LEVEL_BAND_TICKS)) || distance < -int256(uint256(LEVEL_BAND_TICKS))) {
+        int256 onHardSide = note.above ? distance : -distance;
+        if (onHardSide < int256(uint256(MIN_LEVEL_DISTANCE_TICKS)) || onHardSide > int256(uint256(LEVEL_BAND_TICKS))) {
             revert LevelOutOfBand(note.levelTick, commitTick);
         }
 
@@ -290,8 +296,11 @@ contract DecisionBook is Ownable2Step {
         _measureReference(d, end);
         uint32 se = _squaredError(d.note.probBps, d.poolOutcome);
         // a late settlement is measured at a moment someone chose, so it scores the worse of the two outcomes: the
-        // agent gains nothing by letting a decision go unsettled until the horizon falls out of the pool's history
-        if (d.late) {
+        // agent gains nothing by letting a decision go unsettled until the horizon falls out of the pool's history.
+        // The same holds when the world reference does not confirm the pool's outcome, because it disagrees or was
+        // not fresh at the horizon: a record cannot be built by nudging a thin pool across a level the world did not
+        // cross, nor by settling while the keeper is silent
+        if (d.late || !d.refFresh || d.refOutcome != d.poolOutcome) {
             uint32 other = _squaredError(d.note.probBps, !d.poolOutcome);
             if (other > se) se = other;
         }
@@ -317,7 +326,7 @@ contract DecisionBook is Ownable2Step {
             d.late = true;
         }
         d.poolTick = tick;
-        d.poolOutcome = d.note.above ? tick >= d.note.levelTick : tick <= d.note.levelTick;
+        d.poolOutcome = d.note.above ? tick > d.note.levelTick : tick < d.note.levelTick;
     }
 
     /// @dev The world reference beside the pool's outcome. It counts as measured at the horizon only when the feed's
@@ -326,7 +335,7 @@ contract DecisionBook is Ownable2Step {
         (int24 refTick, uint64 refAt,) = referenceFeed.read(d.note.pool);
         d.refTick = refTick;
         d.refFresh = refAt != 0 && uint256(refAt) + SETTLE_WINDOW >= end && refAt <= uint256(end) + SETTLE_WINDOW;
-        d.refOutcome = d.note.above ? refTick >= d.note.levelTick : refTick <= d.note.levelTick;
+        d.refOutcome = d.note.above ? refTick > d.note.levelTick : refTick < d.note.levelTick;
     }
 
     /// @notice Settle a decision that was never revealed as the worst possible forecast. Anyone may call it.
@@ -366,6 +375,16 @@ contract DecisionBook is Ownable2Step {
 
     function decision(uint256 id) external view returns (Decision memory) {
         return _get(id);
+    }
+
+    /// @notice What the vault needs to check a trade against its decision, in one call.
+    function tradeView(uint256 id)
+        external
+        view
+        returns (bool revealed, Note memory note, uint64 commitBlock, bytes32 executionHash, bool consumed)
+    {
+        Decision storage d = _get(id);
+        return (d.status == Status.Revealed, d.note, d.commitBlock, d.executionHash, d.consumed);
     }
 
     /// @notice The Brier score of the recent settled decisions, in basis points of 1 (a perfect record is 0, always

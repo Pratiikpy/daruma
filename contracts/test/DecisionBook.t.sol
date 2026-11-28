@@ -58,7 +58,7 @@ contract VaultStandIn is IAgentSource {
             vm.prank(owner);
             book.bindVault(address(vault));
             // give the pool an hour of history before any decision
-            vm.warp(block.timestamp + 3600);
+            vm.warp(vm.getBlockTimestamp() + 3600);
         }
 
         // ------------------------------------------------------------------------------------------------ helpers
@@ -79,14 +79,20 @@ contract VaultStandIn is IAgentSource {
             id = book.commit(h, exec);
         }
 
+        /// @notice The keeper writes the world price: a settlement counts only what the world confirms.
+        function _world(int24 tick) internal {
+            vm.prank(keeper);
+            feed.update(address(pool), tick);
+        }
+
         function _commitAndReveal(DecisionBook.Note memory n, bytes32 exec) internal returns (uint256 id) {
             id = _commit(n, exec);
             book.reveal(id, n, SALT, TEXT);
         }
 
         function _next() internal {
-            vm.roll(block.number + 1);
-            vm.warp(block.timestamp + 2);
+            vm.roll(vm.getBlockNumber() + 1);
+            vm.warp(vm.getBlockTimestamp() + 2);
         }
 
         // ------------------------------------------------------------------------------------------------ binding
@@ -132,7 +138,7 @@ contract VaultStandIn is IAgentSource {
         }
 
         function test_ConsumeOnlyFromLaterBlock() public {
-            uint256 id = _commit(_note(true, TICK, 5500, true), EXEC);
+            uint256 id = _commit(_note(true, TICK + 10, 5500, true), EXEC);
             vm.expectRevert(abi.encodeWithSelector(DecisionBook.CommitSameBlock.selector, id));
             vault.spend(id, EXEC);
             _next();
@@ -141,7 +147,7 @@ contract VaultStandIn is IAgentSource {
         }
 
         function test_ConsumeOnlyByVault() public {
-            uint256 id = _commit(_note(true, TICK, 5500, true), EXEC);
+            uint256 id = _commit(_note(true, TICK + 10, 5500, true), EXEC);
             _next();
             vm.prank(agent);
             vm.expectRevert(DecisionBook.NotVault.selector);
@@ -149,7 +155,7 @@ contract VaultStandIn is IAgentSource {
         }
 
         function test_ConsumeOnce() public {
-            uint256 id = _commit(_note(true, TICK, 5500, true), EXEC);
+            uint256 id = _commit(_note(true, TICK + 10, 5500, true), EXEC);
             _next();
             vault.spend(id, EXEC);
             vm.expectRevert(abi.encodeWithSelector(DecisionBook.AlreadyConsumed.selector, id));
@@ -157,30 +163,30 @@ contract VaultStandIn is IAgentSource {
         }
 
         function test_ConsumeExactExecutionHash() public {
-            uint256 id = _commit(_note(true, TICK, 5500, true), EXEC);
+            uint256 id = _commit(_note(true, TICK + 10, 5500, true), EXEC);
             _next();
             vm.expectRevert(abi.encodeWithSelector(DecisionBook.ExecutionHashMismatch.selector, id));
             vault.spend(id, keccak256("a different trade"));
         }
 
         function test_ConsumeTooOld() public {
-            uint256 id = _commit(_note(true, TICK, 5500, true), EXEC);
-            vm.roll(block.number + book.MAX_COMMIT_AGE_BLOCKS() + 1);
+            uint256 id = _commit(_note(true, TICK + 10, 5500, true), EXEC);
+            vm.roll(vm.getBlockNumber() + book.MAX_COMMIT_AGE_BLOCKS() + 1);
             vm.expectRevert(abi.encodeWithSelector(DecisionBook.CommitTooOld.selector, id));
             vault.spend(id, EXEC);
-            vm.roll(block.number - 1); // exactly the last allowed block
+            vm.roll(vm.getBlockNumber() - 1); // exactly the last allowed block
             vault.spend(id, EXEC);
         }
 
         function test_RefusalCannotBeConsumed() public {
-            uint256 id = _commit(_note(false, TICK, 4000, false), bytes32(0));
+            uint256 id = _commit(_note(false, TICK - 10, 4000, false), bytes32(0));
             _next();
             vm.expectRevert(abi.encodeWithSelector(DecisionBook.NoTradeCommitted.selector, id));
             vault.spend(id, bytes32(0));
         }
 
         function test_ConsumeAfterReveal() public {
-            uint256 id = _commitAndReveal(_note(true, TICK, 5500, true), EXEC);
+            uint256 id = _commitAndReveal(_note(true, TICK + 10, 5500, true), EXEC);
             _next();
             vault.spend(id, EXEC);
         }
@@ -197,7 +203,7 @@ contract VaultStandIn is IAgentSource {
         }
 
         function test_RevealByAnyoneWithThePreimage() public {
-            DecisionBook.Note memory n = _note(true, TICK, 5500, true);
+            DecisionBook.Note memory n = _note(true, TICK + 10, 5500, true);
             uint256 id = _commit(n, EXEC);
             vm.prank(stranger);
             book.reveal(id, n, SALT, TEXT);
@@ -205,7 +211,7 @@ contract VaultStandIn is IAgentSource {
 
         /// @notice Any change to any field, the salt or the sentence fails to reveal.
         function testFuzz_RevealMustMatch(uint8 which, uint256 noise) public {
-            DecisionBook.Note memory n = _note(true, TICK, 5500, true);
+            DecisionBook.Note memory n = _note(true, TICK + 10, 5500, true);
             uint256 id = _commit(n, EXEC);
             DecisionBook.Note memory m = n;
             bytes32 salt = SALT;
@@ -215,7 +221,7 @@ contract VaultStandIn is IAgentSource {
             if (which == 1) m.above = false;
             // below 1,000: fits int24
             // forge-lint: disable-next-line(unsafe-typecast)
-            if (which == 2) m.levelTick = TICK + int24(int256(noise % 1000)) + 1;
+            if (which == 2) m.levelTick = TICK + int24(int256(noise % 1000)) + 11; // any level but the committed TICK + 10
             if (which == 3) m.probBps = uint16(5501 + (noise % 4499));
             if (which == 4) m.horizon = uint32(1 hours + 1 + (noise % 1000));
             if (which == 5) salt = keccak256(abi.encode(noise, "other salt"));
@@ -225,12 +231,12 @@ contract VaultStandIn is IAgentSource {
         }
 
         function test_InvalidNotesRefused() public {
-            DecisionBook.Note memory n = _note(true, TICK, 10_001, true);
+            DecisionBook.Note memory n = _note(true, TICK + 10, 10_001, true);
             uint256 id = _commit(n, EXEC);
             vm.expectRevert(DecisionBook.InvalidNote.selector);
             book.reveal(id, n, SALT, TEXT);
 
-            n = _note(true, TICK, 5000, true);
+            n = _note(true, TICK + 10, 5000, true);
             n.horizon = 599;
             id = _commit(n, EXEC);
             vm.expectRevert(DecisionBook.InvalidNote.selector);
@@ -243,14 +249,14 @@ contract VaultStandIn is IAgentSource {
         }
 
         function test_TradeFlagMustMatchCommitment() public {
-            DecisionBook.Note memory n = _note(true, TICK, 5000, false); // says refusal, committed with a trade
+            DecisionBook.Note memory n = _note(true, TICK + 10, 5000, false); // says refusal, committed with a trade
             uint256 id = _commit(n, EXEC);
             vm.expectRevert(abi.encodeWithSelector(DecisionBook.TradeFlagMismatch.selector, id));
             book.reveal(id, n, SALT, TEXT);
         }
 
         function test_RevealTwiceRefused() public {
-            DecisionBook.Note memory n = _note(true, TICK, 5500, true);
+            DecisionBook.Note memory n = _note(true, TICK + 10, 5500, true);
             uint256 id = _commitAndReveal(n, EXEC);
             vm.expectRevert(abi.encodeWithSelector(DecisionBook.WrongStatus.selector, id, DecisionBook.Status.Revealed));
             book.reveal(id, n, SALT, TEXT);
@@ -259,8 +265,8 @@ contract VaultStandIn is IAgentSource {
         // ------------------------------------------------------------------------------------------------ settle
 
         function test_SettleBeforeHorizonRefused() public {
-            uint256 id = _commitAndReveal(_note(true, TICK, 5500, true), EXEC);
-            vm.warp(block.timestamp + 1 hours - 1);
+            uint256 id = _commitAndReveal(_note(true, TICK + 10, 5500, true), EXEC);
+            vm.warp(vm.getBlockTimestamp() + 1 hours - 1);
             vm.expectRevert();
             book.settle(id);
         }
@@ -268,11 +274,13 @@ contract VaultStandIn is IAgentSource {
         function test_SettleOnPoolAverageAtHorizon() public {
             uint256 id = _commitAndReveal(_note(true, TICK + 50, 7000, true), EXEC);
             // the pool sits at TICK + 100 for the last half hour before the horizon, then drops after it
-            vm.warp(block.timestamp + 30 minutes);
+            vm.warp(vm.getBlockTimestamp() + 30 minutes);
             pool.setTick(TICK + 100);
-            vm.warp(block.timestamp + 30 minutes);
+            vm.warp(vm.getBlockTimestamp() + 25 minutes);
+            _world(TICK + 100);
+            vm.warp(vm.getBlockTimestamp() + 5 minutes);
             pool.setTick(TICK - 500);
-            vm.warp(block.timestamp + 5 minutes);
+            vm.warp(vm.getBlockTimestamp() + 5 minutes);
             vm.prank(stranger);
             book.settle(id);
             DecisionBook.Decision memory d = book.decision(id);
@@ -286,7 +294,8 @@ contract VaultStandIn is IAgentSource {
 
         function test_SettleBelowClaim() public {
             uint256 id = _commitAndReveal(_note(false, TICK - 10, 3000, true), EXEC);
-            vm.warp(block.timestamp + 1 hours);
+            vm.warp(vm.getBlockTimestamp() + 1 hours);
+            _world(TICK);
             book.settle(id);
             DecisionBook.Decision memory d = book.decision(id);
             assertFalse(d.poolOutcome, "pool at TICK is not at or below TICK - 10");
@@ -294,24 +303,25 @@ contract VaultStandIn is IAgentSource {
         }
 
         function test_SettleLateWhenHorizonWindowIsOutOfReach() public {
-            uint256 id = _commitAndReveal(_note(true, TICK + 5, 5000, false), bytes32(0));
-            vm.warp(block.timestamp + 1 hours);
-            pool.setTick(TICK + 7);
-            vm.warp(block.timestamp + 1 days);
+            uint256 id = _commitAndReveal(_note(true, TICK + 15, 5000, false), bytes32(0));
+            vm.warp(vm.getBlockTimestamp() + 1 hours);
+            pool.setTick(TICK + 20);
+            vm.warp(vm.getBlockTimestamp() + 1 days);
             // the pool's ring of observations has wrapped past the horizon, but still covers the latest window
-            pool.forgetBefore(uint32(block.timestamp - 700));
+            pool.forgetBefore(uint32(vm.getBlockTimestamp() - 700));
             book.settle(id);
             DecisionBook.Decision memory d = book.decision(id);
             assertTrue(d.late, "measured on the latest window, and marked so");
-            assertEq(d.poolTick, TICK + 7);
+            assertEq(d.poolTick, TICK + 20);
             assertTrue(d.poolOutcome);
         }
 
         function test_LateSettlementScoresTheWorseOutcome() public {
             // stated 90% and came true: on time it would score (10000 - 9000)^2; late it scores the worse, 9000^2
-            uint256 id = _commitAndReveal(_note(true, TICK, 9000, false), bytes32(0));
-            vm.warp(block.timestamp + 1 hours + 1 days);
-            pool.forgetBefore(uint32(block.timestamp - 700));
+            uint256 id = _commitAndReveal(_note(true, TICK + 10, 9000, false), bytes32(0));
+            pool.setTick(TICK + 20);
+            vm.warp(vm.getBlockTimestamp() + 1 hours + 1 days);
+            pool.forgetBefore(uint32(vm.getBlockTimestamp() - 700));
             book.settle(id);
             DecisionBook.Decision memory d = book.decision(id);
             assertTrue(d.late);
@@ -320,9 +330,9 @@ contract VaultStandIn is IAgentSource {
         }
 
         function test_SettleRevertsWithNoUsableWindow() public {
-            uint256 id = _commitAndReveal(_note(true, TICK, 5000, false), bytes32(0));
-            vm.warp(block.timestamp + 1 hours + 1 days);
-            pool.forgetBefore(uint32(block.timestamp - 300)); // less than one settle window of history left
+            uint256 id = _commitAndReveal(_note(true, TICK + 10, 5000, false), bytes32(0));
+            vm.warp(vm.getBlockTimestamp() + 1 hours + 1 days);
+            pool.forgetBefore(uint32(vm.getBlockTimestamp() - 300)); // less than one settle window of history left
             vm.expectRevert(abi.encodeWithSelector(DecisionBook.TwapUnavailable.selector, address(pool)));
             book.settle(id);
         }
@@ -333,29 +343,85 @@ contract VaultStandIn is IAgentSource {
             uint256 id = _commit(far, bytes32(0));
             vm.expectRevert(abi.encodeWithSelector(DecisionBook.LevelOutOfBand.selector, TICK + 51, TICK));
             book.reveal(id, far, SALT, TEXT);
-            DecisionBook.Note memory near = _note(true, TICK - 50, 9900, false);
+            DecisionBook.Note memory near = _note(true, TICK + 50, 9900, false);
             id = _commit(near, bytes32(0));
             book.reveal(id, near, SALT, TEXT);
             assertEq(book.decision(id).commitTick, TICK);
+        }
+
+        function test_LevelMustBeOnTheClaimsHardSide() public {
+            // "ends above" a level under the price, or "ends below" a level over it, is true if nothing moves: refused
+            DecisionBook.Note memory easyUp = _note(true, TICK - 10, 9900, false);
+            uint256 id = _commit(easyUp, bytes32(0));
+            vm.expectRevert(abi.encodeWithSelector(DecisionBook.LevelOutOfBand.selector, TICK - 10, TICK));
+            book.reveal(id, easyUp, SALT, TEXT);
+            DecisionBook.Note memory easyDown = _note(false, TICK + 10, 9900, false);
+            id = _commit(easyDown, bytes32(0));
+            vm.expectRevert(abi.encodeWithSelector(DecisionBook.LevelOutOfBand.selector, TICK + 10, TICK));
+            book.reveal(id, easyDown, SALT, TEXT);
+            // a level at the price, or nearer than ten ticks on the hard side, is refused too: a nudge would settle it
+            DecisionBook.Note memory atPrice = _note(true, TICK, 5000, false);
+            id = _commit(atPrice, bytes32(0));
+            vm.expectRevert(abi.encodeWithSelector(DecisionBook.LevelOutOfBand.selector, TICK, TICK));
+            book.reveal(id, atPrice, SALT, TEXT);
+            DecisionBook.Note memory near = _note(true, TICK + 9, 5000, false);
+            id = _commit(near, bytes32(0));
+            vm.expectRevert(abi.encodeWithSelector(DecisionBook.LevelOutOfBand.selector, TICK + 9, TICK));
+            book.reveal(id, near, SALT, TEXT);
+            // ten ticks on the hard side, and up to the band, both directions are accepted
+            DecisionBook.Note memory up = _note(true, TICK + 10, 5000, false);
+            id = _commit(up, bytes32(0));
+            book.reveal(id, up, SALT, TEXT);
+            DecisionBook.Note memory down = _note(false, TICK - 50, 5000, false);
+            id = _commit(down, bytes32(0));
+            book.reveal(id, down, SALT, TEXT);
         }
 
         function test_LevelIsCheckedAgainstThePriceWhenCommittedNotWhenRevealed() public {
             // the price moves after the commitment; the band follows the price at the commitment
             DecisionBook.Note memory n = _note(true, TICK + 40, 6000, false);
             uint256 id = _commit(n, bytes32(0));
-            vm.warp(block.timestamp + 1);
+            vm.warp(vm.getBlockTimestamp() + 1);
             pool.setTick(TICK + 400);
-            vm.warp(block.timestamp + 20 minutes);
+            vm.warp(vm.getBlockTimestamp() + 20 minutes);
             book.reveal(id, n, SALT, TEXT);
             assertEq(book.decision(id).commitTick, TICK);
         }
 
+        function test_PoolAndWorldDisagreeingScoresTheWorseOutcome() public {
+            // the pool is nudged over the level at the horizon while the world stays under it: the claim earns the
+            // worse of the two scores, so a thin pool cannot be walked across a level to build a record
+            uint256 id = _commitAndReveal(_note(true, TICK + 10, 9900, true), EXEC);
+            pool.setTick(TICK + 20);
+            vm.warp(vm.getBlockTimestamp() + 1 hours - 60);
+            vm.prank(keeper);
+            feed.update(address(pool), TICK);
+            vm.warp(vm.getBlockTimestamp() + 120);
+            book.settle(id);
+            DecisionBook.Decision memory d = book.decision(id);
+            assertTrue(d.poolOutcome);
+            assertTrue(d.refFresh);
+            assertFalse(d.refOutcome);
+            assertEq(d.squaredErrorBps2, uint32(9900) * 9900, "scored as if the claim had failed");
+        }
+
+        function test_SilentKeeperScoresTheWorseOutcome() public {
+            // no world price near the horizon: the pool's outcome is not confirmed, so it scores the worse of the two
+            uint256 id = _commitAndReveal(_note(false, TICK - 10, 3000, true), EXEC);
+            vm.warp(vm.getBlockTimestamp() + 1 hours);
+            book.settle(id);
+            DecisionBook.Decision memory d = book.decision(id);
+            assertFalse(d.refFresh);
+            assertFalse(d.poolOutcome);
+            assertEq(d.squaredErrorBps2, 49_000_000, "(10000 - 3000)^2, as if the claim had come true");
+        }
+
         function test_ReferenceRecordedBesideTheOutcome() public {
             uint256 id = _commitAndReveal(_note(true, TICK + 50, 6000, true), EXEC);
-            vm.warp(block.timestamp + 1 hours - 60);
+            vm.warp(vm.getBlockTimestamp() + 1 hours - 60);
             vm.prank(keeper);
             feed.update(address(pool), TICK + 80); // the world is above the level, the pool is not
-            vm.warp(block.timestamp + 120);
+            vm.warp(vm.getBlockTimestamp() + 120);
             book.settle(id);
             DecisionBook.Decision memory d = book.decision(id);
             assertFalse(d.poolOutcome);
@@ -365,26 +431,26 @@ contract VaultStandIn is IAgentSource {
         }
 
         function test_ReferenceMarkedWhenNotWrittenNearHorizon() public {
-            uint256 id = _commitAndReveal(_note(true, TICK, 6000, true), EXEC);
-            vm.warp(block.timestamp + 1 hours + 1);
+            uint256 id = _commitAndReveal(_note(true, TICK + 10, 6000, true), EXEC);
+            vm.warp(vm.getBlockTimestamp() + 1 hours + 1);
             book.settle(id);
             assertFalse(book.decision(id).refFresh, "last written at setup, an hour before the horizon");
         }
 
         function test_SettleOnlyOnce() public {
-            uint256 id = _commitAndReveal(_note(true, TICK, 6000, true), EXEC);
-            vm.warp(block.timestamp + 1 hours);
+            uint256 id = _commitAndReveal(_note(true, TICK + 10, 6000, true), EXEC);
+            vm.warp(vm.getBlockTimestamp() + 1 hours);
             book.settle(id);
             vm.expectRevert(abi.encodeWithSelector(DecisionBook.WrongStatus.selector, id, DecisionBook.Status.Settled));
             book.settle(id);
         }
 
         function test_UnrevealedSettlesAsWorst() public {
-            uint256 id = _commit(_note(true, TICK, 9000, true), EXEC);
-            vm.warp(block.timestamp + 7 days + 1 days);
+            uint256 id = _commit(_note(true, TICK + 10, 9000, true), EXEC);
+            vm.warp(vm.getBlockTimestamp() + 7 days + 1 days);
             vm.expectRevert();
             book.settleUnrevealed(id);
-            vm.warp(block.timestamp + 1);
+            vm.warp(vm.getBlockTimestamp() + 1);
             vm.prank(stranger);
             book.settleUnrevealed(id);
             DecisionBook.Decision memory d = book.decision(id);
@@ -396,8 +462,8 @@ contract VaultStandIn is IAgentSource {
         }
 
         function test_RevealedCannotBeSettledAsUnrevealed() public {
-            uint256 id = _commitAndReveal(_note(true, TICK, 9000, true), EXEC);
-            vm.warp(block.timestamp + 9 days);
+            uint256 id = _commitAndReveal(_note(true, TICK + 10, 9000, true), EXEC);
+            vm.warp(vm.getBlockTimestamp() + 9 days);
             vm.expectRevert(abi.encodeWithSelector(DecisionBook.WrongStatus.selector, id, DecisionBook.Status.Revealed));
             book.settleUnrevealed(id);
         }
@@ -414,11 +480,12 @@ contract VaultStandIn is IAgentSource {
                 // forge-lint: disable-next-line(unsafe-typecast)
                 uint16 prob = uint16(seed % 10_001);
                 bool above = (seed >> 20) % 2 == 0;
-                uint256 id = _commitAndReveal(_note(above, TICK, prob, false), bytes32(0));
-                vm.warp(block.timestamp + 1 hours);
+                uint256 id = _commitAndReveal(_note(above, above ? TICK + 10 : TICK - 10, prob, false), bytes32(0));
+                vm.warp(vm.getBlockTimestamp() + 1 hours);
+                _world(TICK);
                 book.settle(id);
-                // pool sits at TICK, so both "at or above TICK" and "at or below TICK" come true
-                uint256 diff = uint256(10_000) - prob;
+                // the pool sits at TICK, so "above TICK + 1" and "below TICK - 1" both come false
+                uint256 diff = uint256(prob);
                 se[i] = diff * diff;
             }
             uint256 covered = n < 64 ? n : 64;
@@ -434,10 +501,11 @@ contract VaultStandIn is IAgentSource {
 
         function test_SizeTierColdStartThenEarned() public {
             assertEq(book.sizeTierBps(), 5000, "cold start before 20 settled decisions");
-            // twenty confident, correct decisions: Brier near zero, the best tier
+            // twenty confident, correct decisions (2% that the price rises; it does not): Brier near zero, the best tier
             for (uint256 i; i < 20; ++i) {
-                uint256 id = _commitAndReveal(_note(true, TICK, 9800, false), bytes32(0));
-                vm.warp(block.timestamp + 1 hours);
+                uint256 id = _commitAndReveal(_note(true, TICK + 10, 200, false), bytes32(0));
+                vm.warp(vm.getBlockTimestamp() + 1 hours);
+                _world(TICK);
                 book.settle(id);
             }
             assertEq(book.sizeTierBps(), 10_000);
@@ -446,8 +514,8 @@ contract VaultStandIn is IAgentSource {
         function test_SizeTierFallsWithPoorCalibration() public {
             // twenty confident, wrong decisions
             for (uint256 i; i < 20; ++i) {
-                uint256 id = _commitAndReveal(_note(true, TICK + 1, 9000, false), bytes32(0));
-                vm.warp(block.timestamp + 1 hours);
+                uint256 id = _commitAndReveal(_note(true, TICK + 10, 9000, false), bytes32(0));
+                vm.warp(vm.getBlockTimestamp() + 1 hours);
                 book.settle(id);
             }
             (uint256 brier,,) = book.calibration();
@@ -478,11 +546,11 @@ contract VaultStandIn is IAgentSource {
         }
 
         function test_OldestOpenTracksSettlement() public {
-            uint256 a = _commitAndReveal(_note(true, TICK, 6000, false), bytes32(0));
-            uint256 b = _commitAndReveal(_note(true, TICK, 6000, false), bytes32(0));
+            uint256 a = _commitAndReveal(_note(true, TICK + 10, 6000, false), bytes32(0));
+            uint256 b = _commitAndReveal(_note(true, TICK + 10, 6000, false), bytes32(0));
             (uint256 oldest,) = book.oldestOpen();
             assertEq(oldest, a);
-            vm.warp(block.timestamp + 1 hours);
+            vm.warp(vm.getBlockTimestamp() + 1 hours);
             book.settle(a);
             (oldest,) = book.oldestOpen();
             assertEq(oldest, b);

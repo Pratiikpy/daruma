@@ -24,6 +24,7 @@ export const NAMES_WITH_DIGITS = [
   "ERC-20",
   "Multicall3",
   "Apache-2.0",
+  "v4-core",
 ];
 
 /** Every marked fact, in order of appearance. */
