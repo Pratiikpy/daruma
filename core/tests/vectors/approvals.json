@@ -1,0 +1,247 @@
+[
+ {
+  "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "chainId": 133,
+  "request": {
+   "approvalId": "0xa5e1f3e24f9f49200774cb52672d7f79df6f30165cb8377acd5a2883757f1f69",
+   "terms": {
+    "kind": "heartbeat"
+   },
+   "feeCeilingWei": "100000000000000000",
+   "deadlineUnix": 1900000000
+  },
+  "vault": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+  "agent": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"133\",\"deadlineUnix\":\"1900000000\",\"feeCeilingWei\":\"100000000000000000\",\"terms\":{\"kind\":\"heartbeat\"},\"vault\":\"0x5fbdb2315678afecb367f032d93f642f64180aa3\"}",
+  "approvalId": "0xa5e1f3e24f9f49200774cb52672d7f79df6f30165cb8377acd5a2883757f1f69"
+ },
+ {
+  "key": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+  "chainId": 177,
+  "request": {
+   "approvalId": "0x84eec985a18e62693afc1f7f683d6bd001d635feb634c48d0e8c17ea30dd8819",
+   "terms": {
+    "kind": "commit",
+    "commitHash": "0xABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+    "executionHash": "0x0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c"
+   },
+   "feeCeilingWei": "100000000000000001",
+   "deadlineUnix": 1900000001
+  },
+  "vault": "0xe7f1725e7734ce288f8367e1bb143e90bb3f0512",
+  "agent": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"177\",\"deadlineUnix\":\"1900000001\",\"feeCeilingWei\":\"100000000000000001\",\"terms\":{\"commitHash\":\"0xabababababababababababababababababababababababababababababababab\",\"executionHash\":\"0x0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c\",\"kind\":\"commit\"},\"vault\":\"0xe7f1725e7734ce288f8367e1bb143e90bb3f0512\"}",
+  "approvalId": "0x84eec985a18e62693afc1f7f683d6bd001d635feb634c48d0e8c17ea30dd8819"
+ },
+ {
+  "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "chainId": 133,
+  "request": {
+   "approvalId": "0x691bf0d9dce2045bf3eedaca0ef24fdea835c32fd8e9d6bf72c2ca5b4c854ea0",
+   "terms": {
+    "kind": "reveal",
+    "id": "7",
+    "note": {
+     "pool": "0x4ff515761864e7838B0AdB8b5b2B8B7A068905dC",
+     "above": true,
+     "levelTick": -276314,
+     "probBps": 6000,
+     "horizon": 86400,
+     "trade": true
+    },
+    "salt": "0x1111111111111111111111111111111111111111111111111111111111111111",
+    "text": "42n: 매수, the pool sits 1.1% under the world — \"quoted\""
+   },
+   "feeCeilingWei": "100000000000000002",
+   "deadlineUnix": 1900000002
+  },
+  "vault": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+  "agent": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"133\",\"deadlineUnix\":\"1900000002\",\"feeCeilingWei\":\"100000000000000002\",\"terms\":{\"id\":\"7\",\"kind\":\"reveal\",\"note\":{\"above\":true,\"horizon\":\"86400\",\"levelTick\":\"-276314\",\"pool\":\"0x4ff515761864e7838b0adb8b5b2b8b7a068905dc\",\"probBps\":\"6000\",\"trade\":true},\"salt\":\"0x1111111111111111111111111111111111111111111111111111111111111111\",\"text\":\"42n: 매수, the pool sits 1.1% under the world — \\\"quoted\\\"\"},\"vault\":\"0x5fbdb2315678afecb367f032d93f642f64180aa3\"}",
+  "approvalId": "0x691bf0d9dce2045bf3eedaca0ef24fdea835c32fd8e9d6bf72c2ca5b4c854ea0"
+ },
+ {
+  "key": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+  "chainId": 177,
+  "request": {
+   "approvalId": "0x1c5c8bb14b4c304b56f2622910a081e49a1377fa57a36cdd084a790761624e23",
+   "terms": {
+    "kind": "settle",
+    "id": "12345678901234567890"
+   },
+   "feeCeilingWei": "100000000000000003",
+   "deadlineUnix": 1900000003
+  },
+  "vault": "0xe7f1725e7734ce288f8367e1bb143e90bb3f0512",
+  "agent": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"177\",\"deadlineUnix\":\"1900000003\",\"feeCeilingWei\":\"100000000000000003\",\"terms\":{\"id\":\"12345678901234567890\",\"kind\":\"settle\"},\"vault\":\"0xe7f1725e7734ce288f8367e1bb143e90bb3f0512\"}",
+  "approvalId": "0x1c5c8bb14b4c304b56f2622910a081e49a1377fa57a36cdd084a790761624e23"
+ },
+ {
+  "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "chainId": 133,
+  "request": {
+   "approvalId": "0x27bddd9f0820e3fa2f4c76d107962d7ca0d010bd39434873571c08701fd5e36d",
+   "terms": {
+    "kind": "swap",
+    "trade": {
+     "pool": "0x4ff515761864e7838B0AdB8b5b2B8B7A068905dC",
+     "buy": true,
+     "amountIn": "20000000",
+     "minOut": "183761124232603140",
+     "deadline": "1900000110",
+     "decisionId": "3"
+    }
+   },
+   "feeCeilingWei": "100000000000000004",
+   "deadlineUnix": 1900000004
+  },
+  "vault": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+  "agent": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"133\",\"deadlineUnix\":\"1900000004\",\"feeCeilingWei\":\"100000000000000004\",\"terms\":{\"kind\":\"swap\",\"trade\":{\"amountIn\":\"20000000\",\"buy\":true,\"deadline\":\"1900000110\",\"decisionId\":\"3\",\"minOut\":\"183761124232603140\",\"pool\":\"0x4ff515761864e7838b0adb8b5b2b8b7a068905dc\"}},\"vault\":\"0x5fbdb2315678afecb367f032d93f642f64180aa3\"}",
+  "approvalId": "0x27bddd9f0820e3fa2f4c76d107962d7ca0d010bd39434873571c08701fd5e36d"
+ },
+ {
+  "key": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+  "chainId": 177,
+  "request": {
+   "approvalId": "0x10790b41fa09ddd41183fc00c755202dde7f07a5ac23f42b5ec8b15b670b78ba",
+   "terms": {
+    "kind": "swap",
+    "trade": {
+     "pool": "0x4ff515761864e7838b0adb8b5b2b8b7a068905dc",
+     "buy": false,
+     "amountIn": "1000000000000000000000001",
+     "minOut": "1",
+     "deadline": "1900000000",
+     "decisionId": "0"
+    }
+   },
+   "feeCeilingWei": "100000000000000005",
+   "deadlineUnix": 1900000005
+  },
+  "vault": "0xe7f1725e7734ce288f8367e1bb143e90bb3f0512",
+  "agent": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"177\",\"deadlineUnix\":\"1900000005\",\"feeCeilingWei\":\"100000000000000005\",\"terms\":{\"kind\":\"swap\",\"trade\":{\"amountIn\":\"1000000000000000000000001\",\"buy\":false,\"deadline\":\"1900000000\",\"decisionId\":\"0\",\"minOut\":\"1\",\"pool\":\"0x4ff515761864e7838b0adb8b5b2b8b7a068905dc\"}},\"vault\":\"0xe7f1725e7734ce288f8367e1bb143e90bb3f0512\"}",
+  "approvalId": "0x10790b41fa09ddd41183fc00c755202dde7f07a5ac23f42b5ec8b15b670b78ba"
+ },
+ {
+  "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "chainId": 133,
+  "request": {
+   "approvalId": "0x9fdc00bb682000fdb749b6733c7e72012a5278b87d2ea114d03829f090947be8",
+   "terms": {
+    "kind": "pauseEntries",
+    "reason": "0x4444444444444444444444444444444444444444444444444444444444444444"
+   },
+   "feeCeilingWei": "100000000000000006",
+   "deadlineUnix": 1900000006
+  },
+  "vault": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+  "agent": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"133\",\"deadlineUnix\":\"1900000006\",\"feeCeilingWei\":\"100000000000000006\",\"terms\":{\"kind\":\"pauseEntries\",\"reason\":\"0x4444444444444444444444444444444444444444444444444444444444444444\"},\"vault\":\"0x5fbdb2315678afecb367f032d93f642f64180aa3\"}",
+  "approvalId": "0x9fdc00bb682000fdb749b6733c7e72012a5278b87d2ea114d03829f090947be8"
+ },
+ {
+  "key": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+  "chainId": 177,
+  "request": {
+   "approvalId": "0x0e8a26bb287998e8a88e6d227f7f3cb8658be8d23897e9ba9b4bf65dd405605a",
+   "terms": {
+    "kind": "stopOut",
+    "asset": "0xB210D2120d57b758EE163cFfb43e73728c471Cf1",
+    "maxSliceIn": "1000000000000000000000"
+   },
+   "feeCeilingWei": "100000000000000007",
+   "deadlineUnix": 1900000007
+  },
+  "vault": "0xe7f1725e7734ce288f8367e1bb143e90bb3f0512",
+  "agent": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"177\",\"deadlineUnix\":\"1900000007\",\"feeCeilingWei\":\"100000000000000007\",\"terms\":{\"asset\":\"0xb210d2120d57b758ee163cffb43e73728c471cf1\",\"kind\":\"stopOut\",\"maxSliceIn\":\"1000000000000000000000\"},\"vault\":\"0xe7f1725e7734ce288f8367e1bb143e90bb3f0512\"}",
+  "approvalId": "0x0e8a26bb287998e8a88e6d227f7f3cb8658be8d23897e9ba9b4bf65dd405605a"
+ },
+ {
+  "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "chainId": 133,
+  "request": {
+   "approvalId": "0x4495abab2e41cc00fb1b518991572caab99b1e5fbb099cff72211d8b6b237a24",
+   "terms": {
+    "kind": "checkpoint"
+   },
+   "feeCeilingWei": "100000000000000008",
+   "deadlineUnix": 1900000008
+  },
+  "vault": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+  "agent": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"133\",\"deadlineUnix\":\"1900000008\",\"feeCeilingWei\":\"100000000000000008\",\"terms\":{\"kind\":\"checkpoint\"},\"vault\":\"0x5fbdb2315678afecb367f032d93f642f64180aa3\"}",
+  "approvalId": "0x4495abab2e41cc00fb1b518991572caab99b1e5fbb099cff72211d8b6b237a24"
+ },
+ {
+  "key": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+  "chainId": 177,
+  "request": {
+   "approvalId": "0xa2713541c258b0f0feaafa74cb3cc27612e5e37ffaf987fb8781e665ce6f391e",
+   "terms": {
+    "kind": "reveal",
+    "id": "8",
+    "note": {
+     "pool": "0x4ff515761864e7838B0AdB8b5b2B8B7A068905dC",
+     "above": false,
+     "levelTick": -305400,
+     "probBps": 5500,
+     "horizon": 3600,
+     "trade": true
+    },
+    "salt": "0xEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE",
+    "text": "0xAB\n looks like hex but is text"
+   },
+   "feeCeilingWei": "100000000000000009",
+   "deadlineUnix": 1900000009
+  },
+  "vault": "0xe7f1725e7734ce288f8367e1bb143e90bb3f0512",
+  "agent": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"177\",\"deadlineUnix\":\"1900000009\",\"feeCeilingWei\":\"100000000000000009\",\"terms\":{\"id\":\"8\",\"kind\":\"reveal\",\"note\":{\"above\":false,\"horizon\":\"3600\",\"levelTick\":\"-305400\",\"pool\":\"0x4ff515761864e7838b0adb8b5b2b8b7a068905dc\",\"probBps\":\"5500\",\"trade\":true},\"salt\":\"0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"text\":\"0xAB\\n looks like hex but is text\"},\"vault\":\"0xe7f1725e7734ce288f8367e1bb143e90bb3f0512\"}",
+  "approvalId": "0xa2713541c258b0f0feaafa74cb3cc27612e5e37ffaf987fb8781e665ce6f391e"
+ },
+ {
+  "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "chainId": 133,
+  "request": {
+   "approvalId": "0xb67f3c4a80e6fa005524a268b3c661e762a5ef2ab91cba9a981e7460fb446355",
+   "terms": {
+    "kind": "tighten",
+    "mandate": {
+     "version": "2",
+     "expiry": "1902592000",
+     "maxTradeQuote": "20000000",
+     "dailyNotionalQuote": "100000000",
+     "dailyCostQuote": "2000000",
+     "maxTradesPerDay": 4,
+     "cooldown": 600,
+     "maxAssetBps": 6000,
+     "minCashBps": 3000,
+     "maxSlippageBps": 100,
+     "maxSpotTwapBps": 150,
+     "maxRefDevBps": 300,
+     "maxImpactBps": 100,
+     "dailyLossBps": 500,
+     "minTradeProbBps": 5500,
+     "stopLossBps": 500,
+     "trailingBps": 0,
+     "maxHolding": 0,
+     "takeProfitBps": 0,
+     "exitSlipBps": 100,
+     "twapWindow": 1800,
+     "heartbeatTimeout": 7200,
+     "closeOnHalt": true
+    }
+   },
+   "feeCeilingWei": "100000000000000010",
+   "deadlineUnix": 1900000010
+  },
+  "vault": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+  "agent": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"133\",\"deadlineUnix\":\"1900000010\",\"feeCeilingWei\":\"100000000000000010\",\"terms\":{\"kind\":\"tighten\",\"mandate\":{\"closeOnHalt\":true,\"cooldown\":\"600\",\"dailyCostQuote\":\"2000000\",\"dailyLossBps\":\"500\",\"dailyNotionalQuote\":\"100000000\",\"exitSlipBps\":\"100\",\"expiry\":\"1902592000\",\"heartbeatTimeout\":\"7200\",\"maxAssetBps\":\"6000\",\"maxHolding\":\"0\",\"maxImpactBps\":\"100\",\"maxRefDevBps\":\"300\",\"maxSlippageBps\":\"100\",\"maxSpotTwapBps\":\"150\",\"maxTradeQuote\":\"20000000\",\"maxTradesPerDay\":\"4\",\"minCashBps\":\"3000\",\"minTradeProbBps\":\"5500\",\"stopLossBps\":\"500\",\"takeProfitBps\":\"0\",\"trailingBps\":\"0\",\"twapWindow\":\"1800\",\"version\":\"2\"}},\"vault\":\"0x5fbdb2315678afecb367f032d93f642f64180aa3\"}",
+  "approvalId": "0xb67f3c4a80e6fa005524a268b3c661e762a5ef2ab91cba9a981e7460fb446355"
+ }
+]

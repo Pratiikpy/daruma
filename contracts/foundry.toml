@@ -4,6 +4,8 @@ out = "out"
 libs = ["lib"]
 test = "test"
 script = "script"
+# the vector files the core's Python arithmetic is checked against (core/scripts/pricing_vectors.py)
+fs_permissions = [{ access = "read", path = "./test/vectors" }]
 
 # HSK Chain mainnet and testnet both execute PUSH0, MCOPY, TSTORE and BLOBBASEFEE (research/hsk/HSK_FACTS.md)
 solc_version = "0.8.28"

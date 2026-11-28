@@ -1,0 +1,256 @@
+"""The facts the kernel rules on, read from the chain at one block.
+
+Every read names the block it is pinned to, so the vault, the pool and the reference are seen at the same instant, and
+every call is an ``eth_call`` to the contract's own view: nothing is computed here that the chain can answer. The view
+signatures are written out below; ``tests/test_reader.py`` checks each against the compiled ABI in
+``contracts/out``, so a change to a contract that is not followed here fails a test, not a trade.
+"""
+
+from __future__ import annotations
+
+import json
+import urllib.request
+from dataclasses import dataclass
+from itertools import count
+from typing import Any
+
+from eth_abi.abi import decode, encode
+from eth_abi.exceptions import DecodingError
+from eth_hash.auto import keccak
+
+from daruma_core.chain.pricing import PositionView
+from daruma_core.chain.vault import Mandate, PoolConfig, Trade
+from daruma_core.kernel.types import PoolFacts, Simulation, SimulationStage, VaultFacts
+
+MANDATE_TUPLE = (
+    "(uint64,uint64,uint128,uint128,uint128,uint16,uint32,uint16,uint16,uint16,uint16,uint16,uint16,uint16,uint16,"
+    "uint16,uint16,uint32,uint16,uint16,uint32,uint32,bool)"
+)
+TRADE_TUPLE = "(address,bool,uint256,uint256,uint64,uint256)"
+PLAN_TUPLE = "(address,address,uint24,int24,uint160,uint256,uint256,bytes32)"
+
+# contract, function, argument types, return types
+VIEWS: dict[str, tuple[str, str, tuple[str, ...], tuple[str, ...]]] = {
+    "currentMandate": ("MandateVault", "currentMandate", (), (MANDATE_TUPLE,)),
+    "mandateHash": ("MandateVault", "mandateHash", (), ("bytes32",)),
+    "paused": ("MandateVault", "paused", (), ("bool",)),
+    "entriesPaused": ("MandateVault", "entriesPaused", (), ("bool",)),
+    "entriesPausedReason": ("MandateVault", "entriesPausedReason", (), ("bytes32",)),
+    "agentState": (
+        "MandateVault", "agentState", (),
+        ("address", "uint64", "uint128", "uint128", "address", "uint64", "uint128", "uint64"),
+    ),
+    "riskState": (
+        "MandateVault", "riskState", (),
+        ("uint64", "uint128", "uint128", "uint16", "uint64", "uint256", "uint256", "uint64", "uint8", "uint64",
+         "uint64"),
+    ),
+    "nav": ("MandateVault", "nav", (), ("uint256",)),
+    "QUOTE": ("MandateVault", "QUOTE", (), ("address",)),
+    "BOOK": ("MandateVault", "BOOK", (), ("address",)),
+    "REFERENCE": ("MandateVault", "REFERENCE", (), ("address",)),
+    "ROUTER": ("MandateVault", "ROUTER", (), ("address",)),
+    "ROUTER_CODEHASH": ("MandateVault", "ROUTER_CODEHASH", (), ("bytes32",)),
+    "pools": ("MandateVault", "pools", ("address",), ("(address,bool,uint24,bool,bool,uint128,bytes32)",)),
+    "positions": ("MandateVault", "positions", ("address",), ("uint256", "uint256", "uint256", "uint64", "uint64")),
+    "checkTrade": ("MandateVault", "checkTrade", (TRADE_TUPLE,), (PLAN_TUPLE,)),
+    "sizeTierBps": ("DecisionBook", "sizeTierBps", (), ("uint16",)),
+    "read": ("ReferenceFeed", "read", ("address",), ("int24", "uint64", "bool")),
+}  # fmt: skip
+POOL_VIEWS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "slot0": ((), ("uint160", "int24", "uint16", "uint16", "uint16", "uint8", "bool")),
+    "liquidity": ((), ("uint128",)),
+    "observe": (("uint32[]",), ("int56[]", "uint160[]")),
+    "balanceOf": (("address",), ("uint256",)),
+}
+
+
+Block = int | str
+"""A block by number, or by hash (``0x`` and 64 hex): a hash pins every read to one block even across a reorg."""
+
+
+def block_param(block: Block) -> Any:
+    """The JSON-RPC block parameter: a number, or an EIP-1898 hash that must still be canonical."""
+    if isinstance(block, str):
+        return {"blockHash": block, "requireCanonical": True}
+    return hex(block)
+
+
+class ChainError(RuntimeError):
+    """The node answered with an error that is not a revert, or not at all."""
+
+
+@dataclass(frozen=True)
+class Reverted(Exception):
+    """An ``eth_call`` that reverted, with its data."""
+
+    data: str
+
+
+def selector(name: str, args: tuple[str, ...]) -> bytes:
+    return keccak(f"{name}({','.join(args)})".encode("ascii"))[:4]
+
+
+class Rpc:
+    """JSON-RPC over HTTP with the standard library: one request at a time, a timeout, nothing retried silently."""
+
+    def __init__(self, url: str, timeout_s: float = 20.0) -> None:
+        self.url = url
+        self.timeout_s = timeout_s
+        self._ids = count(1)
+
+    def request(self, method: str, params: list[Any]) -> Any:
+        body = json.dumps({"jsonrpc": "2.0", "id": next(self._ids), "method": method, "params": params}).encode()
+        req = urllib.request.Request(self.url, body, {"content-type": "application/json"})
+        with urllib.request.urlopen(req, timeout=self.timeout_s) as res:
+            answer = json.loads(res.read())
+        if "error" in answer:
+            err = answer["error"]
+            data = err.get("data")
+            if isinstance(data, str) and data.startswith("0x"):
+                raise Reverted(data)
+            if "revert" in str(err.get("message", "")).lower():
+                raise Reverted("0x")
+            raise ChainError(f"{method}: {err}")
+        return answer["result"]
+
+    def call(self, to: str, data: bytes, block: Block) -> bytes:
+        result = self.request("eth_call", [{"to": to, "data": "0x" + data.hex()}, block_param(block)])
+        return bytes.fromhex(str(result)[2:])
+
+
+def call_view(rpc: Rpc, to: str, name: str, args: tuple[str, ...], out: tuple[str, ...], values: tuple[Any, ...],
+              block: Block) -> tuple[Any, ...]:  # fmt: skip
+    raw = rpc.call(to, selector(name, args) + encode(list(args), list(values)), block)
+    try:
+        return tuple(decode(list(out), raw))
+    except DecodingError as error:
+        raise ChainError(f"{name} at {to} answered {len(raw)} bytes that do not decode as {out}") from error
+
+
+def view(rpc: Rpc, to: str, key: str, block: Block, *values: Any) -> tuple[Any, ...]:
+    _, name, args, out = VIEWS[key]
+    return call_view(rpc, to, name, args, out, values, block)
+
+
+def mean_tick(rpc: Rpc, pool: str, window: int, block: Block) -> int | None:
+    """``Twap.tryMeanTick(pool, window, 0)``: the mean tick rounded toward negative infinity, or None."""
+    try:
+        cumulatives, _ = call_view(rpc, pool, "observe", *POOL_VIEWS["observe"], ([window, 0],), block)
+    except (Reverted, ChainError):
+        return None
+    delta = cumulatives[1] - cumulatives[0]
+    tick = abs(delta) // window * (1 if delta >= 0 else -1)
+    if delta < 0 and delta % window != 0:
+        tick -= 1
+    return int(tick)
+
+
+def read_vault(rpc: Rpc, vault: str, pool: str, chain_id: int, block: Block) -> tuple[VaultFacts, PoolConfig, str, str]:
+    """The vault's state for one pool, and the book and reference it is linked to."""
+    (m,) = view(rpc, vault, "currentMandate", block)
+    mandate = Mandate(*m)
+    (h,) = view(rpc, vault, "mandateHash", block)
+    (cfg,) = view(rpc, vault, "pools", block, pool)
+    config = PoolConfig(pool, cfg[0], cfg[1], cfg[2], cfg[3], cfg[4], cfg[5], "0x" + cfg[6].hex())
+    agent = view(rpc, vault, "agentState", block)
+    risk = view(rpc, vault, "riskState", block)
+    (quote,) = view(rpc, vault, "QUOTE", block)
+    (book,) = view(rpc, vault, "BOOK", block)
+    (reference,) = view(rpc, vault, "REFERENCE", block)
+    pos = view(rpc, vault, "positions", block, config.asset)
+    (tier,) = view(rpc, book, "sizeTierBps", block)
+    (quote_balance,) = call_view(rpc, quote, "balanceOf", *POOL_VIEWS["balanceOf"], (vault,), block)
+    asset_balance = 0
+    if int(config.asset, 16) != 0:
+        (asset_balance,) = call_view(rpc, config.asset, "balanceOf", *POOL_VIEWS["balanceOf"], (vault,), block)
+    (reason,) = view(rpc, vault, "entriesPausedReason", block)
+    facts = VaultFacts(
+        chain_id=chain_id,
+        vault=vault,
+        quote_token=quote,
+        mandate=mandate,
+        mandate_hash_on_chain="0x" + h.hex(),
+        paused=view(rpc, vault, "paused", block)[0],
+        entries_paused=view(rpc, vault, "entriesPaused", block)[0],
+        entries_paused_reason=reason.rstrip(b"\0").decode("utf-8", "replace"),
+        agent=agent[0],
+        agent_expiry=agent[1],
+        agent_budget_quote=agent[2],
+        agent_spent_quote=agent[3],
+        day=risk[0],
+        day_notional=risk[1],
+        day_cost=risk[2],
+        day_trades=risk[3],
+        last_trade_at=risk[4],
+        day_start_nav=risk[5],
+        hwm_nav=risk[6],
+        loss_day=risk[7],
+        ladder_step=risk[8],
+        last_heartbeat=risk[10],
+        nav=view(rpc, vault, "nav", block)[0],
+        quote_balance=quote_balance,
+        asset_balance=asset_balance,
+        position=PositionView(*pos),
+        size_tier_bps=tier,
+    )
+    return facts, config, book, reference
+
+
+def code_hash(rpc: Rpc, address: str, block: Block) -> str:
+    """``address.codehash`` at the block: the Keccak-256 of its code (of empty code for an account without any)."""
+    code = str(rpc.request("eth_getCode", [address, block_param(block)]))
+    return "0x" + keccak(bytes.fromhex(code[2:])).hex()
+
+
+def code_unchanged(rpc: Rpc, vault: str, config: PoolConfig, block: Block) -> bool:
+    """``TradeGates.checkCode``: the router and the asset still run the code they had when they were listed."""
+    (router,) = view(rpc, vault, "ROUTER", block)
+    (pinned,) = view(rpc, vault, "ROUTER_CODEHASH", block)
+    return (
+        code_hash(rpc, router, block) == "0x" + pinned.hex()
+        and code_hash(rpc, config.asset, block) == config.asset_code_hash.lower()
+    )
+
+
+def read_pool(
+    rpc: Rpc,
+    vault: str,
+    config: PoolConfig,
+    reference: str,
+    twap_window: int,
+    now: int,
+    certified: bool,
+    block: Block,
+) -> PoolFacts:
+    """The pool and its world reference at the block. ``certified`` is the token safety check's verdict (PRD P11)."""
+    slot0 = call_view(rpc, config.pool, "slot0", *POOL_VIEWS["slot0"], (), block)
+    (liquidity,) = call_view(rpc, config.pool, "liquidity", *POOL_VIEWS["liquidity"], (), block)
+    ref_tick, ref_at, ref_fresh = view(rpc, reference, "read", block, config.pool)
+    return PoolFacts(
+        config=config,
+        twap_tick=mean_tick(rpc, config.pool, twap_window, block),
+        twap_window=twap_window,
+        spot_tick=slot0[1],
+        spot_sqrt=slot0[0],
+        liquidity=liquidity,
+        unlocked=slot0[6],
+        code_unchanged=code_unchanged(rpc, vault, config, block),
+        token_certified=certified,
+        ref_tick=ref_tick,
+        ref_fresh=ref_fresh,
+        ref_age_s=max(0, now - ref_at),
+    )
+
+
+def simulate(rpc: Rpc, vault: str, agent: str, trade: Trade, block: Block) -> Simulation:
+    """``checkTrade`` as the agent, at the block: the vault's own verdict and its strictest floor."""
+    args = (TRADE_TUPLE,)
+    data = selector("checkTrade", args) + encode(list(args), [(trade.pool, trade.buy, trade.amount_in, trade.min_out,
+                                                               trade.deadline, trade.decision_id)])  # fmt: skip
+    try:
+        result = rpc.request("eth_call", [{"from": agent, "to": vault, "data": "0x" + data.hex()}, block_param(block)])
+    except Reverted as r:
+        return Simulation(passed=False, revert=r.data, vault_min_out=0, stage=SimulationStage.VAULT)
+    (plan,) = decode([PLAN_TUPLE], bytes.fromhex(str(result)[2:]))
+    return Simulation(passed=True, revert=None, vault_min_out=plan[6], stage=SimulationStage.VAULT)

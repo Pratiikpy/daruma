@@ -214,7 +214,7 @@ describe("the engine review's findings", () => {
     const p = proc(tempJournalPath(), key);
     const body = { terms: { kind: "heartbeat" } as const, feeCeilingWei: CEILING, deadlineUnix: FAR };
     expect(() => p.engine.submit({ approvalId: approvalId("forged"), ...body })).toThrow(/TERMS_MISMATCH/);
-    const signed = approvalIdFor(key, 177, body);
+    const signed = approvalIdFor(key, chain.wiring(), body);
     expect(() => p.engine.submit({ approvalId: signed, ...body, feeCeilingWei: CEILING + 1n })).toThrow(
       /TERMS_MISMATCH/,
     );

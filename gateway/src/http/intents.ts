@@ -83,6 +83,8 @@ const TermsSchema = Type.Union([
     { additionalProperties: false },
   ),
   Type.Object({ kind: Type.Literal("heartbeat") }, { additionalProperties: false }),
+  Type.Object({ kind: Type.Literal("stopOut"), asset: Address, maxSliceIn: Uint }, { additionalProperties: false }),
+  Type.Object({ kind: Type.Literal("checkpoint") }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("pauseEntries"), reason: Bytes32 }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("tighten"), mandate: MandateSchema }, { additionalProperties: false }),
 ]);
@@ -97,6 +99,12 @@ const SubmitSchema = Type.Object(
   { additionalProperties: false },
 );
 
+/** Text the decision book will hash: a lone surrogate has no UTF-8 form, so no two programs could agree on it. */
+function wellFormed(text: string): string {
+  if (!text.isWellFormed()) throw new Error("INVALID_PARAMS: the text holds a lone surrogate");
+  return text;
+}
+
 /** Terms from their JSON form: decimal strings become bigints, addresses are checksummed. */
 export function termsFromRequest(t: Static<typeof TermsSchema>): Terms {
   switch (t.kind) {
@@ -108,7 +116,7 @@ export function termsFromRequest(t: Static<typeof TermsSchema>): Terms {
         id: BigInt(t.id),
         note: { ...t.note, pool: getAddress(t.note.pool.toLowerCase()) },
         salt: t.salt as Hex,
-        text: t.text,
+        text: wellFormed(t.text),
       };
     case "settle":
       return { kind: "settle", id: BigInt(t.id) };
@@ -126,6 +134,10 @@ export function termsFromRequest(t: Static<typeof TermsSchema>): Terms {
       };
     case "heartbeat":
       return { kind: "heartbeat" };
+    case "stopOut":
+      return { kind: "stopOut", asset: getAddress(t.asset.toLowerCase()), maxSliceIn: BigInt(t.maxSliceIn) };
+    case "checkpoint":
+      return { kind: "checkpoint" };
     case "pauseEntries":
       return { kind: "pauseEntries", reason: t.reason as Hex };
     case "tighten":

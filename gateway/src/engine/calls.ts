@@ -61,6 +61,10 @@ export type Terms =
   | { readonly kind: "settle"; readonly id: bigint }
   | { readonly kind: "swap"; readonly trade: TradeTerms }
   | { readonly kind: "heartbeat" }
+  /** Sell up to `maxSliceIn` of a position whose exit rule has fired, at the vault's exit band (anyone may). */
+  | { readonly kind: "stopOut"; readonly asset: Address; readonly maxSliceIn: bigint }
+  /** Roll the vault's day and re-mark its risk state (anyone may). */
+  | { readonly kind: "checkpoint" }
   | { readonly kind: "pauseEntries"; readonly reason: Hex }
   | { readonly kind: "tighten"; readonly mandate: MandateTerms }
   | { readonly kind: "cancel" };
@@ -115,6 +119,14 @@ export function buildCall(w: Wiring, t: Terms): BuiltCall {
       };
     case "heartbeat":
       return { to: w.vault, value: 0n, data: encodeFunctionData({ abi: mandateVaultAbi, functionName: "heartbeat" }) };
+    case "stopOut":
+      return {
+        to: w.vault,
+        value: 0n,
+        data: encodeFunctionData({ abi: mandateVaultAbi, functionName: "stopOut", args: [t.asset, t.maxSliceIn] }),
+      };
+    case "checkpoint":
+      return { to: w.vault, value: 0n, data: encodeFunctionData({ abi: mandateVaultAbi, functionName: "checkpoint" }) };
     case "pauseEntries":
       return {
         to: w.vault,
@@ -198,6 +210,7 @@ export function verifyBeforeSigning(w: Wiring, t: Terms, req: SignRequest, feeCe
   if (!sameArgs(decoded.args ?? [], want.args ?? []))
     throw new TermsMismatchError(`the arguments of ${want.functionName} differ from the approval`);
   if (t.kind === "swap" && t.trade.minOut === 0n) throw new TermsMismatchError("a swap needs a minimum out");
+  if (t.kind === "stopOut" && t.maxSliceIn === 0n) throw new TermsMismatchError("a stop sells a positive slice");
 }
 
 /** Terms as JSON for the journal: every bigint as `{"$big": "<decimal>"}`, so no string a caller sends can be read back

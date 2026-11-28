@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { encodeErrorResult, getAddress, type Hex } from "viem";
+import { encodeErrorResult, getAddress, type Address, type Hex } from "viem";
 import { decisionBookAbi, mandateVaultAbi } from "../../src/abi/contracts.js";
 import {
   buildCall,
@@ -11,7 +11,9 @@ import {
 } from "../../src/engine/calls.js";
 import { bumpOne, bumpedFees, FeeCeilingError, gasLimitFor, initialFees, underpriced } from "../../src/engine/fees.js";
 import { Journal } from "../../src/engine/journal.js";
-import { approvalIdFor, revertReason } from "../../src/engine/engine.js";
+import { approvalBody, approvalIdFor, canonicalJson, revertReason } from "../../src/engine/engine.js";
+import { termsFromRequest } from "../../src/http/intents.js";
+import { readFileSync } from "node:fs";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -264,14 +266,87 @@ describe("the journal", () => {
 });
 
 describe("approvals", () => {
-  it("an approval id is the kernel's signature over chain, terms, fee ceiling and deadline (F10)", () => {
+  it("an approval id is the kernel's signature over chain, vault, agent, terms, fee ceiling and deadline (F10)", () => {
     const key = new Uint8Array(32).fill(7);
     const body = { terms: swap, feeCeilingWei: 10n ** 17n, deadlineUnix: 1_900_000_000 };
-    const id = approvalIdFor(key, 177, body);
+    const one = { chainId: 177, vault: W.vault, agent: W.agent };
+    const id = approvalIdFor(key, one, body);
     expect(id).toMatch(/^0x[0-9a-f]{64}$/);
-    expect(approvalIdFor(key, 177, body)).toBe(id);
-    expect(approvalIdFor(key, 133, body)).not.toBe(id);
-    expect(approvalIdFor(key, 177, { ...body, feeCeilingWei: 10n ** 17n + 1n })).not.toBe(id);
-    expect(approvalIdFor(new Uint8Array(32).fill(8), 177, body)).not.toBe(id);
+    expect(approvalIdFor(key, one, body)).toBe(id);
+    expect(approvalIdFor(key, { ...one, chainId: 133 }, body)).not.toBe(id);
+    expect(approvalIdFor(key, { ...one, vault: W.agent }, body)).not.toBe(id);
+    expect(approvalIdFor(key, { ...one, agent: W.vault }, body)).not.toBe(id);
+    expect(approvalIdFor(key, one, { ...body, feeCeilingWei: 10n ** 17n + 1n })).not.toBe(id);
+    expect(approvalIdFor(new Uint8Array(32).fill(8), one, body)).not.toBe(id);
+  });
+});
+
+describe("approvals the risk kernel mints", () => {
+  // written by core/scripts/approval_vectors.py with the kernel's own minter
+  const file = new URL("../../../core/tests/vectors/approvals.json", import.meta.url);
+  const vectors = JSON.parse(readFileSync(file, "utf8")) as {
+    key: string;
+    chainId: number;
+    vault: Address;
+    agent: Address;
+    request: {
+      approvalId: Hex;
+      terms: Parameters<typeof termsFromRequest>[0];
+      feeCeilingWei: string;
+      deadlineUnix: number;
+    };
+    body: string;
+    approvalId: Hex;
+  }[];
+
+  it("has a vector for every kind of call the kernel approves", () => {
+    expect(new Set(vectors.map((v) => v.request.terms.kind))).toEqual(
+      new Set(["heartbeat", "commit", "reveal", "settle", "swap", "pauseEntries", "tighten", "stopOut", "checkpoint"]),
+    );
+  });
+
+  it("computes the kernel's body and id for each, through the gateway's own request conversion", () => {
+    for (const v of vectors) {
+      const approval = {
+        terms: termsFromRequest(v.request.terms),
+        feeCeilingWei: BigInt(v.request.feeCeilingWei),
+        deadlineUnix: v.request.deadlineUnix,
+      };
+      const w = { chainId: v.chainId, vault: v.vault, agent: v.agent };
+      expect(approvalBody(w, approval)).toBe(v.body);
+      expect(approvalIdFor(Buffer.from(v.key, "hex"), w, approval)).toBe(v.approvalId);
+    }
+  });
+});
+
+describe("the calls a protective exit and a new day need", () => {
+  it("builds stopOut and checkpoint for the vault, and verifies them before signing", () => {
+    const stop = { kind: "stopOut", asset: W.agent, maxSliceIn: 10n ** 21n } as const;
+    const call = buildCall(W, stop);
+    expect(call.to).toBe(W.vault);
+    const req = {
+      chainId: W.chainId,
+      from: W.agent,
+      to: call.to,
+      data: call.data,
+      value: 0n,
+      gas: 300_000n,
+      maxFeePerGas: 1n,
+      maxPriorityFeePerGas: 1n,
+    };
+    expect(() => verifyBeforeSigning(W, stop, req, 10n ** 18n)).not.toThrow();
+    expect(() => verifyBeforeSigning(W, { ...stop, maxSliceIn: 1n }, req, 10n ** 18n)).toThrow(/TERMS_MISMATCH/);
+    const zero = { ...stop, maxSliceIn: 0n };
+    expect(() => verifyBeforeSigning(W, zero, { ...req, data: buildCall(W, zero).data }, 10n ** 18n)).toThrow(
+      /positive slice/,
+    );
+    const day = buildCall(W, { kind: "checkpoint" });
+    expect(day.to).toBe(W.vault);
+    expect(() => verifyBeforeSigning(W, { kind: "checkpoint" }, { ...req, data: day.data }, 10n ** 18n)).not.toThrow();
+  });
+
+  it("refuses a lone surrogate, and lowercases only the hex fields", () => {
+    expect(() => canonicalJson({ text: `lone ${String.fromCharCode(0xd800)}` })).toThrow(/surrogate/);
+    expect(canonicalJson({ text: "0xAB\n", salt: "0xAB" })).toBe(JSON.stringify({ salt: "0xab", text: "0xAB\n" }));
   });
 });

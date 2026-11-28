@@ -10,7 +10,7 @@
 // Every state change names the state it moves from and fails if another step moved the intent first, so a cancel and
 // a pass can never undo each other. A broadcast transaction is never "failed" until its nonce is settled: that is the
 // defect that made Kairos buy twice (research/harvest/own-kairos.md section 8, defect 5).
-import { createHmac } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { decodeErrorResult, keccak256, type Address, type Hex, type LocalAccount, type TransactionReceipt } from "viem";
 import { decisionBookAbi, mandateVaultAbi } from "../abi/contracts.js";
 import type { ChainClient } from "../chain/client.js";
@@ -85,13 +85,71 @@ export interface EngineDeps {
 }
 
 /** The text an approval id signs: chain, terms, fee ceiling and deadline. */
-export function approvalBody(chainId: number, a: Omit<Approval, "approvalId">): string {
-  return `${chainId}|${termsToJson(a.terms)}|${a.feeCeilingWei}|${a.deadlineUnix}`;
+/**
+ * The text an approval id signs: `{chainId, vault, agent, terms, feeCeilingWei, deadlineUnix}` as canonical JSON
+ * (keys sorted, no whitespace, every number a decimal string, the hex fields in lower case). Naming the vault and the
+ * agent means an approval for one vault cannot be spent on another, even under the same key. The risk kernel computes
+ * the same bytes (core/src/daruma_core/kernel/approval.py); core/tests/vectors/approvals.json holds shared vectors.
+ */
+export function approvalBody(w: Pick<Wiring, "chainId" | "vault" | "agent">, a: Omit<Approval, "approvalId">): string {
+  return canonicalJson({
+    chainId: w.chainId,
+    vault: w.vault,
+    agent: w.agent,
+    terms: a.terms,
+    feeCeilingWei: a.feeCeilingWei,
+    deadlineUnix: a.deadlineUnix,
+  });
+}
+
+/** The fields holding addresses or hashes: written in lower case. Every other string, free text above all, as is. */
+export const HEX_FIELDS: ReadonlySet<string> = new Set([
+  "vault",
+  "agent",
+  "pool",
+  "asset",
+  "commitHash",
+  "executionHash",
+  "salt",
+  "reason",
+]);
+
+/** Canonical JSON as the core writes it (core/src/daruma_core/hashing.py), for the values terms hold. */
+export function canonicalJson(value: unknown, key = ""): string {
+  if (typeof value === "bigint" || typeof value === "number") {
+    if (typeof value === "number" && !Number.isSafeInteger(value))
+      throw new Error("only integers have a canonical form");
+    return JSON.stringify(value.toString());
+  }
+  if (typeof value === "string") {
+    if (!value.isWellFormed()) throw new Error("a lone surrogate has no canonical form");
+    return JSON.stringify(HEX_FIELDS.has(key) ? value.toLowerCase() : value);
+  }
+  if (typeof value === "boolean" || value === null) return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map((v) => canonicalJson(v)).join(",")}]`;
+  if (typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v, k)}`).join(",")}}`;
+  }
+  throw new Error(`no canonical form for ${typeof value}`);
+}
+
+/** Whether two approval ids are equal, compared in constant time so the comparison leaks nothing of the right one. */
+function sameId(expected: Hex, given: string): boolean {
+  const a = Buffer.from(expected.slice(2), "hex");
+  const b = Buffer.from(/^0x[0-9a-fA-F]{64}$/.test(given) ? given.slice(2) : "", "hex");
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 /** The approval id the risk kernel mints for these terms with its key. */
-export function approvalIdFor(key: Uint8Array, chainId: number, a: Omit<Approval, "approvalId">): Hex {
-  return `0x${createHmac("sha256", key).update(approvalBody(chainId, a)).digest("hex")}`;
+export function approvalIdFor(
+  key: Uint8Array,
+  w: Pick<Wiring, "chainId" | "vault" | "agent">,
+  a: Omit<Approval, "approvalId">,
+): Hex {
+  return `0x${createHmac("sha256", key).update(approvalBody(w, a)).digest("hex")}`;
 }
 
 interface PassContext {
@@ -155,17 +213,14 @@ export class Engine {
       throw new Error(`INVALID_PARAMS: the fee ceiling must be from 1 to ${max} wei`);
     }
     const w = this.d.wiring;
-    if (
-      this.d.approvalKey !== undefined &&
-      approvalIdFor(this.d.approvalKey, w.chainId, a) !== a.approvalId.toLowerCase()
-    ) {
+    if (this.d.approvalKey !== undefined && !sameId(approvalIdFor(this.d.approvalKey, w, a), a.approvalId)) {
       throw new Error("TERMS_MISMATCH: the approval id is not the risk kernel's signature over these terms");
     }
     const call = buildCall(w, a.terms);
     const { intent } = this.d.journal.insertIntent({
       intent_id: keccak256(`0x${w.chainId.toString(16).padStart(8, "0")}${a.approvalId.slice(2)}`),
       approval_id: a.approvalId,
-      body_hash: keccak256(new TextEncoder().encode(approvalBody(w.chainId, a))),
+      body_hash: keccak256(new TextEncoder().encode(approvalBody(w, a))),
       kind: a.terms.kind,
       chain_id: w.chainId,
       from_addr: w.agent,
