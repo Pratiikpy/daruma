@@ -107,6 +107,13 @@ describe("the one banner", () => {
     expect(banner(withStrip({ expiry: NOW }), NOW)?.key).toBe("expired");
   });
 
+  it("names who paused new trades in both languages", () => {
+    const roles = { ...base.strip.roles, entriesPausedReason: "by the guardian" };
+    const b = banner(withStrip({ entriesPaused: true, roles }), NOW);
+    expect(b?.text.en).toBe("New trades paused (by the guardian); exits keep working.");
+    expect(b?.text.ko).toBe("신규 거래 멈춤(가디언이 멈춤). 청산은 계속됩니다.");
+  });
+
   it("names the heartbeat limit in safe mode, in both languages", () => {
     const b = banner(withStrip({}, { lastHeartbeat: NOW - 36_000 }), NOW);
     expect(b?.text.en).toBe(

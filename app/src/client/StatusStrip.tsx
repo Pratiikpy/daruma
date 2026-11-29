@@ -7,13 +7,13 @@
  * priority. Rendered by the server first, then kept live by the page's one stream.
  */
 import { useEffect, useRef, useState } from "react";
-import { getAddress, stringToHex, type Address } from "viem";
+import { getAddress, stringToHex, type Address, type Hex } from "viem";
 import { encodeFunctionData } from "viem";
 import { mandateVaultAbi } from "@daruma/abi";
 import type { Bilingual, Lang } from "../lib/i18n";
 import { banner as bannerOf, heartbeat, heartbeatText, limitsLine } from "../lib/strip";
 import { useLive } from "./LiveProvider";
-import { connect, failure, ownerOnly, ownerOrGuardian, send } from "./wallet";
+import { connect, failure, ownerOnly, ownerOrGuardian, send, type Connected } from "./wallet";
 
 const bi = (en: string, ko: string): Bilingual => ({ en, ko });
 
@@ -40,11 +40,27 @@ const T = {
     "Resume trading inside your limits? Your wallet sends it to the vault.",
     "한도 안에서 거래를 재개할까요? 지갑이 금고에 보냅니다.",
   ),
+  nothing: bi(
+    "Nothing to resume: the vault is already trading. Nothing was sent.",
+    "재개할 것이 없습니다. 금고는 이미 거래 중이며 아무것도 보내지 않았습니다.",
+  ),
   sending: bi("Asking your wallet…", "지갑에 요청하는 중…"),
   done: bi("Done; the vault shows it from this block.", "완료. 이 블록부터 금고에 반영됩니다."),
 };
 
 type Act = "pause" | "halt" | "resume";
+
+/** What Resume must send, from the vault's state at the latest block: lift a halt, then a pause of new trades. */
+async function resumeCalls(c: Connected, vault: Address): Promise<Hex[]> {
+  const [paused, entries] = await Promise.all([
+    c.pub.readContract({ address: vault, abi: mandateVaultAbi, functionName: "paused" }),
+    c.pub.readContract({ address: vault, abi: mandateVaultAbi, functionName: "entriesPaused" }),
+  ]);
+  return [
+    ...(paused ? [encodeFunctionData({ abi: mandateVaultAbi, functionName: "unpause" })] : []),
+    ...(entries ? [encodeFunctionData({ abi: mandateVaultAbi, functionName: "resumeEntries" })] : []),
+  ];
+}
 
 const RESULT_SHOWN_MS = 8_000;
 
@@ -52,7 +68,7 @@ export function StatusStrip({ lang, serverNow }: { lang: Lang; serverNow: number
   const { card, status } = useLive();
   const [now, setNow] = useState(serverNow);
   const [asking, setAsking] = useState<Act | null>(null);
-  const [result, setResult] = useState<{ ok: boolean; text: Bilingual } | null>(null);
+  const [result, setResult] = useState<{ ok: boolean | "pending"; text: Bilingual } | null>(null);
   const [busy, setBusy] = useState(false);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<HTMLButtonElement | null>(null);
@@ -109,20 +125,38 @@ export function StatusStrip({ lang, serverNow }: { lang: Lang; serverNow: number
       const who = a === "resume" ? ownerOnly(owner) : ownerOrGuardian(owner, guardian);
       const c = await connect(card.chainId, who);
       if ("en" in c) return setResult({ ok: false, text: c });
-      const data =
+      const vault = getAddress(card.vault) as Address;
+      // the pause records who made it, so the banner can say so
+      const by = c.account === owner ? "by the owner" : "by the guardian";
+      const calls: Hex[] =
         a === "pause"
-          ? encodeFunctionData({
-              abi: mandateVaultAbi,
-              functionName: "pauseEntries",
-              args: [stringToHex("OWNER: paused from the strip", { size: 32 })],
-            })
+          ? [
+              encodeFunctionData({
+                abi: mandateVaultAbi,
+                functionName: "pauseEntries",
+                args: [stringToHex(by, { size: 32 })],
+              }),
+            ]
           : a === "halt"
-            ? encodeFunctionData({ abi: mandateVaultAbi, functionName: "pause" })
-            : halted
-              ? encodeFunctionData({ abi: mandateVaultAbi, functionName: "unpause" })
-              : encodeFunctionData({ abi: mandateVaultAbi, functionName: "resumeEntries" });
-      const out = await send(c, { to: getAddress(card.vault) as Address, data }, ctx);
-      setResult(out.ok === true ? { ok: true, text: T.done } : { ok: false, text: out.why });
+            ? [encodeFunctionData({ abi: mandateVaultAbi, functionName: "pause" })]
+            : await resumeCalls(c, vault);
+      // Resume clears whatever stops trading, read from the vault now rather than from the card, which can be a block old
+      if (calls.length === 0) {
+        setAsking(null);
+        return setResult({ ok: true, text: T.nothing });
+      }
+      let out: Awaited<ReturnType<typeof send>> = { ok: true, tx: "0x" };
+      for (const data of calls) {
+        out = await send(c, { to: vault, data }, ctx);
+        if (out.ok !== true) break;
+      }
+      setResult(
+        out.ok === true
+          ? { ok: true, text: T.done }
+          : out.ok === "pending"
+            ? { ok: "pending", text: out.why }
+            : { ok: false, text: out.why },
+      );
       if (out.ok === true) setAsking(null);
     } catch (e) {
       setResult({ ok: false, text: failure(e, ctx) });
@@ -149,14 +183,15 @@ export function StatusStrip({ lang, serverNow }: { lang: Lang; serverNow: number
             {T.resume[lang]}
           </button>
         ) : (
-          <>
-            <button type="button" className="pause" onClick={(e) => ask("pause", e)} disabled={busy}>
-              {T.pause[lang]}
-            </button>
-            <button type="button" className="halt" onClick={(e) => ask("halt", e)} disabled={busy}>
-              {T.halt[lang]}
-            </button>
-          </>
+          <button type="button" className="pause" onClick={(e) => ask("pause", e)} disabled={busy}>
+            {T.pause[lang]}
+          </button>
+        )}
+        {/* Halt stays reachable from a pause: stopping everything must never need a resume first */}
+        {halted ? null : (
+          <button type="button" className="halt" onClick={(e) => ask("halt", e)} disabled={busy}>
+            {T.halt[lang]}
+          </button>
         )}
       </div>
       <p className="limits-line dm-source">{limits}</p>
@@ -192,7 +227,10 @@ export function StatusStrip({ lang, serverNow }: { lang: Lang; serverNow: number
         </div>
       )}
       {result !== null && (
-        <p className={`phase ${result.ok ? "done" : "failed"}`} role="status">
+        <p
+          className={`phase ${result.ok === true ? "done" : result.ok === "pending" ? "pending" : "failed"}`}
+          role="status"
+        >
           {result.text[lang]}
         </p>
       )}

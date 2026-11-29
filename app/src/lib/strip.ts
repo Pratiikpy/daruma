@@ -44,6 +44,12 @@ export interface Banner {
 
 const bi = (en: string, ko: string): Bilingual => ({ en, ko });
 
+/** The reasons the app writes when it pauses new trades (`StatusStrip`), in Korean; any other reason is shown as written. */
+const PAUSE_REASON_KO: Readonly<Record<string, string>> = {
+  "by the owner": "소유자가 멈춤",
+  "by the guardian": "가디언이 멈춤",
+};
+
 export function ago(s: number, lang: Lang): string {
   if (s < 90) return lang === "en" ? `${s} s ago` : `${s}초 전`;
   if (s < 5_400) return lang === "en" ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 60)}분 전`;
@@ -112,12 +118,13 @@ export function banner(c: StripInput, now: number): Banner | null {
     };
   if (s.entriesPaused) {
     const why = s.roles.entriesPausedReason;
+    const whyKo = PAUSE_REASON_KO[why] ?? why;
     return {
       key: "blocked",
       tone: "risk",
       text: bi(
         `New trades paused${why ? ` (${why})` : ""}; exits keep working.`,
-        `신규 거래 멈춤${why ? `(${why})` : ""}. 청산은 계속됩니다.`,
+        `신규 거래 멈춤${whyKo ? `(${whyKo})` : ""}. 청산은 계속됩니다.`,
       ),
     };
   }
