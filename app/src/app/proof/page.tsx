@@ -28,6 +28,7 @@ import {
 import { live } from "../../server/live";
 import { readPrefs } from "../../server/prefs";
 import { readProof, type DecisionFacts, type ProofFacts } from "../../server/proof";
+import { recordPublished } from "../../server/record";
 
 export const dynamic = "force-dynamic";
 
@@ -186,6 +187,7 @@ function Record({ facts, lang, theme, now }: { facts: ProofFacts; lang: Lang; th
         fromBlock={facts.fromBlock.toString()}
         publicRpc={CHAINS[facts.chainId]?.rpc ?? ""}
         recordKey={process.env.DARUMA_RECORD_KEY ?? null}
+        published={recordPublished()}
       />
 
       <AttackPanel

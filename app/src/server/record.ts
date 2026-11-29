@@ -20,6 +20,19 @@ export function recordFromEnv(env: Readonly<Record<string, string | undefined>> 
   return { dir: env.DARUMA_RECORD_DIR, ...(env.DARUMA_RECORD_KEY ? { key: env.DARUMA_RECORD_KEY } : {}) };
 }
 
+/**
+ * Whether this site serves the agent's record at `/api/record` now: it is configured and holds at least one day file.
+ * The proof screen offers the download only then, so a visitor never presses a button that cannot work (Z7).
+ */
+export function recordPublished(src: RecordSource | null = recordFromEnv()): boolean {
+  if (src === null) return false;
+  try {
+    return readdirSync(src.dir).some((f) => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(f));
+  } catch {
+    return false;
+  }
+}
+
 /** The verified entries, oldest first; null when the record cannot be read or does not verify. */
 export async function readSignedRecord(src: RecordSource): Promise<Entry[] | null> {
   let text: string;

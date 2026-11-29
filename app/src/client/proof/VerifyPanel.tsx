@@ -33,6 +33,10 @@ const T = {
     "This site does not publish the agent's record; open a file you hold.",
     "이 사이트는 에이전트 기록을 공개하지 않습니다. 가진 파일을 여세요.",
   ),
+  unpublished: bi(
+    "This site publishes no agent record yet: the agent has not run on this chain. A record file you hold can still be verified here.",
+    "이 사이트는 아직 에이전트 기록을 공개하지 않습니다. 에이전트가 이 체인에서 아직 실행되지 않았습니다. 가지고 있는 기록 파일은 여기서 검증할 수 있습니다.",
+  ),
   step2: bi("2. Where to read HSK Chain", "2. HSK Chain을 읽을 곳"),
   verify: bi("Verify in my browser", "내 브라우저에서 검증"),
   tamper: bi("Tamper a byte, then verify again", "한 바이트를 바꾸고 다시 검증"),
@@ -53,6 +57,7 @@ export function VerifyPanel({
   fromBlock,
   publicRpc,
   recordKey,
+  published,
 }: {
   lang: Lang;
   chainId: number;
@@ -60,6 +65,8 @@ export function VerifyPanel({
   fromBlock: string;
   publicRpc: string;
   recordKey: string | null;
+  /** Whether this site serves the agent's record now; when not, only a file the visitor holds can be verified. */
+  published: boolean;
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -180,17 +187,22 @@ export function VerifyPanel({
       <fieldset className="verify-step">
         <legend>{T.step1[lang]}</legend>
         <div className="verify-actions">
-          <button type="button" onClick={() => void fetchRecord()}>
-            {T.fetch[lang]}
-          </button>
+          {published ? (
+            <button type="button" onClick={() => void fetchRecord()}>
+              {T.fetch[lang]}
+            </button>
+          ) : null}
           <label className="file-button">
             {T.open[lang]}
             <input type="file" accept=".jsonl,.json,.txt,application/x-ndjson" onChange={(e) => void openFile(e)} />
           </label>
-          <a href="/api/record" download className="dm-source">
-            {T.download[lang]} ↓
-          </a>
+          {published ? (
+            <a href="/api/record" download className="dm-source">
+              {T.download[lang]} ↓
+            </a>
+          ) : null}
         </div>
+        {published ? null : <p className="dm-source">{T.unpublished[lang]}</p>}
         {loadError === null ? null : <p className="refuse">{loadError}</p>}
         {loaded === null ? null : (
           <p className="dm-source" role="status">
