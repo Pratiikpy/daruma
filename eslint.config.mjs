@@ -20,6 +20,8 @@ export default tseslint.config(
       "contracts/**",
       "core/**",
       ".venv/**",
+      "**/.next/**",
+      "**/next-env.d.ts",
     ],
   },
   js.configs.recommended,

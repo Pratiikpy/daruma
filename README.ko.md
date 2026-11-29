@@ -48,6 +48,7 @@ HSK Chain Horizon Hackathon 서울의 AI 에이전트 트레이딩 트랙 출품
   `@hskswap/smart-order-router`(GPL)이며, 후자는 모든 견적의 두 번째 의견입니다.
 - 보호 장치(쿨다운, 손절 감시, 최대 손실폭, 저수익 잠금)는 freqtrade(GPL 라이선스)에서 시험 시나리오와 함께 옮겨 와
   금고의 종료된 거래에 맞게 고쳤습니다.
+- 앱의 이벤트 스트림은 Vibe-Trading의 이벤트 버스와 클라이언트 훅(MIT 라이선스)을 따르며, 순번을 붙여 다시 만들었습니다.
 - 게이트웨이의 HTTP 계층은 Hummingbot Gateway(Apache-2.0 라이선스)의 방식을 따릅니다. TypeBox 스키마를 쓰는 Fastify
   라우트, 재시도하는 RPC 프록시, 정해진 오류 코드 집합입니다. viem(MIT 라이선스) 위에 만들었습니다.
 - 토큰 안전 검사의 포크 관리자와 매수 후 매도 시험은 같은 저자의 이전 프로젝트 Aletheia에서 가져와 HSKSwap과

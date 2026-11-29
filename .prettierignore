@@ -24,3 +24,7 @@ packages/verify/test/fixture
 packages/brand/brand.css
 packages/brand/assets/
 packages/brand/preview/
+
+# the app's build output
+app/.next/
+app/next-env.d.ts

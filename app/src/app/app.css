@@ -1,0 +1,171 @@
+/* The app's own layout on top of the brand kit (docs/DESIGN.md). */
+html,
+body {
+  min-height: 100%;
+}
+body {
+  min-height: 100vh;
+}
+.shell {
+  max-width: var(--dm-max-width);
+  margin: 0 auto;
+  padding: var(--dm-space-6) var(--dm-space-4) var(--dm-space-16);
+}
+h1 {
+  font-size: var(--dm-text-2xl);
+  margin: 0 0 var(--dm-space-5);
+}
+.card {
+  background: var(--dm-surface);
+  border: 1px solid var(--dm-line);
+  border-radius: var(--dm-radius-card);
+  box-shadow: var(--dm-shadow-card);
+}
+.live-card {
+  padding: var(--dm-space-5);
+  display: grid;
+  gap: var(--dm-space-4);
+}
+.live-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dm-space-3);
+  align-items: center;
+}
+.stream {
+  font-family: var(--dm-font-figure);
+  font-size: var(--dm-text-xs);
+  padding: 2px 10px;
+  border-radius: var(--dm-radius-pill);
+  border: 1.5px solid var(--dm-line-strong);
+}
+.stream.live {
+  background: var(--dm-gain-tint);
+  color: var(--dm-gain);
+  border-color: var(--dm-gain);
+}
+.stream.reconnecting {
+  background: var(--dm-risk-tint);
+  color: var(--dm-risk);
+  border-color: var(--dm-risk);
+}
+.stale {
+  color: var(--dm-risk);
+}
+.equity {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--dm-space-4);
+}
+.equity > div {
+  display: grid;
+  gap: 2px;
+}
+.label {
+  font-size: var(--dm-text-xs);
+  font-weight: 700;
+  color: var(--dm-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.big {
+  font-size: var(--dm-text-xl);
+}
+.signed.gain {
+  color: var(--dm-gain);
+}
+.signed.loss {
+  color: var(--dm-loss);
+}
+.signed.flat {
+  color: var(--dm-muted);
+}
+.signed .word {
+  font-family: var(--dm-font-ui);
+  font-size: var(--dm-text-xs);
+}
+.marks {
+  margin: 0;
+  font-size: var(--dm-text-sm);
+  color: var(--dm-ink);
+  background: var(--dm-sunk);
+  padding: var(--dm-space-2) var(--dm-space-3);
+  border-radius: var(--dm-radius-control);
+}
+.empty {
+  margin: 0;
+  color: var(--dm-muted);
+}
+.positions {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--dm-text-sm);
+}
+.positions th {
+  text-align: left;
+  font-size: var(--dm-text-xs);
+  color: var(--dm-muted);
+  padding: 6px 8px;
+  background: var(--dm-sunk);
+}
+.positions td {
+  padding: 8px;
+  border-top: 1px solid var(--dm-line);
+}
+.r {
+  text-align: right;
+}
+.meters {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--dm-space-3);
+}
+.meters li {
+  display: grid;
+  gap: 4px;
+}
+.bar {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--dm-sunk);
+  box-shadow: inset 0 0 0 1px var(--dm-line);
+  overflow: hidden;
+  display: block;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--dm-ink);
+}
+.bar.near i {
+  background: var(--dm-risk);
+}
+@media (max-width: 760px) {
+  .equity,
+  .meters {
+    grid-template-columns: 1fr 1fr;
+  }
+  .positions thead {
+    display: none;
+  }
+  .positions tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px 12px;
+    padding: 8px 0;
+    border-top: 1px solid var(--dm-line);
+  }
+  .positions td {
+    border: 0;
+    padding: 0;
+    text-align: left;
+  }
+}
+.note {
+  font-size: var(--dm-text-sm);
+  color: var(--dm-muted);
+  line-height: 1.4;
+}

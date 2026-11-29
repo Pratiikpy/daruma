@@ -49,6 +49,8 @@ Daruma is built on work by others, used with permission:
   `@hskswap/smart-order-router` (GPL), the second opinion on every quote.
 - The protections (cooldown, stop-loss guard, maximum drawdown and low-profit locks) are ported from freqtrade
   (GPL licence), with its test scenarios, onto the vault's closed trades.
+- The app's event stream follows Vibe-Trading's event bus and its client hook (MIT licence), rebuilt with sequence
+  numbers.
 - The gateway's HTTP layer follows patterns from Hummingbot Gateway (Apache-2.0 licence): Fastify routes with TypeBox
   schemas, a retrying RPC proxy and a fixed set of error codes. It is built on viem (MIT licence).
 - The token safety check's fork manager and buy-then-sell test come from Aletheia, an earlier project by the same

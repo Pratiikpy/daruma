@@ -1,0 +1,31 @@
+{
+  "name": "@daruma/app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Daruma's application: the web pages, the API and the event stream, in one Next.js process.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "vitest run --dir test/unit",
+    "test:live": "vitest run --dir test/live",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@daruma/abi": "workspace:*",
+    "@daruma/brand": "workspace:*",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "0.0.1",
+    "viem": "2.57.19"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0"
+  }
+}

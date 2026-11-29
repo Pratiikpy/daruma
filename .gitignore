@@ -28,3 +28,8 @@ deployments/broadcast-*/
 
 # the record writer's lock, local only
 evidence/registry/record/ledger.lock
+
+# the app's build output
+app/.next/
+app/next-env.d.ts
+app/tsconfig.tsbuildinfo

@@ -38,6 +38,14 @@ const steps: Step[] = [
     args: ["--filter", "@daruma/watch", "test:live"],
     when: "packages/watch/package.json",
   },
+  {
+    // the live card read from the testnet deployment equals the chain's own views at that block (PRD C1)
+    name: "App live read",
+    cmd: pnpm,
+    args: ["--filter", "@daruma/app", "test:live"],
+    when: "app/package.json",
+  },
+  { name: "App build", cmd: pnpm, args: ["--filter", "@daruma/app", "build"], when: "app/package.json" },
   { name: "Contract format", cmd: "forge", args: ["fmt", "--check"], cwd: "contracts", when: "contracts/foundry.toml" },
   {
     // --sizes fails the build when any contract is over the 24,576-byte limit the chain enforces (EIP-170)
