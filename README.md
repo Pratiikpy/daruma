@@ -55,6 +55,9 @@ Daruma is built on work by others, used with permission:
 - The validation statistics (deflated Sharpe ratio, probability of backtest overfitting by CSCV, purged
   cross-validation and the hash-chained trial ledger) are copied from the author's own trading research, with its
   tests. Their tests compare against scikit-learn (BSD licence) and purgedcv (MIT) as independent oracles.
+- The cost model (round-trip costs, fee schedule, impact bracket, turnover throttle, execution algorithms and
+  transaction-cost analysis) is copied from the author's own trading research, with its tests, and adapted to HSKSwap's
+  pool fees, exact quotes and gas.
 
 This list grows as parts are taken; each entry names its source.
 

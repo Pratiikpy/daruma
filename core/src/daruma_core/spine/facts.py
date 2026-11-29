@@ -9,12 +9,13 @@ force; the planner's leash baseline and the claim's payoff are the proposer's, r
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
 
 from daruma_core.chain.pricing import value_at_tick
 from daruma_core.chain.quote import quote_exact_input
-from daruma_core.chain.reader import Rpc, read_pool, read_vault, simulate
+from daruma_core.chain.reader import Rpc, call_view, read_pool, read_vault, simulate
 from daruma_core.chain.vault import Trade
 from daruma_core.kernel.types import Facts, Leash, Policy, Proposal, QuoteFacts, Simulation, SimulationStage
 from daruma_core.ledger.chain import Ledger
@@ -24,6 +25,23 @@ from daruma_core.risk.circuit import BookState, assess
 GAS_SAFETY = 3
 """Gas is costed at three times the quoter's estimate, at least 200,000 units: the commit, the reveal and the swap."""
 MIN_GAS_UNITS = 200_000
+WHSK = {177: "0xb210d2120d57b758ee163cffb43e73728c471cf1", 133: "0xca8aaceec5db1e91b9ed3a344ba026c4a2b3ebf6"}
+"""Wrapped HSK per chain (the gateway's network table, `gateway/src/config/networks.ts`): gas is paid in HSK."""
+
+
+def hsk_pool(trading_pool: str, trading_asset: str, chain_id: int, pool_of_asset: Callable[[str], str]) -> str:
+    """The pool whose price values gas: the trading pool when it is WHSK's, else the vault's listed WHSK pool. Gas
+    valued at another asset's price (WETH, WBTC) would be off by that asset's price against HSK, so with no WHSK pool
+    listed the cost cannot be known and the decision is refused."""
+    whsk = WHSK.get(chain_id)
+    if whsk is None:
+        raise ValueError(f"no wrapped HSK known for chain {chain_id}: gas cannot be valued")
+    if trading_asset.lower() == whsk:
+        return trading_pool
+    listed = pool_of_asset(whsk)
+    if int(listed, 16) == 0:
+        raise ValueError("the vault lists no WHSK pool, so gas, paid in HSK, cannot be valued in the quote token")
+    return listed
 
 
 @dataclass(frozen=True)
@@ -89,8 +107,19 @@ def build(
     q = quote_exact_input(rpc, chain_id, token_in, token_out, cfg.fee, proposal.amount_in, pf.spot_sqrt, at)
     gas_price = int(rpc.request("eth_gasPrice", []), 16)
     gas_wei = GAS_SAFETY * max(q.gas_estimate, MIN_GAS_UNITS) * gas_price
-    # gas is paid in HSK; it is valued at this pool's price, which is HSK's when the pool is WHSK's
-    gas_quote = value_at_tick(cfg.asset_is_token0, pf.twap_tick or pf.spot_tick, gas_wei)
+    # gas is paid in HSK, so it is valued at the WHSK pool's price, whichever pool trades
+    gas_pool = hsk_pool(
+        pool,
+        cfg.asset,
+        chain_id,
+        lambda a: str(call_view(rpc, vault, "poolOfAsset", ("address",), ("address",), (a,), at)[0]),
+    )
+    if gas_pool.lower() == pool.lower():
+        gas_quote = value_at_tick(cfg.asset_is_token0, pf.twap_tick or pf.spot_tick, gas_wei)
+    else:
+        _gvf, gcfg, _gbook, gref = read_vault(rpc, vault, gas_pool, chain_id, at)
+        gpf = read_pool(rpc, vault, gcfg, gref, vf.mandate.twap_window, now, certified=certified, block=at)
+        gas_quote = value_at_tick(gcfg.asset_is_token0, gpf.twap_tick or gpf.spot_tick, gas_wei)
     if stage is SimulationStage.VAULT:
         if trade is None:
             raise ValueError("the vault's own check needs the trade it would run")
