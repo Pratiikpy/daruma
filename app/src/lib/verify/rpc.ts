@@ -23,6 +23,11 @@ export type Wait =
   | { readonly kind: "refused"; readonly seconds: number; readonly attempt: number }
   | { readonly kind: "unreadable"; readonly seconds: number; readonly attempt: number };
 
+/** One call's answer: its result, or its error with the revert data an `eth_call` returns. */
+export type Settled =
+  | { readonly ok: true; readonly result: unknown }
+  | { readonly ok: false; readonly message: string; readonly data: string | null };
+
 export interface Progress {
   readonly requests: number;
   readonly waits: number;
@@ -79,14 +84,22 @@ export class PacedRpc {
     this.controller.abort();
   }
 
-  /** Every call answered, in order; the calls are sent in batches of at most `BATCH`. */
+  /** Every call answered, in order; the calls are sent in batches of at most `BATCH`. A call's error throws. */
   async all(calls: readonly Call[]): Promise<unknown[]> {
-    const out: unknown[] = [];
+    return (await this.settle(calls)).map((r, i) => {
+      if (r.ok) return r.result;
+      throw new RpcFailed(`${calls[i]?.method ?? "call"}: ${r.message}`);
+    });
+  }
+
+  /** Every call answered, in order, each with its result or its error (an `eth_call`'s revert data included). */
+  async settle(calls: readonly Call[]): Promise<Settled[]> {
+    const out: Settled[] = [];
     for (let i = 0; i < calls.length; i += BATCH) out.push(...(await this.batch(calls.slice(i, i + BATCH))));
     return out;
   }
 
-  private async batch(calls: readonly Call[]): Promise<unknown[]> {
+  private async batch(calls: readonly Call[]): Promise<Settled[]> {
     const body = calls.map((c) => ({ jsonrpc: "2.0", id: this.id++, method: c.method, params: c.params }));
     for (let attempt = 0; ; attempt++) {
       const since = this.now() - this.last;
@@ -125,13 +138,19 @@ export class PacedRpc {
       if (!res.ok) throw new RpcFailed(`the RPC answered HTTP ${res.status}`);
       const json = (await res.json()) as unknown;
       const list = Array.isArray(json) ? json : [json];
-      const byId = new Map<number, { result?: unknown; error?: { message?: string } }>();
-      for (const r of list as { id: number; result?: unknown; error?: { message?: string } }[]) byId.set(r.id, r);
-      return body.map((b) => {
+      const byId = new Map<number, { result?: unknown; error?: { message?: string; data?: unknown } }>();
+      for (const r of list as { id: number; result?: unknown; error?: { message?: string; data?: unknown } }[])
+        byId.set(r.id, r);
+      return body.map((b): Settled => {
         const r = byId.get(b.id);
         if (r === undefined) throw new RpcFailed(`the RPC gave no answer to ${b.method}`);
-        if (r.error !== undefined) throw new RpcFailed(`${b.method}: ${r.error.message ?? "error"}`);
-        return r.result;
+        if (r.error !== undefined)
+          return {
+            ok: false,
+            message: r.error.message ?? "error",
+            data: typeof r.error.data === "string" ? r.error.data : null,
+          };
+        return { ok: true, result: r.result };
       });
     }
   }

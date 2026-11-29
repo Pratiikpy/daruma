@@ -22,7 +22,8 @@ const money = (v: unknown, c: ErrorContext): string => {
   const x = BigInt(v as bigint);
   const unit = 10n ** BigInt(c.quoteDecimals);
   const cents = (x * 100n) / unit;
-  return `${cents / 100n}.${(cents % 100n).toString().padStart(2, "0")} ${c.quoteSymbol}`;
+  // grouped as every other figure in the app is ("50,000.00"), rounded toward zero
+  return `${(cents / 100n).toLocaleString("en-US")}.${(cents % 100n).toString().padStart(2, "0")} ${c.quoteSymbol}`;
 };
 const pct = (v: unknown): string => fmtBps(Number(v));
 const short = (a: unknown): string => `${String(a).slice(0, 6)}…${String(a).slice(-4)}`;
@@ -283,8 +284,8 @@ export const SENTENCES: Readonly<Record<string, Say>> = {
   DecisionSpent: () => bi("That decision has already been used for a trade.", "그 결정은 이미 거래에 쓰였습니다."),
   CommitSameBlock: () =>
     bi(
-      "A decision cannot be revealed in the block it was committed in.",
-      "결정은 기록한 블록에서 바로 공개할 수 없습니다.",
+      "A trade cannot use a decision committed in its own block: the commitment must be on chain in an earlier block.",
+      "거래는 같은 블록에서 기록한 결정을 쓸 수 없습니다. 결정은 더 이른 블록에 먼저 기록되어야 합니다.",
     ),
   CommitTooOld: () =>
     bi("The decision is too old to act on; a fresh one is needed.", "결정이 너무 오래되어 새 결정이 필요합니다."),

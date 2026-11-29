@@ -10,8 +10,7 @@ import type { Bilingual, Lang } from "../../lib/i18n";
 import { Aborted, PacedRpc, type Wait } from "../../lib/verify/rpc";
 import { locate, tamperPoint, verifyInBrowser, type Outcome } from "../../lib/verify/run";
 import { tamper } from "@daruma/verify";
-
-type Choice = "public" | "relay" | "own";
+import { RpcPicker, rpcUrl as urlOf, type Choice } from "./RpcPicker";
 
 interface Loaded {
   readonly text: string;
@@ -35,13 +34,6 @@ const T = {
     "이 사이트는 에이전트 기록을 공개하지 않습니다. 가진 파일을 여세요.",
   ),
   step2: bi("2. Where to read HSK Chain", "2. HSK Chain을 읽을 곳"),
-  publicRpc: bi("The public RPC", "공개 RPC"),
-  relay: bi("Daruma's relay (this site)", "다루마 중계(이 사이트)"),
-  own: bi("Your own RPC", "직접 지정한 RPC"),
-  relayNote: bi(
-    "The relay is ours: choose it when the public RPC refuses your network, not when you want to trust nothing here.",
-    "중계는 저희 것입니다. 공개 RPC가 거절할 때 쓰고, 이곳을 전혀 믿지 않으려면 쓰지 마세요.",
-  ),
   verify: bi("Verify in my browser", "내 브라우저에서 검증"),
   tamper: bi("Tamper a byte, then verify again", "한 바이트를 바꾸고 다시 검증"),
   reading: bi("Reading the book from {rpc}: {n} requests so far.", "{rpc}에서 장부를 읽는 중: 지금까지 요청 {n}건."),
@@ -93,8 +85,7 @@ export function VerifyPanel({
     return () => clearInterval(t);
   }, [wait]);
 
-  const rpcUrl = (c: Choice): string | null =>
-    c === "public" ? publicRpc : c === "relay" ? "/api/rpc" : /^https?:\/\/\S+$/.test(own.trim()) ? own.trim() : null;
+  const rpcUrl = (c: Choice): string | null => urlOf(c, publicRpc, own);
 
   function take(text: string, from: string) {
     const entries = text.split("\n").filter((l) => l.trim().length > 0).length;
@@ -177,7 +168,8 @@ export function VerifyPanel({
   }
 
   const left = wait === null ? 0 : Math.max(0, Math.ceil((wait.until - now) / 1_000));
-  const rpcName = choice === "public" ? publicRpc : choice === "relay" ? T.relay[lang] : own;
+  const rpcName =
+    choice === "public" ? publicRpc : choice === "relay" ? (lang === "en" ? "Daruma's relay" : "다루마 중계") : own;
   return (
     <section className="card verify" aria-labelledby="verify-title">
       <h2 id="verify-title" className="controls-title">
@@ -209,28 +201,16 @@ export function VerifyPanel({
         )}
       </fieldset>
 
-      <fieldset className="verify-step">
-        <legend>{T.step2[lang]}</legend>
-        {(["public", "relay", "own"] as const).map((c) => (
-          <label key={c} className="rpc-choice">
-            <input type="radio" name="rpc" value={c} checked={choice === c} onChange={() => switchTo(c)} />
-            <span>
-              {T[c === "public" ? "publicRpc" : c][lang]}
-              {c === "public" ? <code> {publicRpc}</code> : null}
-            </span>
-          </label>
-        ))}
-        {choice === "own" ? (
-          <input
-            className="own-rpc"
-            value={own}
-            onChange={(e) => setOwn(e.target.value)}
-            placeholder="https://…"
-            aria-label={T.own[lang]}
-          />
-        ) : null}
-        {choice === "relay" ? <p className="dm-source">{T.relayNote[lang]}</p> : null}
-      </fieldset>
+      <RpcPicker
+        lang={lang}
+        name="rpc"
+        legend={T.step2[lang]}
+        publicRpc={publicRpc}
+        choice={choice}
+        own={own}
+        onChoice={switchTo}
+        onOwn={setOwn}
+      />
 
       <div className="verify-actions">
         <button

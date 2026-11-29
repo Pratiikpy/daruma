@@ -58,40 +58,52 @@ describe("every route that can change anything requires the owner's signature (C
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("lists every changing route the files declare, and only those", async () => {
-    const found = (await changingRoutes()).map((r) => `${r.method} ${r.url}`).sort();
-    const listed = Object.entries(MUTATING_ROUTES)
-      .map(([url, a]) => `${a.method} ${url}`)
-      .sort();
-    expect(found).toEqual(listed);
-  }, IMPORT_ALL_MS);
+  it(
+    "lists every changing route the files declare, and only those",
+    async () => {
+      const found = (await changingRoutes()).map((r) => `${r.method} ${r.url}`).sort();
+      const listed = Object.entries(MUTATING_ROUTES)
+        .map(([url, a]) => `${a.method} ${url}`)
+        .sort();
+      expect(found).toEqual(listed);
+    },
+    IMPORT_ALL_MS,
+  );
 
-  it("refuses each unauthenticated attempt on each changing route, and nothing leaves the app", async () => {
-    const routes = await changingRoutes();
-    expect(routes.length).toBeGreaterThan(0);
-    for (const r of routes) {
-      for (const [what, body] of ATTEMPTS) {
-        const req = new NextRequest(`http://127.0.0.1${r.url}`, {
-          method: r.method,
-          headers: { "content-type": "application/json" },
-          ...(body === null ? {} : { body }),
-        });
-        const res = await r.handler(req);
-        expect([400, 401, 403, 413, 422], `${r.method} ${r.url} with ${what}`).toContain(res.status);
-        const j = (await res.json()) as { error?: { code?: string } };
-        expect(j.error?.code, `${r.method} ${r.url} with ${what}`).toMatch(
-          /INVALID_PARAMS|UNAUTHORIZED|FORBIDDEN|REFUSED|PAYLOAD_TOO_LARGE/,
-        );
+  it(
+    "refuses each unauthenticated attempt on each changing route, and nothing leaves the app",
+    async () => {
+      const routes = await changingRoutes();
+      expect(routes.length).toBeGreaterThan(0);
+      for (const r of routes) {
+        for (const [what, body] of ATTEMPTS) {
+          const req = new NextRequest(`http://127.0.0.1${r.url}`, {
+            method: r.method,
+            headers: { "content-type": "application/json" },
+            ...(body === null ? {} : { body }),
+          });
+          const res = await r.handler(req);
+          expect([400, 401, 403, 413, 422], `${r.method} ${r.url} with ${what}`).toContain(res.status);
+          const j = (await res.json()) as { error?: { code?: string } };
+          expect(j.error?.code, `${r.method} ${r.url} with ${what}`).toMatch(
+            /INVALID_PARAMS|UNAUTHORIZED|FORBIDDEN|REFUSED|PAYLOAD_TOO_LARGE/,
+          );
+        }
       }
-    }
-    expect(reached).toEqual([]);
-  }, IMPORT_ALL_MS);
+      expect(reached).toEqual([]);
+    },
+    IMPORT_ALL_MS,
+  );
 
-  it("answers GET only for reads: no read route changes state", async () => {
-    for (const file of routeFiles(API)) {
-      const mod = (await import(file)) as Record<string, unknown>;
-      const methods = Object.keys(mod).filter((k) => /^[A-Z]+$/.test(k));
-      for (const m of methods) expect(["GET", ...CHANGING], `${urlOf(file)} ${m}`).toContain(m);
-    }
-  }, IMPORT_ALL_MS);
+  it(
+    "answers GET only for reads: no read route changes state",
+    async () => {
+      for (const file of routeFiles(API)) {
+        const mod = (await import(file)) as Record<string, unknown>;
+        const methods = Object.keys(mod).filter((k) => /^[A-Z]+$/.test(k));
+        for (const m of methods) expect(["GET", ...CHANGING], `${urlOf(file)} ${m}`).toContain(m);
+      }
+    },
+    IMPORT_ALL_MS,
+  );
 });

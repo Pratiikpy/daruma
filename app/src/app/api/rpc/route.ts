@@ -7,8 +7,8 @@ import { cappedFetch, configFromEnv } from "../../../server/live";
 
 export const dynamic = "force-dynamic";
 
-/** The only methods relayed: what verification reads. */
-const READS = new Set(["eth_chainId", "eth_blockNumber", "eth_call", "eth_getLogs"]);
+/** The only methods relayed: what verification and the attack panel read. */
+const READS = new Set(["eth_chainId", "eth_blockNumber", "eth_getBlockByNumber", "eth_call", "eth_getLogs"]);
 const MAX_BATCH = 8;
 const MAX_QUERY = 8_000;
 

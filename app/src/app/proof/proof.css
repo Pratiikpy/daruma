@@ -151,6 +151,70 @@
   padding-left: var(--dm-space-5);
 }
 
+/* try to break it */
+.attacks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.attack-row {
+  display: grid;
+  gap: var(--dm-space-2);
+  padding: var(--dm-space-3) 0;
+  border-top: 1px solid var(--dm-line);
+}
+.attack-head button {
+  text-align: left;
+}
+.attack-result {
+  margin: 0;
+  padding: var(--dm-space-2) var(--dm-space-3);
+  border-radius: var(--dm-radius-control);
+  line-height: var(--dm-leading-body);
+  overflow-wrap: anywhere;
+}
+.attack-result.refused,
+.attack-result.allow {
+  background: var(--dm-gain-tint);
+}
+.attack-result.refuse {
+  background: var(--dm-refuse-tint);
+}
+.attack-result code {
+  font-family: var(--dm-font-figure);
+  font-size: var(--dm-text-xs);
+}
+:lang(ko) .attack p {
+  word-break: keep-all;
+}
+
+/* what it may say */
+.say-form {
+  display: flex;
+  gap: var(--dm-space-2);
+}
+.say-form input {
+  flex: 1;
+  min-width: 0;
+}
+.say-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dm-space-2);
+}
+.say-examples button {
+  font-weight: 400;
+  text-align: left;
+}
+.say .attack-result p {
+  margin: 0;
+}
+.say .attack-result ul {
+  margin: var(--dm-space-2) 0 0;
+  padding-left: var(--dm-space-5);
+}
+
 @media (max-width: 1023px) {
   .proof-tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -9,6 +9,8 @@ import Link from "next/link";
 import { mascotSvg, type MascotState } from "@daruma/brand";
 import { CHAINS, explorerAddress, explorerTx } from "../../lib/chains";
 import { VerifyPanel } from "../../client/proof/VerifyPanel";
+import { AttackPanel } from "../../client/proof/AttackPanel";
+import { SayPanel } from "../../client/proof/SayPanel";
 import type { Lang, Theme } from "../../lib/i18n";
 import {
   calibrationLines,
@@ -180,6 +182,15 @@ function Record({ facts, lang, theme, now }: { facts: ProofFacts; lang: Lang; th
         publicRpc={CHAINS[facts.chainId]?.rpc ?? ""}
         recordKey={process.env.DARUMA_RECORD_KEY ?? null}
       />
+
+      <AttackPanel
+        lang={lang}
+        chainId={facts.chainId}
+        vault={facts.vault}
+        publicRpc={CHAINS[facts.chainId]?.rpc ?? ""}
+      />
+
+      <SayPanel lang={lang} />
 
       <section className="card" aria-labelledby="cal-title">
         <h2 id="cal-title" className="controls-title">

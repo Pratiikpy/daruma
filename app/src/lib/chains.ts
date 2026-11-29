@@ -9,6 +9,8 @@ export interface ChainInfo {
   readonly rpc: string;
   readonly explorer: string;
   readonly quoterV2: Address;
+  /** HSKSwap's V3 factory (gateway/src/config/networks.ts): where an unlisted pool is looked up. */
+  readonly v3Factory: Address;
 }
 
 export const CHAINS: Readonly<Record<number, ChainInfo>> = {
@@ -17,12 +19,14 @@ export const CHAINS: Readonly<Record<number, ChainInfo>> = {
     rpc: "https://testnet.hsk.xyz",
     explorer: "https://testnet-explorer.hskchain.net",
     quoterV2: "0x73820d9eE5Bf1BfcD429580320FC7A374E8fa1cC",
+    v3Factory: "0x2dC2c21D1049F786C535bF9d45F999dB5474f3A0",
   },
   177: {
     name: "HashKey Chain",
     rpc: "https://mainnet.hsk.xyz",
     explorer: "https://hsk.blockscout.com",
     quoterV2: "0x603f70466fDdbE3F238220B9a74FFF419a2BbFDD",
+    v3Factory: "0x972cA9D1662F5e029cD18327D29026532E84c742",
   },
 };
 
