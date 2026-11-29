@@ -48,6 +48,12 @@ HSK Chain Horizon Hackathon 서울의 AI 에이전트 트레이딩 트랙 출품
   `@hskswap/smart-order-router`(GPL)이며, 후자는 모든 견적의 두 번째 의견입니다.
 - 게이트웨이의 HTTP 계층은 Hummingbot Gateway(Apache-2.0 라이선스)의 방식을 따릅니다. TypeBox 스키마를 쓰는 Fastify
   라우트, 재시도하는 RPC 프록시, 정해진 오류 코드 집합입니다. viem(MIT 라이선스) 위에 만들었습니다.
+- 토큰 안전 검사의 포크 관리자와 매수 후 매도 시험은 같은 저자의 이전 프로젝트 Aletheia에서 가져와 HSKSwap과
+  USDT에 맞게 고쳤습니다.
+- 가격 기록기의 프레임 단위 기록과 재생 방식은 같은 저자의 이전 프로젝트 PaperPit을 따릅니다.
+- 검증 통계(디플레이티드 샤프 비율, CSCV로 구한 백테스트 과적합 확률, 퍼지 교차 검증, 해시로 이어진 시행 원장)는
+  저자 자신의 트레이딩 연구에서 시험과 함께 가져왔습니다. 그 시험은 scikit-learn(BSD 라이선스)과 purgedcv(MIT)를
+  독립적인 기준으로 삼아 결과를 비교합니다.
 
 가져온 부분이 늘어날 때마다 이 목록도 늘어나며, 각 항목은 출처를 밝힙니다.
 

@@ -49,6 +49,12 @@ Daruma is built on work by others, used with permission:
   `@hskswap/smart-order-router` (GPL), the second opinion on every quote.
 - The gateway's HTTP layer follows patterns from Hummingbot Gateway (Apache-2.0 licence): Fastify routes with TypeBox
   schemas, a retrying RPC proxy and a fixed set of error codes. It is built on viem (MIT licence).
+- The token safety check's fork manager and buy-then-sell test come from Aletheia, an earlier project by the same
+  author, adapted to HSKSwap and USDT.
+- The price recorder's line-per-frame record and replay follow PaperPit, an earlier project by the same author.
+- The validation statistics (deflated Sharpe ratio, probability of backtest overfitting by CSCV, purged
+  cross-validation and the hash-chained trial ledger) are copied from the author's own trading research, with its
+  tests. Their tests compare against scikit-learn (BSD licence) and purgedcv (MIT) as independent oracles.
 
 This list grows as parts are taken; each entry names its source.
 

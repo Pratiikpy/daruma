@@ -25,3 +25,6 @@ gateway/.cache/
 gateway/data/
 # forge's own record of a real deploy, kept beside the manifest the tool writes
 deployments/broadcast-*/
+
+# the record writer's lock, local only
+evidence/registry/record/ledger.lock

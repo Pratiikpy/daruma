@@ -51,6 +51,8 @@ const KINDS = new Set([
   "anchor",
   "keeper",
   "safety",
+  "hypothesis",
+  "verdict",
   "void",
 ]);
 
