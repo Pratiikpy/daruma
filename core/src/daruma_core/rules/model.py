@@ -3,8 +3,8 @@
 A rule holds when the price it names is past its level at a **finalized** block, so a reorg can never fire it, and still
 past it at the head, so it never acts on a dip that is half an hour gone (on HSK Chain the finalized tag trails the head
 by about 27 minutes on mainnet and 48 on testnet, measured 2026-11-29). The price is checked two ways, both of which
-must agree: what the pool would actually pay or charge for the rule's own amount (the quoter), and the pool's time-weighted
-average, so one swap pushing the pool for a block cannot fire it.
+must agree: what the pool would actually pay or charge for the rule's own amount (the quoter), and the pool's
+time-weighted average, so one swap pushing the pool for a block cannot fire it.
 
 Once it fires, the swap's minimum output is set from the level (``floor``): if the price moves past the level between
 the decision and the swap, the vault reverts the swap. "Only when" is therefore kept by the vault, not by a check that
