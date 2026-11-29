@@ -33,3 +33,5 @@ evidence/registry/record/ledger.lock
 app/.next/
 app/next-env.d.ts
 app/tsconfig.tsbuildinfo
+# the desk's spread watch, written by the recorder after each frame; regenerated, not committed
+evidence/view/
