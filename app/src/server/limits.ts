@@ -11,8 +11,10 @@ import { mandateVaultAbi } from "@daruma/abi";
 import { erc20Abi, getAddress, parseAbi, type Address, type Hex, type PublicClient } from "viem";
 import { CHAINS } from "../lib/chains";
 import { mandateHash, type Mandate } from "../lib/controls/mandate";
+import { priceImpactBps } from "../lib/desk/impact";
 import { buildHistory, type HistoryRow } from "../lib/limits/history";
 import { buildPresets, type PoolDepth, type Preset } from "../lib/limits/presets";
+import { cachedReader, type Reading } from "./cached";
 import { readControlFacts, type ControlFacts } from "./controls";
 
 const POOL_ABI = parseAbi([
@@ -53,6 +55,8 @@ export interface PositionLine {
   readonly quoteOut: bigint | null;
   /** `quoteOut` less the mandate's exit slippage: the minimum the owner's exit will accept. */
   readonly minOut: bigint | null;
+  /** How far selling all of it would move the pool's price, in basis points; null when it could not be quoted. */
+  readonly impactBps: number | null;
 }
 
 export interface AgentLine {
@@ -210,11 +214,15 @@ async function readTokens(
   );
 }
 
-async function readPositions(
+/**
+ * Each open position with what selling all of it would bring now (QuoterV2, at the block read), the minimum an owner's
+ * exit accepts (that amount less the mandate's exit slippage), and how far the sale would move the pool's price.
+ */
+export async function readPositions(
   client: PublicClient,
-  f: ControlFacts,
+  f: Pick<ControlFacts, "chainId" | "vault" | "mandate">,
   quote: Address,
-  pools: readonly { symbol: string; asset: Address; fee: number }[],
+  pools: readonly { symbol: string; asset: Address; fee: number; slot0: readonly [bigint, ...unknown[]] }[],
   blockNumber: bigint,
 ): Promise<PositionLine[]> {
   const quoter = CHAINS[f.chainId]?.quoterV2;
@@ -229,9 +237,9 @@ async function readPositions(
       });
       if (qty === 0n) return null;
       const decimals = await client.readContract({ address: p.asset, abi: erc20Abi, functionName: "decimals" });
-      let quoteOut: bigint | null = null;
+      let quoted: readonly [bigint, bigint] | null = null;
       if (quoter !== undefined) {
-        quoteOut = await client
+        quoted = await client
           .simulateContract({
             address: quoter,
             abi: QUOTER_ABI,
@@ -239,11 +247,14 @@ async function readPositions(
             args: [{ tokenIn: p.asset, tokenOut: quote, amountIn: qty, fee: p.fee, sqrtPriceLimitX96: 0n }],
             blockNumber,
           })
-          .then((r) => r.result[0])
+          .then((r) => [r.result[0], r.result[1]] as const)
           .catch(() => null);
       }
+      const quoteOut = quoted === null ? null : quoted[0];
       const minOut = quoteOut === null ? null : (quoteOut * BigInt(10_000 - f.mandate.exitSlipBps)) / 10_000n;
-      return { asset: p.asset, symbol: p.symbol, decimals, qty, cost, quoteOut, minOut };
+      // the move in the asset's own price in quote, which is the pool's price or its inverse by token order
+      const impactBps = quoted === null ? null : priceImpactBps(p.slot0[0], quoted[1], BigInt(p.asset) < BigInt(quote));
+      return { asset: p.asset, symbol: p.symbol, decimals, qty, cost, quoteOut, minOut, impactBps };
     }),
   );
   return lines.filter((x): x is PositionLine => x !== null);
@@ -264,14 +275,8 @@ interface Scan {
 interface Store {
   /** One scan per vault, extended from where it stopped: the history is read once, then only the new blocks. */
   readonly scans: Map<string, Scan>;
-  readonly lastGood: Map<string, LimitsFacts>;
-  readonly inFlight: Map<string, Promise<LimitsFacts>>;
 }
-const store: Store = ((globalThis as unknown as { __darumaLimits?: Store }).__darumaLimits ??= {
-  scans: new Map(),
-  lastGood: new Map(),
-  inFlight: new Map(),
-});
+const store: Store = ((globalThis as unknown as { __darumaLimits?: Store }).__darumaLimits ??= { scans: new Map() });
 const { scans } = store;
 
 /** The block the vault's code first exists at: a binary search over historical state, which both RPCs serve. */
@@ -352,13 +357,6 @@ async function readHistory(client: PublicClient, vault: Address, head: bigint): 
   return buildHistory(scan.rows);
 }
 
-/** The last facts read for each vault, shown (and labelled as old) when the chain cannot be read (PRODUCT 9). */
-const { lastGood } = store;
-
-export type LimitsRead =
-  | { readonly ok: true; readonly facts: LimitsFacts }
-  | { readonly ok: false; readonly error: string; readonly last: LimitsFacts | null };
-
 /**
  * How long a page waits for the chain before it shows what it has (PRODUCT 9): longer when there is nothing read yet
  * (a cold read scans the history, about 8 s on the public RPC), shorter when the last limits read can be shown.
@@ -366,51 +364,16 @@ export type LimitsRead =
 export const READ_DEADLINE_MS = 10_000;
 export const READ_DEADLINE_WITH_LAST_MS = 4_000;
 
-const { inFlight } = store;
+const reader = cachedReader("limits", readLimitsFacts, READ_DEADLINE_MS, READ_DEADLINE_WITH_LAST_MS);
 
-/**
- * One read per vault at a time, which pages asking meanwhile share; a read made at the chain's current head block is
- * reused as it is, so a page is never shown a block older than the latest, a change just made included.
- */
-async function sharedRead(client: PublicClient, vault: Address): Promise<LimitsFacts> {
-  const last = lastGood.get(vault);
-  if (last !== undefined) {
-    const head = await client.getBlockNumber({ cacheTime: 0 });
-    if (head <= last.block) return last;
-  }
-  let p = inFlight.get(vault);
-  if (p === undefined) {
-    p = readLimitsFacts(client, vault)
-      .then((f) => {
-        lastGood.set(vault, f);
-        return f;
-      })
-      .finally(() => inFlight.delete(vault));
-    inFlight.set(vault, p);
-  }
-  return p;
-}
+export type LimitsRead = Reading<LimitsFacts>;
 
-export async function readLimits(
-  client: PublicClient,
-  vault: Address,
-  deadlineMs = lastGood.has(vault) ? READ_DEADLINE_WITH_LAST_MS : READ_DEADLINE_MS,
-): Promise<LimitsRead> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`HSK Chain did not answer within ${deadlineMs / 1_000} s`)), deadlineMs);
-  });
-  try {
-    const facts = await Promise.race([sharedRead(client, vault), late]);
-    return { ok: true, facts };
-  } catch (e) {
-    return { ok: false, error: (e as Error).message.split("\n")[0] ?? "unknown", last: lastGood.get(vault) ?? null };
-  } finally {
-    clearTimeout(timer);
-  }
+/** The Limits facts, shared per head block, bounded by a deadline, the last reading shown when the chain is slow. */
+export function readLimits(client: PublicClient, vault: Address, deadlineMs?: number): Promise<LimitsRead> {
+  return reader.read(client, vault, deadlineMs);
 }
 
 /** Start reading at server start, so the history is scanned before the first visitor asks. */
 export function warmLimits(client: PublicClient, vault: Address): void {
-  void sharedRead(client, vault).catch(() => undefined);
+  reader.warm(client, vault);
 }

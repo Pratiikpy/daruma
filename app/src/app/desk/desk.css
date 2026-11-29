@@ -1,0 +1,242 @@
+/* The desk (PRODUCT 4.4). It shares the Limits screen's card, button and table rules; these are its own. */
+
+.desk .section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--dm-space-2) var(--dm-space-4);
+}
+.desk .section-head .controls-title {
+  margin-right: auto;
+}
+/* six tiles as two rows of three, never five and an orphan */
+.desk-tiles {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.desk-tiles .tile {
+  display: grid;
+  gap: var(--dm-space-1);
+  align-content: start;
+  padding: var(--dm-space-4);
+  background: var(--dm-surface);
+  border: 1px solid var(--dm-line);
+  border-radius: var(--dm-radius-card);
+}
+.desk-tiles .big {
+  font-size: var(--dm-text-xl);
+}
+.desk .gain {
+  color: var(--dm-gain);
+}
+.desk .loss {
+  color: var(--dm-loss);
+}
+.desk .muted {
+  color: var(--dm-muted);
+}
+.desk .table-wrap {
+  overflow-x: auto;
+}
+.desk table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.desk th,
+.desk td {
+  padding: var(--dm-space-2);
+  text-align: left;
+  vertical-align: top;
+}
+.desk thead th {
+  font-weight: 500;
+  color: var(--dm-muted);
+  font-size: var(--dm-text-sm);
+  white-space: nowrap;
+}
+.desk tbody tr + tr > * {
+  border-top: 1px solid var(--dm-line);
+}
+.desk .r {
+  text-align: right;
+}
+.desk .block {
+  display: block;
+}
+.desk .empty {
+  margin: 0;
+  color: var(--dm-muted);
+}
+.desk code {
+  font-family: var(--dm-font-figure);
+  font-size: var(--dm-text-xs);
+  overflow-wrap: anywhere;
+}
+.gauges {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: var(--dm-space-3);
+}
+.gauges li {
+  display: grid;
+  gap: var(--dm-space-1);
+}
+.gauges .bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--dm-sunk);
+  overflow: hidden;
+}
+.gauges .bar i {
+  display: block;
+  height: 100%;
+  background: var(--dm-allow);
+}
+.gauges .near .bar i {
+  background: var(--dm-risk);
+}
+.gauges .at .bar i {
+  background: var(--dm-refuse);
+}
+.gauges .word {
+  font-size: var(--dm-text-sm);
+}
+.gauges .near .word {
+  color: var(--dm-risk);
+  font-weight: 700;
+}
+.gauges .at .word {
+  color: var(--dm-refuse);
+  font-weight: 700;
+}
+.protections {
+  margin: 0;
+  padding-left: var(--dm-space-5);
+  display: grid;
+  gap: var(--dm-space-2);
+}
+.feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--dm-space-3);
+}
+.decision {
+  padding: var(--dm-space-3) var(--dm-space-4);
+  border: 1px solid var(--dm-line);
+  border-left-width: 4px;
+  border-radius: var(--dm-radius-control);
+}
+.decision.allow {
+  border-left-color: var(--dm-allow);
+}
+.decision.refuse {
+  border-left-color: var(--dm-refuse);
+}
+.decision.risk {
+  border-left-color: var(--dm-risk);
+}
+.decision p {
+  margin: var(--dm-space-1) 0 0;
+  overflow-wrap: anywhere;
+}
+.decision-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dm-space-2) var(--dm-space-3);
+  align-items: baseline;
+}
+.badge {
+  font-weight: 700;
+  padding: 1px var(--dm-space-2);
+  border-radius: var(--dm-radius-pill);
+  background: var(--dm-sunk);
+}
+.badge.allow {
+  color: var(--dm-allow);
+  background: var(--dm-gain-tint);
+}
+.badge.refuse {
+  color: var(--dm-refuse);
+  background: var(--dm-refuse-tint);
+}
+.badge.risk {
+  color: var(--dm-risk);
+  background: var(--dm-risk-tint);
+}
+@media (max-width: 759px) {
+  .desk-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .desk-tiles .big {
+    font-size: var(--dm-text-lg);
+    overflow-wrap: anywhere;
+  }
+}
+
+/* on a phone each table row reads as a labelled card (DESIGN 8): the column's name beside each figure */
+@media (max-width: 759px) {
+  .desk table.spread,
+  .desk table.positions,
+  .desk table.spread tbody,
+  .desk table.positions tbody,
+  .desk table.spread tr,
+  .desk table.positions tr,
+  .desk table.spread th,
+  .desk table.positions th,
+  .desk table.spread td,
+  .desk table.positions td {
+    display: block;
+  }
+  .desk table.spread thead,
+  .desk table.positions thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .desk table.spread tr,
+  .desk table.positions tr {
+    padding: var(--dm-space-3) 0;
+  }
+  .desk table.spread tbody tr + tr > *,
+  .desk table.positions tbody tr + tr > * {
+    border-top: 0;
+  }
+  .desk table.spread tbody tr + tr,
+  .desk table.positions tbody tr + tr {
+    border-top: 1px solid var(--dm-line);
+  }
+  .desk table.spread th[scope="row"],
+  .desk table.positions th[scope="row"] {
+    font-size: var(--dm-text-md);
+    padding: 0 0 var(--dm-space-2);
+  }
+  .desk table.spread td,
+  .desk table.positions td {
+    display: grid;
+    grid-template-columns: 9rem minmax(0, 1fr);
+    gap: var(--dm-space-2);
+    padding: var(--dm-space-1) 0;
+    text-align: left;
+  }
+  .desk table.spread td::before,
+  .desk table.positions td::before {
+    content: attr(data-label);
+    color: var(--dm-muted);
+    font-family: var(--dm-font-ui, inherit);
+    font-size: var(--dm-text-sm);
+  }
+  .desk .table-wrap {
+    overflow-x: visible;
+  }
+}
+
+.desk td .cell {
+  display: block;
+  min-width: 0;
+}

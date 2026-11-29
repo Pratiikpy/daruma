@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { createPublicClient, defineChain, getAddress, http, type Address, type PublicClient } from "viem";
 import { buildCard, type LiveCard } from "../lib/card";
 import { EventBus } from "./bus";
+import { warmDesk } from "./desk";
 import { warmLimits } from "./limits";
 import { readCardFacts } from "./read";
 
@@ -121,6 +122,7 @@ export function live(): Live {
     g.__darumaLive.start();
     // the Limits screen's history scan is the slowest read; it starts with the server, not with the first visitor
     warmLimits(g.__darumaLive.client, g.__darumaLive.config.vault);
+    warmDesk(g.__darumaLive.client, g.__darumaLive.config.vault);
   }
   return g.__darumaLive;
 }

@@ -90,3 +90,19 @@ export function sampleBlocks(from: bigint, to: bigint, n: number): bigint[] {
   for (let i = 0n; i <= steps; i++) out.push(from + ((to - from) * i) / steps);
   return [...new Set(out)];
 }
+
+/**
+ * Blocks on a fixed grid from `from`: a power-of-two spacing, the smallest that keeps at most `max` of them before
+ * `to`, then `to` itself. The grid stays the same block after block (until the spacing doubles), so a reading taken at
+ * a past block is read once and kept, and only the latest is new.
+ */
+export function gridBlocks(from: bigint, to: bigint, max: number): bigint[] {
+  if (to <= from) return [to];
+  const span = to - from;
+  let step = 1n;
+  while (span / step > BigInt(Math.max(1, max - 1))) step *= 2n;
+  const out: bigint[] = [];
+  for (let b = from; b < to; b += step) out.push(b);
+  out.push(to);
+  return out;
+}

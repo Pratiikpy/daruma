@@ -69,8 +69,9 @@ def spread_view(
         "version": VIEW_VERSION,
         "chainId": 177,
         "frame": frame.get("hash"),
-        "atMs": frame.get("atMs"),
-        "block": frame.get("block", {}).get("number") if isinstance(frame.get("block"), dict) else frame.get("block"),
+        # numbers, whatever form the frame kept them in (the store writes integers as strings)
+        "atMs": int(frame["atMs"]),
+        "block": int(frame["block"]["number"] if isinstance(frame.get("block"), dict) else frame["block"]),
         "rows": rows,
         "skipped": skipped,
         "registry": registry_state,

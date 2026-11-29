@@ -30,7 +30,8 @@ def test_the_view_is_the_modules_own_figures_for_the_named_frame(capsys) -> None
     assert main([str(RAW), "--at", str(frame["atMs"])]) == 0
     cli = json.loads(capsys.readouterr().out)
     assert view["frame"] == frame["hash"]
-    assert view["atMs"] == frame["atMs"]
+    assert view["atMs"] == int(frame["atMs"]) and isinstance(view["atMs"], int)
+    assert isinstance(view["block"], int)
     assert len(view["rows"]) == len(cli) == 3
     keep = {"hypothesis"}
     for row, ref in zip(view["rows"], cli, strict=True):
@@ -66,6 +67,19 @@ def test_a_missing_record_is_said_and_the_figures_still_shown(tmp_path: Path) ->
     verdicts, state = latest_verdicts(tmp_path / "nothing")
     assert verdicts == {} and state == {"verified": False, "why": "no research record"}
     assert len(spread_view(_recorded()[-1], [], verdicts, state, 100)["rows"]) == 3
+
+
+def test_the_recorder_hands_the_view_the_frame_as_stored(tmp_path: Path) -> None:
+    """In the recorder the frame holds objects the store turns into JSON; the view must get the stored form."""
+    from daruma_core.evidence.__main__ import write_spread
+    from daruma_core.hashing import canonical_json
+
+    frame = _recorded()[-1]
+    out = tmp_path / "raw"
+    shutil.copytree(REGISTRY, tmp_path / "registry" / "record", ignore=shutil.ignore_patterns("*.lock"))
+    write_spread(out, json.loads(canonical_json(frame)), [])
+    view = json.loads((tmp_path / "view" / "spread.json").read_text(encoding="utf-8"))
+    assert view["frame"] == frame["hash"] and len(view["rows"]) == 3
 
 
 def test_the_file_is_replaced_whole(tmp_path: Path) -> None:

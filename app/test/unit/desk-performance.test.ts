@@ -1,7 +1,7 @@
 // PRODUCT 4.4's "since start" and "max drawdown" tiles: time-weighted, so money the owner moves never reads as gain or
 // loss; the drawdown is the deepest fall from a high of that growth; a figure needs two readings with money in.
 import { describe, expect, it } from "vitest";
-import { performance, sampleBlocks, type Sample } from "../../src/lib/desk/performance";
+import { gridBlocks, performance, sampleBlocks, type Sample } from "../../src/lib/desk/performance";
 
 const s = (block: number, value: number | null): Sample => ({
   block: BigInt(block),
@@ -43,6 +43,18 @@ describe("the desk's performance figures", () => {
   it("gives no figure from fewer than two readings", () => {
     expect(performance([s(1, 100)], [])).toMatchObject({ returnBps: null, maxDrawdownBps: null, used: 1 });
     expect(performance([], [])).toMatchObject({ returnBps: null, used: 0, taken: 0 });
+  });
+
+  it("keeps a fixed grid as the chain grows, so past readings are reused", () => {
+    const a = gridBlocks(1_000n, 1_100n, 32);
+    expect(a.length).toBeLessThanOrEqual(33);
+    expect(a[0]).toBe(1_000n);
+    expect(a.at(-1)).toBe(1_100n);
+    const b = gridBlocks(1_000n, 1_101n, 32);
+    // the same grid as before (perhaps one point longer), a new head
+    expect(b.slice(0, a.length - 1)).toEqual(a.slice(0, -1));
+    expect(gridBlocks(7n, 7n, 32)).toEqual([7n]);
+    for (const head of [1_001n, 1_064n, 50_000n]) expect(gridBlocks(1_000n, head, 32).length).toBeLessThanOrEqual(33);
   });
 
   it("spaces its readings evenly and includes both ends", () => {

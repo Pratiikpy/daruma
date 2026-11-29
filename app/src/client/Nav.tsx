@@ -15,6 +15,7 @@ export interface NavItem {
 
 export const SCREENS: readonly NavItem[] = [
   { href: "/", name: { en: "Chat", ko: "대화" }, glyph: "◎" },
+  { href: "/desk", name: { en: "Desk", ko: "데스크" }, glyph: "▦" },
   { href: "/limits", name: { en: "Limits", ko: "한도" }, glyph: "◫" },
 ];
 

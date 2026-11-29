@@ -22,6 +22,7 @@ from daruma_core.evidence import frames
 from daruma_core.evidence.store import Store, read_day
 from daruma_core.evidence.store import frames as stored_frames
 from daruma_core.execution.view import latest_verdicts, spread_view, write_view
+from daruma_core.hashing import canonical_json
 
 HERE = Path(__file__).resolve()
 DEFAULT_OUT = HERE.parents[4] / "evidence" / "raw"
@@ -52,11 +53,13 @@ def run(out: Path, every: int, count: int | None, rpc_url: str) -> int:
             frame = frames.build(rpc, 177)
             store.write(frame)
             print(json.dumps({"frame": frame["block"]["number"], "hash": frame["hash"][:16]}), flush=True)
+            # the view reads the frame exactly as it was stored, as anyone reproducing it will
+            stored = json.loads(canonical_json(frame))
             try:
-                write_spread(out, frame, list(recent))
+                write_spread(out, stored, list(recent))
             except Exception as error:  # the view failing never stops the recording
                 print(json.dumps({"view failed": f"{type(error).__name__}: {error}"}), file=sys.stderr, flush=True)
-            recent.append(frame)
+            recent.append(stored)
         except Exception as error:  # a frame that fails is a gap in the series, never the end of the recorder
             print(json.dumps({"failed": f"{type(error).__name__}: {error}"}), file=sys.stderr, flush=True)
         n += 1

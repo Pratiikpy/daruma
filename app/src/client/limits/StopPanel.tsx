@@ -146,6 +146,18 @@ export function StopPanel({ f, lang, onDone }: { f: Facts; lang: Lang; onDone: (
                 {p.minOut === null
                   ? T.noQuote[lang]
                   : `${T.atLeast[lang]} ${formatUnits(big(p.minOut), f.quoteDecimals)} ${f.quoteSymbol}`}
+                {p.impactBps === null
+                  ? ""
+                  : lang === "en"
+                    ? `, moving the price ${(p.impactBps / 100).toFixed(2)}%`
+                    : `, 가격 ${(p.impactBps / 100).toFixed(2)}% 이동`}
+                {p.impactBps !== null && p.impactBps > f.mandate.maxImpactBps ? (
+                  <strong className="risk">
+                    {lang === "en"
+                      ? ` ! more than the ${(f.mandate.maxImpactBps / 100).toFixed(2)}% your limits allow the agent on a trade`
+                      : ` ! 한도가 에이전트 거래에 허용하는 ${(f.mandate.maxImpactBps / 100).toFixed(2)}% 초과`}
+                  </strong>
+                ) : null}
               </li>
             ))}
           </ul>
