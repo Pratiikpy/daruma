@@ -1,0 +1,89 @@
+"use client";
+/**
+ * Every version of the limits (PRODUCT 4.6): when it applied, by which transaction, and what changed from the one
+ * before, with each loosening shown as such; and every loosening queued or cancelled. From the vault's own events.
+ */
+import { explorerTx } from "../../lib/chains";
+import { LABEL, show, type Display } from "../../lib/controls/fields";
+import type { Field, Mandate } from "../../lib/controls/mandate";
+import type { Lang } from "../../lib/i18n";
+import { bi, hex, short, utc, type Facts } from "./shared";
+
+const T = {
+  title: bi("History of your limits", "한도 기록"),
+  applied: bi("Version {v} applied", "버전 {v} 적용"),
+  first: bi("the first limits, set when the vault was made", "금고를 만들 때 정한 첫 한도"),
+  unread: bi("what changed could not be read", "바뀐 내용을 읽지 못했습니다"),
+  queued: bi("Loosening to version {v} queued; it may apply from {at}", "버전 {v}로 완화 대기, {at}부터 적용 가능"),
+  cancelled: bi("A queued loosening was cancelled", "대기 중인 완화가 취소됨"),
+  looser: bi("looser", "완화"),
+  tighter: bi("tighter", "강화"),
+  empty: bi("No history yet.", "아직 기록이 없습니다."),
+};
+
+const fill = (s: string, v: Readonly<Record<string, string>>): string =>
+  s.replace(/\{(\w+)\}/g, (_, k: string) => v[k] ?? "");
+
+export function History({ f, lang }: { f: Facts; lang: Lang }) {
+  const d: Display = { decimals: f.quoteDecimals, symbol: f.quoteSymbol };
+  const val = (field: Field, v: unknown): string =>
+    show(field, (typeof v === "string" ? BigInt(v) : v) as Mandate[Field], d, lang);
+  return (
+    <section className="card history" aria-labelledby="history-title">
+      <h2 id="history-title" className="controls-title">
+        {T.title[lang]}
+      </h2>
+      {f.history.length === 0 ? (
+        <p>{T.empty[lang]}</p>
+      ) : (
+        <ol>
+          {f.history.map((r) => {
+            const link = explorerTx(f.chainId, hex(r.tx));
+            const when = (
+              <span className="dm-source">
+                {utc(r.time)} · block {Number(r.block).toLocaleString("en-US")} ·{" "}
+                {link === null ? (
+                  short(r.tx)
+                ) : (
+                  <a href={link} target="_blank" rel="noopener noreferrer">
+                    {short(r.tx)} ↗
+                  </a>
+                )}
+              </span>
+            );
+            if (r.kind === "cancelled")
+              return (
+                <li key={r.tx + r.kind}>
+                  <strong>{T.cancelled[lang]}</strong> {when}
+                </li>
+              );
+            if (r.kind === "queued")
+              return (
+                <li key={r.tx + r.kind}>
+                  <strong>{fill(T.queued[lang], { v: r.version, at: utc(r.at) })}</strong> {when}
+                </li>
+              );
+            return (
+              <li key={r.tx + r.kind}>
+                <strong>{fill(T.applied[lang], { v: r.version })}</strong> {when}
+                {r.changes === null ? (
+                  <p className="dm-source">{r.version === "1" ? T.first[lang] : T.unread[lang]}</p>
+                ) : (
+                  <ul className="changes">
+                    {r.changes.map((c) => (
+                      <li key={c.field}>
+                        {LABEL[c.field][lang]}: <span className="dm-figure">{val(c.field, c.from)}</span> →{" "}
+                        <span className="dm-figure">{val(c.field, c.to)}</span>{" "}
+                        <span className={c.looser ? "risk" : "allow"}>({(c.looser ? T.looser : T.tighter)[lang]})</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}

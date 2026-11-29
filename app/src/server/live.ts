@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { createPublicClient, defineChain, getAddress, http, type Address, type PublicClient } from "viem";
 import { buildCard, type LiveCard } from "../lib/card";
 import { EventBus } from "./bus";
+import { warmLimits } from "./limits";
 import { readCardFacts } from "./read";
 
 const RPC: Readonly<Record<number, string>> = { 133: "https://testnet.hsk.xyz", 177: "https://mainnet.hsk.xyz" };
@@ -34,6 +35,22 @@ export function configFromEnv(env: Readonly<Record<string, string | undefined>> 
   return { chainId, rpcUrl, vault: getAddress(vault) };
 }
 
+/**
+ * The public RPC answers a burst with 429 and `Retry-After: 300` (measured 2026-11-29: 19 of 150 parallel calls), and
+ * viem waits as long as the header says: a page would hang for five minutes. The wait is capped, so a retry comes
+ * within seconds and a page that still cannot read shows its last reading within its deadline instead.
+ */
+export const MAX_RETRY_AFTER_S = 4;
+
+export const cappedFetch: typeof fetch = async (input, init) => {
+  const res = await fetch(input, init);
+  const after = Number.parseInt(res.headers.get("retry-after") ?? "", 10);
+  if (res.status !== 429 || Number.isNaN(after) || after <= MAX_RETRY_AFTER_S) return res;
+  const headers = new Headers(res.headers);
+  headers.set("retry-after", String(MAX_RETRY_AFTER_S));
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+};
+
 export function clientFor(c: LiveConfig): PublicClient {
   const chain = defineChain({
     id: c.chainId,
@@ -45,7 +62,7 @@ export function clientFor(c: LiveConfig): PublicClient {
   return createPublicClient({
     chain,
     batch: { multicall: { wait: 16 } },
-    transport: http(c.rpcUrl, { retryCount: 4, retryDelay: 1_000, timeout: 15_000 }),
+    transport: http(c.rpcUrl, { retryCount: 4, retryDelay: 1_000, timeout: 15_000, fetchFn: cappedFetch }),
   }) as PublicClient;
 }
 
@@ -102,6 +119,8 @@ export function live(): Live {
   if (!g.__darumaLive) {
     g.__darumaLive = new Live(configFromEnv());
     g.__darumaLive.start();
+    // the Limits screen's history scan is the slowest read; it starts with the server, not with the first visitor
+    warmLimits(g.__darumaLive.client, g.__darumaLive.config.vault);
   }
   return g.__darumaLive;
 }

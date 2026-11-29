@@ -78,7 +78,14 @@ const NOT_APPLIED: ReadonlySet<string> = new Set([
 export function Controls({
   request,
   embedded = false,
-}: { request?: { readonly text: string; readonly n: number }; embedded?: boolean } = {}) {
+  onChanged,
+}: {
+  /** Words from the conversation, or the limits form's change of named fields (`writeSetParam`) in the page's language. */
+  request?: { readonly text?: string; readonly set?: string; readonly lang?: Lang; readonly n: number };
+  embedded?: boolean;
+  /** Told when a change reached the vault, so a screen showing the vault can read it again. */
+  onChanged?: () => void;
+} = {}) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [got, setGot] = useState<Proposed | null>(null);
@@ -86,6 +93,10 @@ export function Controls({
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   // bumped after any change the owner makes, so the queued list reads the vault again
   const [changed, setChanged] = useState(0);
+  useEffect(() => {
+    if (changed > 0) onChanged?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- tell once per change, not when the callback is recreated
+  }, [changed]);
   const lang: Lang = got?.lang ?? (/[가-힣]/.test(text) ? "ko" : "en");
 
   // the proposal again with the owner's adjustments: the same rules, so the route and the notes follow the numbers
@@ -124,20 +135,24 @@ export function Controls({
 
   // a setting handed over by the conversation is proposed as soon as it arrives
   useEffect(() => {
-    if (request !== undefined && request.text.trim().length > 0) {
+    if (request?.set !== undefined) {
+      void propose("", `set=${encodeURIComponent(request.set)}&lang=${request.lang ?? "en"}`);
+    } else if (request?.text !== undefined && request.text.trim().length > 0) {
       setText(request.text);
       void propose(request.text);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- propose reads only state set here; run once per request
   }, [request?.n]);
 
-  async function propose(text: string) {
-    if (text.trim().length === 0 || busy) return;
+  async function propose(text: string, query = `text=${encodeURIComponent(text)}`) {
+    if ((text.trim().length === 0 && !query.startsWith("set=")) || busy) return;
     setBusy(true);
     setPhase({ kind: "idle" });
     setEdits({});
+    // the card being replaced goes at once: an older proposal must never be approvable while the new one loads
+    setGot(null);
     try {
-      const res = await fetch(`/api/controls/propose?text=${encodeURIComponent(text)}`, { cache: "no-store" });
+      const res = await fetch(`/api/controls/propose?${query}`, { cache: "no-store" });
       const j = (await res.json()) as Record<string, unknown>;
       if (!res.ok) throw new Error((j.error as { message?: string } | undefined)?.message ?? String(res.status));
       const s = j.sign as { chainId: number; vault: string; nonce: string; deadline: string };

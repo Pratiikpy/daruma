@@ -195,17 +195,6 @@ export function StatusStrip({ lang, serverNow }: { lang: Lang; serverNow: number
         )}
       </div>
       <p className="limits-line dm-source">{limits}</p>
-      <details className="limits-more">
-        <summary className="dm-source">
-          <span>{limits}</span>
-          <span aria-hidden="true">▾</span>
-        </summary>
-        {halted || entries ? null : (
-          <button type="button" onClick={(e) => ask("pause", e)} disabled={busy}>
-            {T.pause[lang]}
-          </button>
-        )}
-      </details>
       {asking !== null && (
         <div
           className="confirm"

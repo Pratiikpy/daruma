@@ -25,7 +25,7 @@ import {
   markSvg,
   say,
   sheetHtml,
-} from "../src/index.js";
+} from "../src/index";
 
 const root = (p: string): string => fileURLToPath(new URL(`../${p}`, import.meta.url));
 

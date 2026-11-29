@@ -2,7 +2,7 @@
  * The kit's CSS, generated from `tokens.ts`. `brand.css` is this output, checked in so a page can link it without a
  * build step; `test/brand.test.ts` fails if the two drift.
  */
-import { LAYOUT, MOTION, PALETTES, RADIUS, SHADOW, SPACE, THEMES, TYPE, type Palette, type Theme } from "./tokens.js";
+import { LAYOUT, MOTION, PALETTES, RADIUS, SHADOW, SPACE, THEMES, TYPE, type Palette, type Theme } from "./tokens";
 
 const kebab = (s: string): string => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 

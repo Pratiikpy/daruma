@@ -5,6 +5,8 @@
  * history of every mandate version from the vault's events.
  */
 import "server-only";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { mandateVaultAbi } from "@daruma/abi";
 import { erc20Abi, getAddress, parseAbi, type Address, type Hex, type PublicClient } from "viem";
 import { CHAINS } from "../lib/chains";
@@ -74,6 +76,28 @@ export interface LimitsFacts extends ControlFacts {
   readonly history: readonly HistoryRow[];
   /** The transaction that applied the current version, when the history has it. */
   readonly appliedTx: Hex | null;
+  /** Where each contract's verified source can be read, from the deployment record; empty for another vault. */
+  readonly sources: Readonly<Record<string, string>>;
+}
+
+/** The verified-source links the deployment recorded (`deployments/<chain>.json`), when it deployed this vault. */
+function sourceLinks(chainId: number, vault: Address): Record<string, string> {
+  try {
+    const file = join(process.cwd(), "..", "deployments", `${chainId}.json`);
+    const d = JSON.parse(readFileSync(file, "utf8")) as {
+      contracts?: { vault?: string };
+      sources?: { links?: Record<string, string> };
+    };
+    if (d.contracts?.vault === undefined || getAddress(d.contracts.vault) !== vault) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(d.sources?.links ?? {})) {
+      const name = k.split(":").pop();
+      if (name !== undefined && /^https:\/\//.test(v)) out[name] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
 }
 
 const ZERO = /^0x0{40}$/i;
@@ -102,14 +126,18 @@ export async function readLimitsFacts(client: PublicClient, vault: Address): Pro
       return { symbol: a.symbol, pool: a.pool, asset: getAddress(cfg.asset), fee, slot0, liquidity, token0 };
     }),
   );
-  const tokens = await readTokens(
-    client,
-    f,
-    quoteToken,
-    pools.map((p) => p.asset),
-    blockNumber,
-  );
-  const positions = await readPositions(client, f, quoteToken, pools, blockNumber);
+  // independent of each other: read together
+  const [tokens, positions, history] = await Promise.all([
+    readTokens(
+      client,
+      f,
+      quoteToken,
+      pools.map((p) => p.asset),
+      blockNumber,
+    ),
+    readPositions(client, f, quoteToken, pools, blockNumber),
+    readHistory(client, f.vault, blockNumber),
+  ]);
   const maxTwapWindow = Math.min(MAX_TWAP_WINDOW, ...pools.map((p) => p.slot0[3] * SECONDS_PER_BLOCK));
   const main = pools[0];
   const depth: PoolDepth | null =
@@ -122,7 +150,6 @@ export async function readLimitsFacts(client: PublicClient, vault: Address): Pro
           fee: main.fee,
           quoteIsToken0: getAddress(main.token0) === quoteToken,
         };
-  const history = await readHistory(client, f.vault, blockNumber);
   const current = history.find((r) => r.kind === "applied" && r.version === f.mandate.version);
   const [key, expiry, budget, spent, pendingKey, , , changeAt] = agentState;
   return {
@@ -151,6 +178,7 @@ export async function readLimitsFacts(client: PublicClient, vault: Address): Pro
     }),
     history,
     appliedTx: current?.kind === "applied" ? current.tx : null,
+    sources: sourceLinks(f.chainId, f.vault),
   };
 }
 
@@ -229,8 +257,22 @@ interface Scan {
   rows: HistoryRow[];
 }
 
-/** One scan per vault, extended from where it stopped: the history is read once, then only the new blocks. */
-const scans = new Map<string, Scan>();
+/**
+ * The caches behind the screen, kept on `globalThis` as the live service is: Next.js may load this module once per
+ * route, and the warm-up at server start and the page must share one scan and one last-good read.
+ */
+interface Store {
+  /** One scan per vault, extended from where it stopped: the history is read once, then only the new blocks. */
+  readonly scans: Map<string, Scan>;
+  readonly lastGood: Map<string, LimitsFacts>;
+  readonly inFlight: Map<string, Promise<LimitsFacts>>;
+}
+const store: Store = ((globalThis as unknown as { __darumaLimits?: Store }).__darumaLimits ??= {
+  scans: new Map(),
+  lastGood: new Map(),
+  inFlight: new Map(),
+});
+const { scans } = store;
 
 /** The block the vault's code first exists at: a binary search over historical state, which both RPCs serve. */
 async function birthBlock(client: PublicClient, vault: Address, head: bigint): Promise<bigint> {
@@ -308,4 +350,63 @@ async function readHistory(client: PublicClient, vault: Address, head: bigint): 
     scans.set(key, scan);
   }
   return buildHistory(scan.rows);
+}
+
+/** The last facts read for each vault, shown (and labelled as old) when the chain cannot be read (PRODUCT 9). */
+const { lastGood } = store;
+
+export type LimitsRead =
+  | { readonly ok: true; readonly facts: LimitsFacts }
+  | { readonly ok: false; readonly error: string; readonly last: LimitsFacts | null };
+
+/** Past this, the page shows the last limits read, labelled, rather than waiting on a slow RPC (PRODUCT 9). */
+export const READ_DEADLINE_MS = 10_000;
+
+const { inFlight } = store;
+
+/**
+ * One read per vault at a time, which pages asking meanwhile share; a read made at the chain's current head block is
+ * reused as it is, so a page is never shown a block older than the latest, a change just made included.
+ */
+async function sharedRead(client: PublicClient, vault: Address): Promise<LimitsFacts> {
+  const last = lastGood.get(vault);
+  if (last !== undefined) {
+    const head = await client.getBlockNumber({ cacheTime: 0 });
+    if (head <= last.block) return last;
+  }
+  let p = inFlight.get(vault);
+  if (p === undefined) {
+    p = readLimitsFacts(client, vault)
+      .then((f) => {
+        lastGood.set(vault, f);
+        return f;
+      })
+      .finally(() => inFlight.delete(vault));
+    inFlight.set(vault, p);
+  }
+  return p;
+}
+
+export async function readLimits(
+  client: PublicClient,
+  vault: Address,
+  deadlineMs = READ_DEADLINE_MS,
+): Promise<LimitsRead> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`HSK Chain did not answer within ${deadlineMs / 1_000} s`)), deadlineMs);
+  });
+  try {
+    const facts = await Promise.race([sharedRead(client, vault), late]);
+    return { ok: true, facts };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message.split("\n")[0] ?? "unknown", last: lastGood.get(vault) ?? null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Start reading at server start, so the history is scanned before the first visitor asks. */
+export function warmLimits(client: PublicClient, vault: Address): void {
+  void sharedRead(client, vault).catch(() => undefined);
 }

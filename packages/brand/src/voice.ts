@@ -5,7 +5,7 @@
  * Korean lines keep every number of the English line exactly (`test/brand.test.ts`); placeholders in braces are
  * filled by the app with the same values in both languages.
  */
-import type { Lang } from "./mascot.js";
+import type { Lang } from "./mascot";
 
 export type Bilingual = Readonly<Record<Lang, string>>;
 

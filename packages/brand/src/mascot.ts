@@ -12,7 +12,7 @@
  * There is no happy, cheering or winning face: it never celebrates a profit (PRODUCT section 10, rule 9).
  * The SVG has no ids, so any number of daruma can share a page.
  */
-import { PALETTES, type Palette, type Theme } from "./tokens.js";
+import { PALETTES, type Palette, type Theme } from "./tokens";
 
 export const MASCOT_STATES = ["watching", "committed", "settled", "paused", "halted"] as const;
 export type MascotState = (typeof MASCOT_STATES)[number];

@@ -2,10 +2,10 @@
  * The brand sheet: every token, the mascot in every state, the verdicts and the motions on one page, generated from
  * the code so it can never show a value the kit does not have. `?theme=stationery` (or `pastel`) switches theme.
  */
-import { AA_MARK, AA_TEXT, contrast } from "./contrast.js";
-import { MASCOT_STATES, mascotLabel, mascotSvg, markSvg } from "./mascot.js";
-import { MOTION, PALETTES, THEMES, TYPE, type Palette, type Theme } from "./tokens.js";
-import { FIXED, VERDICTS } from "./voice.js";
+import { AA_MARK, AA_TEXT, contrast } from "./contrast";
+import { MASCOT_STATES, mascotLabel, mascotSvg, markSvg } from "./mascot";
+import { MOTION, PALETTES, THEMES, TYPE, type Palette, type Theme } from "./tokens";
+import { FIXED, VERDICTS } from "./voice";
 
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 

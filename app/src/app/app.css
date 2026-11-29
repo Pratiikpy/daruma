@@ -930,46 +930,6 @@ h1 {
     font-size: 10px;
   }
 }
-.limits-more {
-  display: none;
-}
-@media (max-width: 759px) {
-  .strip .pause,
-  .limits-line {
-    display: none;
-  }
-  .limits-more {
-    display: grid;
-    gap: var(--dm-space-2);
-    padding: 0 var(--dm-space-3);
-  }
-  .limits-more summary {
-    cursor: pointer;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-height: var(--dm-touch);
-    display: flex;
-    align-items: center;
-  }
-  .limits-more[open] summary {
-    white-space: normal;
-  }
-  .limits-more summary::-webkit-details-marker {
-    display: none;
-  }
-  .limits-more button {
-    justify-self: start;
-    min-height: var(--dm-touch);
-    padding: 0 var(--dm-space-3);
-    border-radius: var(--dm-radius-control);
-    border: 1.5px solid var(--dm-line-strong);
-    background: var(--dm-surface);
-    color: var(--dm-ink);
-    font: inherit;
-    font-weight: 700;
-  }
-}
 .phone-mark {
   display: none;
 }
@@ -989,18 +949,6 @@ h1 {
   }
   .top .strip-wrap {
     grid-column: 1 / -1;
-  }
-  .limits-more summary {
-    gap: var(--dm-space-2);
-  }
-  .limits-more summary span:first-child {
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .limits-more[open] summary span:first-child {
-    white-space: normal;
   }
 }
 @media (max-width: 759px) {

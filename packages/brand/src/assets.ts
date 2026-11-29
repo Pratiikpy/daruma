@@ -1,6 +1,6 @@
 /** Every standalone SVG the kit ships, by file name. */
-import { MASCOT_STATES, markSvg, mascotSvg } from "./mascot.js";
-import { THEMES } from "./tokens.js";
+import { MASCOT_STATES, markSvg, mascotSvg } from "./mascot";
+import { THEMES } from "./tokens";
 
 export function assetFiles(): Record<string, string> {
   const out: Record<string, string> = {};

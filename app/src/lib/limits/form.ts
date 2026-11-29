@@ -367,3 +367,70 @@ export function patchFromForm(entries: Partial<Record<Field, Entry>>, m: Mandate
   }
   return { patch: patch as Partial<Mandate>, errors };
 }
+
+/** The widest value each field's on-chain type holds (`MANDATE_TYPES`), so a request cannot overflow an encoding. */
+const TYPE_MAX: Readonly<Record<Field, bigint>> = {
+  expiry: 2n ** 64n - 1n,
+  maxTradeQuote: U128,
+  dailyNotionalQuote: U128,
+  dailyCostQuote: U128,
+  maxTradesPerDay: U16,
+  cooldown: U32,
+  maxAssetBps: U16,
+  minCashBps: U16,
+  maxSlippageBps: U16,
+  maxSpotTwapBps: U16,
+  maxRefDevBps: U16,
+  maxImpactBps: U16,
+  dailyLossBps: U16,
+  minTradeProbBps: U16,
+  stopLossBps: U16,
+  trailingBps: U16,
+  maxHolding: U32,
+  takeProfitBps: U16,
+  exitSlipBps: U16,
+  twapWindow: U32,
+  heartbeatTimeout: U32,
+  closeOnHalt: 1n,
+};
+
+const BIG_FIELDS = new Set<Field>(["expiry", "maxTradeQuote", "dailyNotionalQuote", "dailyCostQuote"]);
+
+/**
+ * A change sent by the form, as the server receives it: a JSON object of mandate fields to vault values written as
+ * decimal strings ("true"/"false" for the one yes-or-no field). Anything else is refused with the reason; the
+ * vault's own rules are checked after, when the change is proposed.
+ */
+export function readSetParam(raw: string): { ok: true; patch: Partial<Mandate> } | { ok: false; why: string } {
+  if (raw.length > 4_096) return { ok: false, why: "set is too long" };
+  let obj: unknown;
+  try {
+    obj = JSON.parse(raw);
+  } catch {
+    return { ok: false, why: "set is not JSON" };
+  }
+  if (typeof obj !== "object" || obj === null || Array.isArray(obj)) return { ok: false, why: "set is not an object" };
+  const patch: Record<string, unknown> = {};
+  const entries = Object.entries(obj as Record<string, unknown>);
+  if (entries.length === 0) return { ok: false, why: "set is empty" };
+  for (const [k, v] of entries) {
+    if (!(FIELDS as readonly string[]).includes(k)) return { ok: false, why: `${k} is not a mandate field` };
+    const field = k as Field;
+    if (typeof v !== "string") return { ok: false, why: `${k} must be a string` };
+    if (field === "closeOnHalt") {
+      if (v !== "true" && v !== "false") return { ok: false, why: "closeOnHalt must be true or false" };
+      patch[field] = v === "true";
+      continue;
+    }
+    if (!/^\d{1,40}$/.test(v)) return { ok: false, why: `${k} must be a whole number` };
+    const n = BigInt(v);
+    if (n > TYPE_MAX[field]) return { ok: false, why: `${k} is larger than its type` };
+    patch[field] = BIG_FIELDS.has(field) ? n : Number(n);
+  }
+  return { ok: true, patch: patch as Partial<Mandate> };
+}
+
+/** The form's change as the server takes it (`readSetParam`). */
+export function writeSetParam(patch: Partial<Mandate>): string {
+  return JSON.stringify(Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, String(v)])));
+}

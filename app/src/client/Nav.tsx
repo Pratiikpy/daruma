@@ -13,7 +13,10 @@ export interface NavItem {
   readonly glyph: string;
 }
 
-export const SCREENS: readonly NavItem[] = [{ href: "/", name: { en: "Chat", ko: "대화" }, glyph: "◎" }];
+export const SCREENS: readonly NavItem[] = [
+  { href: "/", name: { en: "Chat", ko: "대화" }, glyph: "◎" },
+  { href: "/limits", name: { en: "Limits", ko: "한도" }, glyph: "◫" },
+];
 
 export function Nav({ lang, items = SCREENS }: { lang: Lang; items?: readonly NavItem[] }) {
   const path = usePathname();
