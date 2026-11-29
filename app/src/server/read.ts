@@ -16,7 +16,22 @@ export async function readCardFacts(client: PublicClient, vault: Address, block?
   const blockNumber = block ?? (await client.getBlockNumber());
   const at = { blockNumber } as const;
   const v = { address: getAddress(vault), abi: mandateVaultAbi, ...at } as const;
-  const [header, chainId, quote, feed, poolCount, nav, paused, entriesPaused, mandate, risk] = await Promise.all([
+  const [
+    header,
+    chainId,
+    quote,
+    feed,
+    poolCount,
+    nav,
+    paused,
+    entriesPaused,
+    mandate,
+    risk,
+    owner,
+    guardian,
+    agent,
+    why,
+  ] = await Promise.all([
     client.getBlock({ blockNumber }),
     client.getChainId(),
     client.readContract({ ...v, functionName: "QUOTE" }),
@@ -28,7 +43,12 @@ export async function readCardFacts(client: PublicClient, vault: Address, block?
     client.readContract({ ...v, functionName: "entriesPaused" }),
     client.readContract({ ...v, functionName: "currentMandate" }),
     client.readContract({ ...v, functionName: "riskState" }),
+    client.readContract({ ...v, functionName: "owner" }),
+    client.readContract({ ...v, functionName: "guardian" }),
+    client.readContract({ ...v, functionName: "agentState" }),
+    client.readContract({ ...v, functionName: "entriesPausedReason" }),
   ]);
+  const agentGas = await client.getBalance({ address: agent[0], blockNumber });
   const erc = (address: Address) => ({ address, abi: erc20Abi, ...at }) as const;
   const [quoteSymbol, quoteDecimals, cash] = await Promise.all([
     client.readContract({ ...erc(quote), functionName: "symbol" }),
@@ -77,6 +97,18 @@ export async function readCardFacts(client: PublicClient, vault: Address, block?
       dailyCostQuote: mandate.dailyCostQuote,
       dailyLossBps: mandate.dailyLossBps,
       expiry: Number(mandate.expiry),
+      maxTradeQuote: mandate.maxTradeQuote,
+      stopLossBps: mandate.stopLossBps,
+      heartbeatTimeout: mandate.heartbeatTimeout,
+    },
+    roles: {
+      owner: getAddress(owner),
+      guardian: /^0x0{40}$/i.test(guardian) ? null : getAddress(guardian),
+      agent: getAddress(agent[0]),
+      agentExpiry: Number(agent[1]),
+      agentGas,
+      // bytes32 text, NUL-padded
+      entriesPausedReason: Buffer.from(why.slice(2), "hex").toString("utf8").replace(/\0+$/, ""),
     },
     risk: {
       day: Number(risk[0]),

@@ -69,6 +69,9 @@ const facts = (over: Partial<CardFacts> = {}): CardFacts => ({
     dailyCostQuote: 2_000_000n,
     dailyLossBps: 1000,
     expiry: 1_800_000_000,
+    maxTradeQuote: 20_000_000n,
+    stopLossBps: 300,
+    heartbeatTimeout: 7_200,
   },
   risk: {
     day: Math.floor(1_795_915_172 / 86_400),
@@ -78,6 +81,14 @@ const facts = (over: Partial<CardFacts> = {}): CardFacts => ({
     dayStartNav: 120_000_000n,
     ladderStep: 0,
     lastHeartbeat: 1_795_915_000,
+  },
+  roles: {
+    owner: "0x9b6b4259012307F85c9b692488c02B2c6765ea0f",
+    guardian: null,
+    agent: "0x846FDb73b9F68Aa2237e972A9b2e1bcA853Eb0eE",
+    agentExpiry: 1_800_000_000,
+    agentGas: 10n ** 16n,
+    entriesPausedReason: "",
   },
   ...over,
 });
@@ -90,7 +101,7 @@ describe("the card", () => {
     expect(p?.atWorld?.value).toBe(valueAt(250n * 10n ** 18n, priceAtTick(-301463, true)));
     expect(c.equityAtPool).toBe(100_000_000n + (p?.atPool.value ?? 0n));
     expect(c.openPnlAtWorld).toBe((p?.atWorld?.value ?? 0n) - 20_000_000n);
-    expect(c.marksLine).toMatch(/^HSKSwap values these holdings 0\.\d\d USDT below the world price/);
+    expect(c.marksLine?.en).toMatch(/^HSKSwap values these holdings 0\.\d\d USDT below the world price/);
     expect(c.today).toBe(-2_000_000n);
   });
   it("shows today's use as nothing yet while the vault's counters belong to an earlier day (independent review)", () => {
@@ -106,7 +117,7 @@ describe("the card", () => {
   it("keeps the card when the vault cannot value itself, and says why today is unknown", () => {
     const c = buildCard(facts({ navAtTwap: null }));
     expect(c.today).toBeNull();
-    expect(c.todayNote).toContain("cannot value itself");
+    expect(c.todayNote?.en).toContain("cannot value itself");
     expect(c.meters.map((m) => m.label)).not.toContain("loss today");
     expect(c.equityAtPool).toBe(buildCard(facts()).equityAtPool);
   });
@@ -127,7 +138,7 @@ describe("the card", () => {
     ]) {
       const c = buildCard(facts({ risk }));
       expect(c.today).toBeNull();
-      expect(c.todayNote).toBe("the vault has not opened today yet: it does at its first trade or checkpoint");
+      expect(c.todayNote?.en).toBe("the vault has not opened today yet: it does at its first trade or checkpoint");
       expect(c.meters.map((m) => m.label)).not.toContain("loss today");
     }
   });
@@ -135,7 +146,7 @@ describe("the card", () => {
     const [only] = facts().positions;
     const c = buildCard(facts({ positions: [{ ...(only as NonNullable<typeof only>), worldFresh: false }] }));
     expect(c.equityAtWorld).toBeNull();
-    expect(c.marksLine).toBe("The world price on chain is stale, so only the pool's price marks the positions.");
+    expect(c.marksLine?.en).toBe("The world price on chain is stale, so only the pool's price marks the positions.");
   });
   it("leaves out empty positions and reads the mandate's meters from the vault's own counters", () => {
     const c = buildCard(facts({ positions: [] }));
@@ -151,6 +162,19 @@ describe("the card", () => {
   it("reports pause states as the vault does", () => {
     expect(buildCard(facts({ paused: true })).state).toBe("paused");
     expect(buildCard(facts({ entriesPaused: true })).state).toBe("entries paused");
+  });
+
+  it("reports the vault's dead-man rule at the block read, as the vault applies it", () => {
+    const base = facts();
+    const timeout = base.mandate.heartbeatTimeout;
+    const quiet = { ...base.risk, lastHeartbeat: base.blockTime - timeout - 1 };
+    expect(buildCard(facts({ risk: quiet })).state).toBe("agent stopped");
+    const edge = { ...base.risk, lastHeartbeat: base.blockTime - timeout };
+    expect(buildCard(facts({ risk: edge })).state).toBe("trading");
+    expect(buildCard(facts({ risk: quiet, mandate: { ...base.mandate, heartbeatTimeout: 0 } })).state).toBe("trading");
+    const noAgent = { ...base.roles, agent: "0x" + "0".repeat(40) };
+    expect(buildCard(facts({ risk: quiet, roles: noAgent })).state).toBe("trading");
+    expect(buildCard(facts({ risk: { ...quiet, lastHeartbeat: 0 } })).state).toBe("trading");
   });
   it("formats amounts exactly, with a minus sign for a loss", () => {
     expect(formatUnits(-1_234_567n, 6)).toBe("−1.23");

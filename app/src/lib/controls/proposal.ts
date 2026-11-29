@@ -65,10 +65,8 @@ export type Proposal =
     }
   | { readonly ok: false; readonly reason: Bilingual };
 
-export interface Bilingual {
-  readonly en: string;
-  readonly ko: string;
-}
+import type { Bilingual } from "../i18n";
+export type { Bilingual } from "../i18n";
 
 const BPS = 10_000n;
 const U16 = 65_535;

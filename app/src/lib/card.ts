@@ -6,6 +6,7 @@
  * Prices are quote-token units per whole asset, as exact rationals from a tick (`1.0001 ^ tick`, Uniswap v3's price).
  * Amounts are base units (bigint) until they are shown.
  */
+import type { Bilingual } from "./i18n";
 
 export interface PositionFacts {
   readonly asset: string;
@@ -30,6 +31,23 @@ export interface MandateFacts {
   readonly dailyCostQuote: bigint;
   readonly dailyLossBps: number;
   readonly expiry: number;
+  /** For the strip's limits line. */
+  readonly maxTradeQuote: bigint;
+  readonly stopLossBps: number;
+  /** Seconds without a heartbeat after which anyone may close the positions (V11); the header turns red past it. */
+  readonly heartbeatTimeout: number;
+}
+
+/** Who may act on the vault, and the agent's key: for the strip's controls and its banners. */
+export interface RolesFacts {
+  readonly owner: string;
+  readonly guardian: string | null;
+  readonly agent: string;
+  readonly agentExpiry: number;
+  /** The agent key's native balance, for gas, in wei. */
+  readonly agentGas: bigint;
+  /** Why entries are paused, as the vault records it (bytes32 text), or empty. */
+  readonly entriesPausedReason: string;
 }
 
 export interface RiskFacts {
@@ -61,6 +79,7 @@ export interface CardFacts {
   readonly positions: readonly PositionFacts[];
   readonly mandate: MandateFacts;
   readonly risk: RiskFacts;
+  readonly roles: RolesFacts;
 }
 
 /** A price as an exact fraction: quote base units per asset base unit, num / den. */
@@ -133,6 +152,7 @@ export interface PositionLine {
 }
 
 export interface Meter {
+  /** A stable key ("trades today", "traded today", "cost today", "loss today"); the screen names it. */
   readonly label: string;
   readonly used: bigint;
   readonly limit: bigint;
@@ -152,16 +172,30 @@ export interface LiveCard {
   /** Today at the vault's own TWAP valuation, against the day's opening value; null until the vault opens the day. */
   readonly today: bigint | null;
   /** Why `today` is null, when it is. */
-  readonly todayNote: string | null;
+  readonly todayNote: Bilingual | null;
   readonly openPnlAtPool: bigint;
   readonly openPnlAtWorld: bigint | null;
   readonly positions: readonly PositionLine[];
   readonly meters: readonly Meter[];
-  readonly state: "trading" | "paused" | "entries paused" | "limits expired";
+  /** "agent stopped" is the vault's dead-man rule at this block: the agent's heartbeat is older than the mandate allows. */
+  readonly state: "trading" | "paused" | "entries paused" | "limits expired" | "agent stopped";
   readonly ladderStep: number;
   readonly lastHeartbeat: number;
+  /** The strip's facts: the limits line, who may act, the agent's key and its gas, why entries are paused. */
+  readonly strip: {
+    readonly maxTradeQuote: bigint;
+    readonly maxTradesPerDay: number;
+    readonly dailyLossBps: number;
+    readonly stopLossBps: number;
+    readonly expiry: number;
+    readonly heartbeatTimeout: number;
+    readonly symbols: readonly string[];
+    readonly roles: RolesFacts;
+    readonly paused: boolean;
+    readonly entriesPaused: boolean;
+  };
   /** One sentence on why the two marks differ, or why there is only one; null with no positions. */
-  readonly marksLine: string | null;
+  readonly marksLine: Bilingual | null;
 }
 
 export function buildCard(f: CardFacts): LiveCard {
@@ -199,10 +233,16 @@ export function buildCard(f: CardFacts): LiveCard {
   const lossToday = dayOpen && nav !== null && f.risk.dayStartNav > nav ? f.risk.dayStartNav - nav : 0n;
   // the vault keeps its counters for the day it last rolled to: until it rolls to today, today's use is nothing yet
   const used = (v: bigint): bigint => (isToday ? v : 0n);
-  const todayNote = !dayOpen
-    ? "the vault has not opened today yet: it does at its first trade or checkpoint"
+  const todayNote: Bilingual | null = !dayOpen
+    ? {
+        en: "the vault has not opened today yet: it does at its first trade or checkpoint",
+        ko: "금고가 아직 오늘을 시작하지 않았습니다: 첫 거래나 체크포인트에서 시작합니다",
+      }
     : nav === null
-      ? "the vault cannot value itself at its TWAP just now (a pool's price history is not available)"
+      ? {
+          en: "the vault cannot value itself at its TWAP just now (a pool's price history is not available)",
+          ko: "지금 금고가 시간가중 가격으로 자기 가치를 계산할 수 없습니다(풀의 가격 기록 없음)",
+        }
       : null;
   return {
     chainId: f.chainId,
@@ -232,10 +272,24 @@ export function buildCard(f: CardFacts): LiveCard {
         ? "limits expired"
         : f.entriesPaused
           ? "entries paused"
-          : "trading",
+          : deadMan(f)
+            ? "agent stopped"
+            : "trading",
     ladderStep: f.risk.ladderStep,
     lastHeartbeat: f.risk.lastHeartbeat,
     marksLine: marksLine(lines, openPnlAtPool, openPnlAtWorld, f.quoteDecimals, f.quoteSymbol),
+    strip: {
+      maxTradeQuote: f.mandate.maxTradeQuote,
+      maxTradesPerDay: f.mandate.maxTradesPerDay,
+      dailyLossBps: f.mandate.dailyLossBps,
+      stopLossBps: f.mandate.stopLossBps,
+      expiry: f.mandate.expiry,
+      heartbeatTimeout: f.mandate.heartbeatTimeout,
+      symbols: f.positions.map((p) => p.symbol),
+      roles: f.roles,
+      paused: f.paused,
+      entriesPaused: f.entriesPaused,
+    },
   };
 }
 
@@ -249,21 +303,53 @@ export function formatUnits(v: bigint, decimals: number, shown = 2): string {
   return neg ? `−${body}` : body;
 }
 
+/**
+ * The vault's dead-man rule (`VaultPricing.stopReason`), at the block read: it covers a running agent that went silent,
+ * never an owner who revoked the agent or never set one, and is off when the timeout is zero.
+ */
+export function deadMan(f: {
+  readonly blockTime: number;
+  readonly mandate: { readonly heartbeatTimeout: number };
+  readonly risk: { readonly lastHeartbeat: number };
+  readonly roles: { readonly agent: string };
+}): boolean {
+  return (
+    f.mandate.heartbeatTimeout !== 0 &&
+    !/^0x0{40}$/i.test(f.roles.agent) &&
+    f.risk.lastHeartbeat !== 0 &&
+    f.blockTime > f.risk.lastHeartbeat + f.mandate.heartbeatTimeout
+  );
+}
+
 function marksLine(
   lines: readonly PositionLine[],
   atPool: bigint,
   atWorld: bigint | null,
   decimals: number,
   symbol: string,
-): string | null {
+): Bilingual | null {
   if (lines.length === 0) return null;
-  if (atWorld === null) return "The world price on chain is stale, so only the pool's price marks the positions.";
+  if (atWorld === null)
+    return {
+      en: "The world price on chain is stale, so only the pool's price marks the positions.",
+      ko: "체인의 외부 가격이 오래되어 풀 가격으로만 포지션을 평가합니다.",
+    };
   const gap = atWorld - atPool;
-  if (gap === 0n) return "The pool and the world price agree on these holdings.";
+  if (gap === 0n)
+    return {
+      en: "The pool and the world price agree on these holdings.",
+      ko: "이 보유분에 대해 풀과 외부 가격이 같습니다.",
+    };
   const amount = `${formatUnits(gap < 0n ? -gap : gap, decimals)} ${symbol}`;
   return gap > 0n
-    ? `HSKSwap values these holdings ${amount} below the world price: selling here would get less than elsewhere.`
-    : `HSKSwap values these holdings ${amount} above the world price: the pool is dearer than elsewhere.`;
+    ? {
+        en: `HSKSwap values these holdings ${amount} below the world price: selling here would get less than elsewhere.`,
+        ko: `HSKSwap은 이 보유분을 외부 가격보다 ${amount} 낮게 평가합니다: 여기서 팔면 다른 곳보다 적게 받습니다.`,
+      }
+    : {
+        en: `HSKSwap values these holdings ${amount} above the world price: the pool is dearer than elsewhere.`,
+        ko: `HSKSwap은 이 보유분을 외부 가격보다 ${amount} 높게 평가합니다: 풀이 다른 곳보다 비쌉니다.`,
+      };
 }
 
 /** A price as quote units per whole asset, with `shown` decimals, rounded toward zero. */

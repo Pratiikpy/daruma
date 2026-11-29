@@ -1,0 +1,186 @@
+"use client";
+/**
+ * The status strip on every page (PRODUCT 4.1, PRD V14, P9): the mode badge, the chain and its block, the agent's last
+ * heartbeat with its age (red once it is older than the vault's heartbeat timeout, when anyone may close the
+ * positions), the limits line, and Pause and Halt, which the owner's or the guardian's wallet sends straight to the
+ * vault, each after a one-line confirmation; Resume is the owner's. Below it, at most one banner, in order of
+ * priority. Rendered by the server first, then kept live by the page's one stream.
+ */
+import { useEffect, useState } from "react";
+import { getAddress, stringToHex, type Address } from "viem";
+import { encodeFunctionData } from "viem";
+import { mandateVaultAbi } from "@daruma/abi";
+import type { Bilingual, Lang } from "../lib/i18n";
+import { banner as bannerOf, heartbeat, heartbeatText, limitsLine } from "../lib/strip";
+import { useLive } from "./LiveProvider";
+import { connect, failure, ownerOnly, ownerOrGuardian, send } from "./wallet";
+
+const bi = (en: string, ko: string): Bilingual => ({ en, ko });
+
+const T = {
+  live: bi("LIVE", "실거래"),
+  net: { 133: bi("HSK Chain testnet", "HSK Chain 테스트넷"), 177: bi("HSK Chain", "HSK Chain") } as Record<
+    number,
+    Bilingual
+  >,
+  block: bi("block", "블록"),
+  pause: bi("Pause", "멈춤"),
+  halt: bi("Halt", "중지"),
+  resume: bi("Resume", "재개"),
+  cancel: bi("Cancel", "취소"),
+  confirmPause: bi(
+    "Pause new trades? Exits and stops keep working. Your wallet sends it to the vault.",
+    "새 거래를 멈출까요? 청산과 손절은 계속 작동합니다. 지갑이 금고에 보냅니다.",
+  ),
+  confirmHalt: bi(
+    "Halt the vault? Nothing trades until you resume; you can still withdraw. Your wallet sends it to the vault.",
+    "금고를 중지할까요? 재개할 때까지 아무것도 거래하지 않으며, 출금은 계속 할 수 있습니다. 지갑이 금고에 보냅니다.",
+  ),
+  confirmResume: bi(
+    "Resume trading inside your limits? Your wallet sends it to the vault.",
+    "한도 안에서 거래를 재개할까요? 지갑이 금고에 보냅니다.",
+  ),
+  sending: bi("Asking your wallet…", "지갑에 요청하는 중…"),
+  done: bi("Done; the vault shows it from this block.", "완료. 이 블록부터 금고에 반영됩니다."),
+};
+
+type Act = "pause" | "halt" | "resume";
+
+const RESULT_SHOWN_MS = 8_000;
+
+export function StatusStrip({ lang, serverNow }: { lang: Lang; serverNow: number }) {
+  const { card, status } = useLive();
+  const [now, setNow] = useState(serverNow);
+  const [asking, setAsking] = useState<Act | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; text: Bilingual } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
+    return () => clearInterval(t);
+  }, []);
+  // a success note gives way after a while; the strip and banner already show the new state. Failures stay.
+  useEffect(() => {
+    if (result?.ok !== true) return;
+    const t = setTimeout(() => setResult(null), RESULT_SHOWN_MS);
+    return () => clearTimeout(t);
+  }, [result]);
+
+  if (card === null) {
+    return (
+      <div className="strip" role="banner">
+        <span className="dm-source">{lang === "en" ? "Reading HSK Chain…" : "HSK Chain을 읽는 중…"}</span>
+      </div>
+    );
+  }
+  const s = card.strip;
+  const q = card.quoteDecimals;
+  const live = {
+    ...card,
+    strip: { ...s, maxTradeQuote: BigInt(s.maxTradeQuote), roles: { ...s.roles, agentGas: BigInt(s.roles.agentGas) } },
+  };
+  const beat = heartbeat(live, now);
+  const halted = s.paused;
+  const entries = s.entriesPaused;
+  const limits = limitsLine(live, lang);
+  const banner = bannerOf(live, now);
+
+  async function act(a: Act) {
+    if (card === null) return;
+    setBusy(true);
+    setResult(null);
+    const ctx = { quoteDecimals: q, quoteSymbol: card.quoteSymbol };
+    try {
+      const owner = getAddress(s.roles.owner);
+      const guardian = s.roles.guardian === null ? null : getAddress(s.roles.guardian);
+      // the vault lets the guardian pause and halt; resuming is the owner's alone
+      const who = a === "resume" ? ownerOnly(owner) : ownerOrGuardian(owner, guardian);
+      const c = await connect(card.chainId, who);
+      if ("en" in c) return setResult({ ok: false, text: c });
+      const data =
+        a === "pause"
+          ? encodeFunctionData({
+              abi: mandateVaultAbi,
+              functionName: "pauseEntries",
+              args: [stringToHex("OWNER: paused from the strip", { size: 32 })],
+            })
+          : a === "halt"
+            ? encodeFunctionData({ abi: mandateVaultAbi, functionName: "pause" })
+            : halted
+              ? encodeFunctionData({ abi: mandateVaultAbi, functionName: "unpause" })
+              : encodeFunctionData({ abi: mandateVaultAbi, functionName: "resumeEntries" });
+      const out = await send(c, { to: getAddress(card.vault) as Address, data }, ctx);
+      setResult(out.ok === true ? { ok: true, text: T.done } : { ok: false, text: out.why });
+      if (out.ok === true) setAsking(null);
+    } catch (e) {
+      setResult({ ok: false, text: failure(e, ctx) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const net = T.net[card.chainId] ?? bi(`chain ${card.chainId}`, `체인 ${card.chainId}`);
+  return (
+    <div className="strip-wrap">
+      <div className="strip" role="banner">
+        <span className="mode">
+          {T.live[lang]} · {net[lang]}
+        </span>
+        <span className="dm-source block-dot">
+          <span className={`dot ${status === "live" ? "on" : "off"}`} aria-hidden="true" /> {T.block[lang]}{" "}
+          {Number(card.block).toLocaleString("en-US")}
+        </span>
+        <span className={`agent ${beat.kind === "alive" ? "alive" : "stopped"}`}>{heartbeatText(beat, lang)}</span>
+        <span className="spacer" />
+        {halted || entries ? (
+          <button type="button" onClick={() => setAsking("resume")} disabled={busy}>
+            {T.resume[lang]}
+          </button>
+        ) : (
+          <>
+            <button type="button" className="pause" onClick={() => setAsking("pause")} disabled={busy}>
+              {T.pause[lang]}
+            </button>
+            <button type="button" className="halt" onClick={() => setAsking("halt")} disabled={busy}>
+              {T.halt[lang]}
+            </button>
+          </>
+        )}
+      </div>
+      <p className="limits-line dm-source">{limits}</p>
+      <details className="limits-more">
+        <summary className="dm-source">
+          <span>{limits}</span>
+          <span aria-hidden="true">▾</span>
+        </summary>
+        {halted || entries ? null : (
+          <button type="button" onClick={() => setAsking("pause")} disabled={busy}>
+            {T.pause[lang]}
+          </button>
+        )}
+      </details>
+      {asking !== null && (
+        <div className="confirm" role="alertdialog" aria-label={T[asking][lang]}>
+          <span>
+            {(asking === "pause" ? T.confirmPause : asking === "halt" ? T.confirmHalt : T.confirmResume)[lang]}
+          </span>
+          <button type="button" className="primary" onClick={() => void act(asking)} disabled={busy}>
+            {busy ? T.sending[lang] : T[asking][lang]}
+          </button>
+          <button type="button" onClick={() => (setAsking(null), setResult(null))} disabled={busy}>
+            {T.cancel[lang]}
+          </button>
+        </div>
+      )}
+      {result !== null && (
+        <p className={`phase ${result.ok ? "done" : "failed"}`} role="status">
+          {result.text[lang]}
+        </p>
+      )}
+      {banner !== null && (
+        <p className={`banner ${banner.tone}`} role="status">
+          {banner.text[lang]}
+        </p>
+      )}
+    </div>
+  );
+}

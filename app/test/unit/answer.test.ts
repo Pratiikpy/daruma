@@ -50,6 +50,9 @@ const FACTS: CardFacts = {
     dailyCostQuote: 2n * E6,
     dailyLossBps: 1000,
     expiry: 1_800_000_000,
+    maxTradeQuote: 20_000_000n,
+    stopLossBps: 300,
+    heartbeatTimeout: 7_200,
   },
   risk: {
     day: Math.floor(1_795_915_172 / 86_400),
@@ -59,6 +62,14 @@ const FACTS: CardFacts = {
     dayStartNav: 120n * E6,
     ladderStep: 0,
     lastHeartbeat: 1_795_915_000,
+  },
+  roles: {
+    owner: "0x9b6b4259012307F85c9b692488c02B2c6765ea0f",
+    guardian: null,
+    agent: "0x846FDb73b9F68Aa2237e972A9b2e1bcA853Eb0eE",
+    agentExpiry: 1_800_000_000,
+    agentGas: 10n ** 16n,
+    entriesPausedReason: "",
   },
 };
 const MANDATE: Mandate = {

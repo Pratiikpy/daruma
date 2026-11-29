@@ -60,7 +60,7 @@ export function Chat({ pageLang = "en" }: { pageLang?: Lang } = {}) {
   const [busy, setBusy] = useState(false);
   const [turns, setTurns] = useState<readonly Turn[]>([]);
   const [setting, setSetting] = useState<{ text: string; n: number } | undefined>(undefined);
-  const lang: Lang = /[가-힣]/.test(text) ? "ko" : (turns.at(-1)?.lang ?? "en");
+  const lang: Lang = /[가-힣]/.test(text) ? "ko" : (turns.at(-1)?.lang ?? pageLang);
 
   async function ask(q: string) {
     if (q.trim().length === 0 || busy) return;
