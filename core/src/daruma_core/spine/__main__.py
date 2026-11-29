@@ -11,7 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, dataclass, replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -44,8 +44,9 @@ def _ledger(directory: Path, seed: bytes, chain_id: int, vault: str, book: str) 
     return lg
 
 
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m daruma_core.spine", description=__doc__)
+def parser(prog: str = "python -m daruma_core.spine", doc: str | None = __doc__) -> argparse.ArgumentParser:
+    """The spine's options, shared by the agent's loop (``daruma_core.agent``) so the two read one configuration."""
+    ap = argparse.ArgumentParser(prog=prog, description=doc)
     ap.add_argument("--manifest", type=Path, required=True)
     ap.add_argument("--rpc", help="a node other than the network's public one")
     ap.add_argument("--gateway", default="http://127.0.0.1:15888")
@@ -66,7 +67,40 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--arb-executor", help="the vault's ArbExecutor; the manifest's contracts.arb when it names one")
     ap.add_argument("--arb-only", action="store_true", help="one arbitrage pass, without the decision's steps")
-    a = ap.parse_args(argv)
+    return ap
+
+
+@dataclass
+class Assembly:
+    """Everything a spine run, or the agent's loop, works with: built from one set of options."""
+
+    rpc: Rpc
+    chain: int
+    vault: str
+    book: str
+    agent: str
+    token: str
+    record: Ledger
+    keeper_record: Ledger
+    plan: Plan
+    keeper: Keeper
+    keeper_gw: GatewayClient
+    agent_gw: GatewayClient
+    approval_key: bytes
+    book_block: int
+    executor: str | None
+    spine: Spine
+
+    def spine_at(self, state_path: Path, plan: Plan | None = None) -> Spine:
+        """A spine for one decision, its state kept at ``state_path``."""
+        return replace(self.spine, state_path=state_path, plan=plan or self.plan)
+
+    def close(self) -> None:
+        self.record.close()
+        self.keeper_record.close()
+
+
+def assemble(a: argparse.Namespace) -> Assembly:
     m = Manifest.load(a.manifest).data
     chain = int(m["chainId"])
     net = NETWORKS[chain]
@@ -91,6 +125,16 @@ def main(argv: list[str] | None = None) -> int:
                   ledger=record, approval_key=bytes.fromhex(_secret(a.approval_key_file, "APPROVAL_KEY")), plan=plan,
                   state_path=a.record / "spine.json", book_block=book_block)  # fmt: skip
     executor = a.arb_executor or m["contracts"].get("arb")
+    return Assembly(rpc=rpc, chain=chain, vault=vault, book=book, agent=str(agent), token=token, record=record,
+                    keeper_record=keeper_record, plan=plan, keeper=keeper, keeper_gw=keeper_gw,
+                    agent_gw=spine.agent_gateway, approval_key=spine.approval_key, book_block=book_block,
+                    executor=executor, spine=spine)  # fmt: skip
+
+
+def main(argv: list[str] | None = None) -> int:
+    a = parser().parse_args(argv)
+    x = assemble(a)
+    rpc, chain, vault, agent, record, spine, executor = x.rpc, x.chain, x.vault, x.agent, x.record, x.spine, x.executor
     arb_failed = False
     try:
         if executor:
@@ -98,9 +142,7 @@ def main(argv: list[str] | None = None) -> int:
             # Whatever it meets, the cycle goes on to its heartbeat and decision (review M1): a missed heartbeat
             # would let the vault's dead-man switch close positions over an optional trade.
             try:
-                arb = arbitrage_once(rpc, chain, vault, executor, str(agent), Recorder(record),
-                                     bytes.fromhex(_secret(a.approval_key_file, "APPROVAL_KEY")),
-                                     GatewayClient(a.gateway, token, prefix="/v1"))  # fmt: skip
+                arb = arbitrage_once(rpc, chain, vault, executor, agent, Recorder(record), x.approval_key, x.agent_gw)
                 print(json.dumps({"arbitrage": arb.summary()}))
             except Exception as error:
                 arb_failed = True
@@ -110,8 +152,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"stopped: {error}", file=sys.stderr)
         return 1
     finally:
-        record.close()
-        keeper_record.close()
+        x.close()
     print(step)
     return 1 if a.arb_only and arb_failed else 0
 

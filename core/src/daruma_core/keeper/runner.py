@@ -55,6 +55,9 @@ DEADLINE_BUCKET_S = 600
 ALERT_REPEAT_S = 1_800
 """An alert still in force is recorded again after this long, so the record shows it lasted."""
 TERMINAL = frozenset({"FINAL", "FINAL_REVERTED", "REJECTED", "EXPIRED_UNSENT", "CANCELLED", "CONFLICT"})
+LANDED = frozenset({"INCLUDED", "SAFE"})
+"""Included in a block, not yet final (about 23 minutes on HSK Chain): the call has been made, so the same call asked
+for again is a new call, never the old one carried."""
 
 
 class GatewayError(RuntimeError):
@@ -227,7 +230,9 @@ class Keeper:
     state: KeeperState = field(default_factory=KeeperState)
     last_pass: int = 0
     in_flight: dict[str, str] = field(default_factory=dict)
-    """Terms key to the intent the engine is carrying for it."""
+    """Terms key to the intent the engine is carrying for it, until it is included."""
+    landed: dict[str, str] = field(default_factory=dict)
+    """Terms key to an intent included and not yet final, followed to its final state for the record."""
     alerts_seen: dict[str, int] = field(default_factory=dict)
 
     def _alert(self, al: Alert, block: str) -> None:
@@ -240,7 +245,7 @@ class Keeper:
             self.alerts_seen[key] = al.at
 
     def _settle_in_flight(self, block: str, now: int) -> None:
-        for key, intent in list(self.in_flight.items()):
+        for key, intent in [*self.in_flight.items(), *self.landed.items()]:
             try:
                 state = self.gateway.state(intent)
             except GatewayError as error:
@@ -249,13 +254,24 @@ class Keeper:
                 continue
             if state in TERMINAL:
                 self.ledger.append("keeper", {"final": state, "intentId": intent, "block": block})
+                self.in_flight.pop(key, None)
+                if self.landed.get(key) == intent:
+                    del self.landed[key]
+            elif state in LANDED and self.in_flight.get(key) == intent:
+                # done as a call: the same terms asked for again (a reference refreshed at the same tick for a trade
+                # about to read it) are a new write, not this one
                 del self.in_flight[key]
+                self.landed[key] = intent
 
     def _submit(self, a: Action, now: int, block: str) -> None:
         key = content_hash(a.terms)
         if key in self.in_flight:
             return  # the engine is carrying it: never a second transaction for the same call
+        # the bucketed deadline makes a pass repeated after a restart the same approval, so the engine carries it
+        # once; a call whose twin has already landed is a new one and needs a new approval (a later deadline)
         deadline = (now // DEADLINE_BUCKET_S + 2) * DEADLINE_BUCKET_S
+        if key in self.landed:
+            deadline = now + 2 * DEADLINE_BUCKET_S
         approval = approve(a.terms, self.signer, FEE_CEILING_WEI, deadline, self.approval_key,
                            ruling_id="keeper:" + key[:32])  # fmt: skip
         outcome: dict[str, Any]

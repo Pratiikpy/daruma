@@ -1,0 +1,57 @@
+"""The agent loop's rules (X8a): when the heartbeat is due and what it records after downtime, and when a decision
+opens from the recorder's spread view."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from daruma_core.agent.loop import DEFAULT_INTERVAL_S, VIEW_MAX_AGE_MS, heartbeat_due, heartbeat_interval, trigger
+
+NOW_MS = 1_800_000_000_000
+
+
+def test_the_heartbeat_comes_at_a_third_of_the_timeout() -> None:
+    assert heartbeat_interval(3_600) == 1_200
+    assert heartbeat_interval(0) == DEFAULT_INTERVAL_S
+    assert heartbeat_due(10_000, 10_000 - 1_199, 3_600) == (False, 0)
+    assert heartbeat_due(10_000, 10_000 - 1_200, 3_600) == (True, 0)
+
+
+def test_the_first_heartbeat_is_due_at_once() -> None:
+    assert heartbeat_due(10_000, 0, 3_600) == (True, 0)
+
+
+def test_after_downtime_one_is_sent_and_the_missed_periods_are_counted() -> None:
+    # down for five intervals and a bit: one heartbeat now, four periods recorded as missed
+    assert heartbeat_due(10_000, 10_000 - 5 * 1_200 - 7, 3_600) == (True, 4)
+    assert heartbeat_due(10_000, 10_000 - 2 * 1_200, 3_600) == (True, 1)
+
+
+def _row(action: str, buy: str = "12.5", sell: str = "-30", pool: str = "0xPool") -> dict[str, Any]:
+    return {"pool": pool, "action": action, "edge_buy_bps": buy, "edge_sell_bps": sell}
+
+
+def _view(*rows: dict[str, Any], age_ms: int = 1_000, chain: int = 177) -> dict[str, Any]:
+    return {"atMs": NOW_MS - age_ms, "chainId": chain, "rows": list(rows)}
+
+
+def test_nothing_opens_without_a_fresh_view_of_the_same_chain() -> None:
+    assert trigger(None, 177, NOW_MS) == (None, "no spread view: the recorder has not written one")
+    row, why = trigger(_view(_row("trade"), age_ms=VIEW_MAX_AGE_MS + 1), 177, NOW_MS)
+    assert row is None and "older than its limit" in why
+    row, why = trigger(_view(_row("trade"), chain=133), 177, NOW_MS)
+    assert row is None and "chain 133's" in why
+
+
+def test_nothing_opens_when_no_hypothesis_has_survived() -> None:
+    row, why = trigger(_view(_row("watch"), _row("stand down")), 177, NOW_MS)
+    assert row is None
+    assert why == "no pool's action is trade (stand down, watch): no hypothesis has survived"
+
+
+def test_the_best_buy_opens_and_a_sell_signal_opens_nothing() -> None:
+    row, why = trigger(_view(_row("trade", "5", pool="0xA"), _row("trade", "9.25", pool="0xB")), 177, NOW_MS)
+    assert row is not None and row["pool"] == "0xB"
+    assert why == "0xB: action trade, edge 9.2 bp after costs"
+    row, why = trigger(_view(_row("trade", buy="-40", sell="15")), 177, NOW_MS)
+    assert row is None and "sells" in why
