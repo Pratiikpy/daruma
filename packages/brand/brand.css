@@ -1,0 +1,193 @@
+/* Generated from packages/brand/src/tokens.ts by src/css.ts. Do not edit by hand. */
+
+:root {
+  --dm-font-display: 'Shippori Mincho', 'Noto Serif KR', serif;
+  --dm-font-ui: 'Zen Kaku Gothic New', 'Noto Sans KR', system-ui, sans-serif;
+  --dm-font-figure: 'DM Mono', 'Noto Sans KR', ui-monospace, monospace;
+  --dm-text-xs: 0.75rem;
+  --dm-text-sm: 0.875rem;
+  --dm-text-md: 1rem;
+  --dm-text-lg: 1.2rem;
+  --dm-text-xl: 1.44rem;
+  --dm-text-2xl: 1.728rem;
+  --dm-text-3xl: 2.488rem;
+  --dm-leading-tight: 1.2;
+  --dm-leading-body: 1.55;
+  --dm-space-1: 4px;
+  --dm-space-2: 8px;
+  --dm-space-3: 12px;
+  --dm-space-4: 16px;
+  --dm-space-5: 20px;
+  --dm-space-6: 24px;
+  --dm-space-8: 32px;
+  --dm-space-10: 40px;
+  --dm-space-12: 48px;
+  --dm-space-16: 64px;
+  --dm-radius-doc: 6px;
+  --dm-radius-card: 18px;
+  --dm-radius-control: 12px;
+  --dm-radius-pill: 999px;
+  --dm-shadow-card: 0 1px 0 rgba(31,42,68,.06), 0 6px 18px -10px rgba(31,42,68,.22);
+  --dm-shadow-lifted: 0 2px 0 rgba(31,42,68,.06), 0 14px 30px -14px rgba(31,42,68,.32);
+  --dm-motion-wobble: 900ms;
+  --dm-ease-wobble: cubic-bezier(.34,1.56,.64,1);
+  --dm-motion-stamp: 420ms;
+  --dm-ease-stamp: cubic-bezier(.2,.8,.2,1);
+  --dm-motion-tick: 260ms;
+  --dm-ease-tick: ease-out;
+  --dm-motion-enter: 220ms;
+  --dm-ease-enter: cubic-bezier(.2,.8,.2,1);
+  --dm-max-width: 1240px;
+  --dm-rail: 88px;
+  --dm-gutter: 24px;
+  --dm-touch: 44px;
+  --dm-ground: #FFF6E6;
+  --dm-surface: #FFFDF8;
+  --dm-sunk: #FFF1D6;
+  --dm-ink: #1F2A44;
+  --dm-muted: #4C5670;
+  --dm-line: #E8D9B8;
+  --dm-line-strong: #8F7B52;
+  --dm-accent: #B5261E;
+  --dm-on-accent: #FFF6E6;
+  --dm-accent-ink: #8E1F17;
+  --dm-mascot-body: #C8372D;
+  --dm-ornament: #E0B04A;
+  --dm-gain: #1A5C4A;
+  --dm-loss: #A3241B;
+  --dm-risk: #7A5A12;
+  --dm-allow: #1A5C4A;
+  --dm-refuse: #7B1E3A;
+  --dm-info: #2D4F7C;
+  --dm-focus: #2D4F7C;
+  --dm-gain-tint: #E3F0E9;
+  --dm-loss-tint: #FBE3DF;
+  --dm-risk-tint: #FBEFC9;
+  --dm-refuse-tint: #F6E1E8;
+  --dm-paper: #1F2A44;
+  --dm-on-paper: #FFF6E6;
+  --dm-live: #1A5C4A;
+  --dm-on-live: #FFFFFF;
+}
+
+[data-theme="charm"] {
+  --dm-ground: #FFF6E6;
+  --dm-surface: #FFFDF8;
+  --dm-sunk: #FFF1D6;
+  --dm-ink: #1F2A44;
+  --dm-muted: #4C5670;
+  --dm-line: #E8D9B8;
+  --dm-line-strong: #8F7B52;
+  --dm-accent: #B5261E;
+  --dm-on-accent: #FFF6E6;
+  --dm-accent-ink: #8E1F17;
+  --dm-mascot-body: #C8372D;
+  --dm-ornament: #E0B04A;
+  --dm-gain: #1A5C4A;
+  --dm-loss: #A3241B;
+  --dm-risk: #7A5A12;
+  --dm-allow: #1A5C4A;
+  --dm-refuse: #7B1E3A;
+  --dm-info: #2D4F7C;
+  --dm-focus: #2D4F7C;
+  --dm-gain-tint: #E3F0E9;
+  --dm-loss-tint: #FBE3DF;
+  --dm-risk-tint: #FBEFC9;
+  --dm-refuse-tint: #F6E1E8;
+  --dm-paper: #1F2A44;
+  --dm-on-paper: #FFF6E6;
+  --dm-live: #1A5C4A;
+  --dm-on-live: #FFFFFF;
+}
+
+[data-theme="stationery"] {
+  --dm-ground: #F7F3EA;
+  --dm-surface: #FFFFFF;
+  --dm-sunk: #EFE8D8;
+  --dm-ink: #2B2A28;
+  --dm-muted: #5E5A52;
+  --dm-line: #DDD3BF;
+  --dm-line-strong: #8A8170;
+  --dm-accent: #B8361C;
+  --dm-on-accent: #FFFFFF;
+  --dm-accent-ink: #A3301A;
+  --dm-mascot-body: #D9482B;
+  --dm-ornament: #D9A441;
+  --dm-gain: #2F6B3F;
+  --dm-loss: #B3261E;
+  --dm-risk: #7F5300;
+  --dm-allow: #2F6B3F;
+  --dm-refuse: #7A2E4F;
+  --dm-info: #2C5A8A;
+  --dm-focus: #2C5A8A;
+  --dm-gain-tint: #E4EFE4;
+  --dm-loss-tint: #F8E1DE;
+  --dm-risk-tint: #F6EBCF;
+  --dm-refuse-tint: #F2E2E9;
+  --dm-paper: #2B2A28;
+  --dm-on-paper: #F7F3EA;
+  --dm-live: #2F6B3F;
+  --dm-on-live: #FFFFFF;
+}
+
+[data-theme="pastel"] {
+  --dm-ground: #FFF7EC;
+  --dm-surface: #FFFFFF;
+  --dm-sunk: #FDEFF3;
+  --dm-ink: #2D2A4A;
+  --dm-muted: #5C5878;
+  --dm-line: #F1D9E2;
+  --dm-line-strong: #9A7F8C;
+  --dm-accent: #C93D68;
+  --dm-on-accent: #FFFFFF;
+  --dm-accent-ink: #B02A52;
+  --dm-mascot-body: #FF7A93;
+  --dm-ornament: #FFC857;
+  --dm-gain: #1F6B57;
+  --dm-loss: #B42346;
+  --dm-risk: #7E4F00;
+  --dm-allow: #1F6B57;
+  --dm-refuse: #6D3FA0;
+  --dm-info: #2F5F9E;
+  --dm-focus: #2F5F9E;
+  --dm-gain-tint: #E2F3EC;
+  --dm-loss-tint: #FDE3EA;
+  --dm-risk-tint: #FFF0CC;
+  --dm-refuse-tint: #EEE5F8;
+  --dm-paper: #2D2A4A;
+  --dm-on-paper: #FFF7EC;
+  --dm-live: #1F6B57;
+  --dm-on-live: #FFFFFF;
+}
+
+/* Base: the ground, the figures, focus and reduced motion. */
+html { background: var(--dm-ground); color: var(--dm-ink); font-family: var(--dm-font-ui);
+  line-height: var(--dm-leading-body); -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--dm-ground); }
+/* Two-tone ring: a light band inside the focus colour, so it shows on light grounds, the dark paper banner and the accent strip alike. */
+:focus-visible { outline: 2px solid var(--dm-surface); outline-offset: 0; box-shadow: 0 0 0 5px var(--dm-focus); border-radius: 4px; }
+.dm-figure { font-family: var(--dm-font-figure); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.dm-source { font-family: var(--dm-font-figure); font-size: var(--dm-text-xs); color: var(--dm-muted); }
+.dm-display { font-family: var(--dm-font-display); font-weight: 800; line-height: var(--dm-leading-tight); }
+/* Seigaiha, the blue-ocean wave pattern, drawn in the theme's hairline colour: atmosphere for the page ground only, never
+   behind figures (cards and wells sit on their own flat surfaces). */
+.dm-texture { --dm-wave: color-mix(in srgb, var(--dm-line) 50%, var(--dm-ground)); background-color: var(--dm-ground);
+  background-image: radial-gradient(circle at 50% 100%, transparent 13px, var(--dm-wave) 13px, var(--dm-wave) 14.5px, transparent 14.5px),
+    radial-gradient(circle at 50% 100%, transparent 7px, var(--dm-wave) 7px, var(--dm-wave) 8.5px, transparent 8.5px);
+  background-size: 32px 16px; }
+
+/* The four named motions (tokens.ts MOTION). */
+@keyframes dm-wobble { 0% { transform: rotate(0) } 18% { transform: rotate(-11deg) } 38% { transform: rotate(8deg) }
+  58% { transform: rotate(-4deg) } 78% { transform: rotate(2deg) } 100% { transform: rotate(0) } }
+@keyframes dm-stamp { 0% { transform: scale(1.6) rotate(-14deg); opacity: 0 } 60% { transform: scale(.94) rotate(-8deg); opacity: 1 }
+  100% { transform: scale(1) rotate(-8deg); opacity: 1 } }
+@keyframes dm-tick { from { opacity: .35 } to { opacity: 1 } }
+@keyframes dm-enter { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+.dm-wobble { transform-origin: 50% 92%; animation: dm-wobble var(--dm-motion-wobble) var(--dm-ease-wobble) both; }
+.dm-stamp { animation: dm-stamp var(--dm-motion-stamp) var(--dm-ease-stamp) both; }
+.dm-tick { animation: dm-tick var(--dm-motion-tick) var(--dm-ease-tick) both; }
+.dm-enter { animation: dm-enter var(--dm-motion-enter) var(--dm-ease-enter) both; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important; scroll-behavior: auto !important; }
+}

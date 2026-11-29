@@ -1,0 +1,18 @@
+{
+  "name": "@daruma/brand",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Daruma's brand kit: tokens for three themes, the mascot and its states, the mark, motion and the fixed words in English and Korean.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./brand.css": "./brand.css"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "css": "tsx scripts/write-css.mts",
+    "assets": "tsx scripts/write-assets.mts",
+    "sheet": "tsx scripts/write-sheet.mts"
+  }
+}
