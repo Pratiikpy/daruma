@@ -31,6 +31,8 @@ export interface LiveConfig {
   readonly chainId: number;
   readonly rpcUrl: string;
   readonly vault: Address;
+  /** The vault's ArbExecutor (`DARUMA_ARB`, or the deployment file's `contracts.arb`); null when none is deployed. */
+  readonly arb: Address | null;
 }
 
 /** From the environment, or the deployment file of the chain named there. */
@@ -39,11 +41,15 @@ export function configFromEnv(env: Readonly<Record<string, string | undefined>> 
   const rpcUrl = env.DARUMA_RPC_URL ?? RPC[chainId];
   if (!rpcUrl) throw new Error(`no RPC known for chain ${chainId}: set DARUMA_RPC_URL`);
   let vault = env.DARUMA_VAULT;
+  let arb = env.DARUMA_ARB;
   if (!vault) {
     const file = join(process.cwd(), "..", "deployments", `${chainId}.json`);
-    vault = (JSON.parse(readFileSync(file, "utf8")) as { contracts: { vault: string } }).contracts.vault;
+    const contracts = (JSON.parse(readFileSync(file, "utf8")) as { contracts: { vault: string; arb?: string } })
+      .contracts;
+    vault = contracts.vault;
+    arb ??= contracts.arb;
   }
-  return { chainId, rpcUrl, vault: getAddress(vault) };
+  return { chainId, rpcUrl, vault: getAddress(vault), arb: arb ? getAddress(arb) : null };
 }
 
 /**

@@ -23,6 +23,7 @@ from typing import Any
 from daruma_core.chain.pricing import BPS, mul_div, trade_floor
 from daruma_core.chain.vault import MAX_DEADLINE_AHEAD, Trade, execution_hash
 from daruma_core.hashing import canonical_json
+from daruma_core.kernel.arb import ArbFacts, ArbRuling, arb_facts_hash, arb_terms, rule_arb
 from daruma_core.kernel.kernel import facts_hash
 from daruma_core.kernel.types import Facts, KernelError, Ruling, SimulationStage
 
@@ -240,6 +241,24 @@ def approve_swap(plan: TradePlan, decision_id: int, ruling: Ruling, f: Facts, ke
         },
     }
     return approve(terms, signer_of(f), f.policy.fee_ceiling_wei, plan.deadline, key, ruling.ruling_id)
+
+
+def approve_arb(ruling: ArbRuling, facts: ArbFacts, deadline: int, key: bytes) -> Approval:
+    """An arbitrage's approval, only for a ruling that approved it on exactly these facts: the terms and the fee
+    ceiling are derived here from the facts and the ruling, never taken from the caller (review M4)."""
+    if ruling.facts_hash != arb_facts_hash(facts):
+        raise ApprovalError("the arbitrage's ruling was made on other facts")
+    if not ruling.approved:
+        raise ApprovalError(f"the kernel refused the arbitrage: {ruling.binding}")
+    if rule_arb(facts, ruling.policy).ruling_id != ruling.ruling_id:
+        raise ApprovalError("the arbitrage's ruling does not reproduce from its facts")
+    if not facts.block_time < deadline <= facts.block_time + MAX_ARB_DEADLINE_S:
+        raise ApprovalError(f"an arbitrage's deadline is within {MAX_ARB_DEADLINE_S} s of its block")
+    signer = Signer(chain_id=facts.chain_id, vault=facts.vault, agent=facts.agent)
+    return approve(arb_terms(facts, deadline), signer, ruling.fee_ceiling_wei, deadline, key, ruling.ruling_id)
+
+
+MAX_ARB_DEADLINE_S = 120
 
 
 def signer_of(f: Facts) -> Signer:

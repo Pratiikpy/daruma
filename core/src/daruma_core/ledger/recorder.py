@@ -33,6 +33,7 @@ class Recorder:
 
     def __init__(self, ledger: Ledger) -> None:
         self.ledger = ledger
+        self._last_failure: int | None = None
 
     def _expect(self, seq: int, kind: str, field: str, value: Any) -> None:
         if not 0 <= seq < self.ledger.count() or self.ledger.kind_of(seq) != kind:
@@ -93,13 +94,42 @@ class Recorder:
     def arb_result(self, *, intent_id: str, tx_hash: str, block_hash: str, amount_in: int, asset_amount: int,
                    profit: int, approval_seq: int) -> Entry:  # fmt: skip
         """An arbitrage as the chain shows it: its ``Arbitraged`` event, read from the receipt."""
-        if self.ledger.kind_of(approval_seq) != "approval":
-            raise RecordError(f"entry {approval_seq} is not an approval")
+        self._expect_approval(approval_seq)
         return self.ledger.append(
             "arbResult",
-            {"intentId": intent_id, "txHash": tx_hash, "blockHash": block_hash, "amountIn": amount_in,
-             "assetAmount": asset_amount, "profit": profit, "approval": approval_seq},
+            {"intentId": intent_id, "state": "done", "txHash": tx_hash, "blockHash": block_hash,
+             "amountIn": amount_in, "assetAmount": asset_amount, "profit": profit, "approval": approval_seq},
         )  # fmt: skip
+
+    def arb_failed(self, *, intent_id: str, state: str, reason: str, tx_hash: str | None, at: int,
+                   approval_seq: int) -> Entry:  # fmt: skip
+        """An approved arbitrage that did not complete: reverted on chain, refused, or expired unsent. ``at`` (unix
+        seconds) starts the kernel's cooldown."""
+        self._expect_approval(approval_seq)
+        entry = self.ledger.append(
+            "arbResult",
+            {"intentId": intent_id, "state": state, "reason": reason, "txHash": tx_hash or "", "at": at,
+             "profit": 0, "approval": approval_seq},
+        )  # fmt: skip
+        self._last_failure = max(at, self._last_failure or 0)
+        return entry
+
+    def last_arb_failure(self) -> int:
+        """When the newest failed arbitrage in the record failed (unix seconds), or 0. Read from the record once, then
+        kept as this recorder writes failures."""
+        if self._last_failure is None:
+            self._last_failure = 0
+            for seq in range(self.ledger.count() - 1, -1, -1):
+                if self.ledger.kind_of(seq) == "arbResult":
+                    body = self.ledger.body_of(seq)
+                    if body.get("state") != "done":
+                        self._last_failure = int(body["at"])
+                        break
+        return self._last_failure
+
+    def _expect_approval(self, seq: int) -> None:
+        if not 0 <= seq < self.ledger.count() or self.ledger.kind_of(seq) != "approval":
+            raise RecordError(f"entry {seq} is not an approval")
 
     def approval(self, a: Approval, ruling_seq: int) -> Entry:
         kind = self.ledger.kind_of(ruling_seq) if 0 <= ruling_seq < self.ledger.count() else ""

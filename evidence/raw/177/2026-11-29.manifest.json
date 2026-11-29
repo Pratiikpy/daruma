@@ -1,8 +1,8 @@
 {
   "file": "2026-11-29.jsonl.gz",
-  "sha256": "7fdb53d25de303b2854983f313e4015731d63bccfc31c017ca212c599dd6ddd8",
-  "frames": 59,
-  "gaps": 2,
+  "sha256": "dd4b67c314596e59bff5be0a555c3984b1b63e853128090e6ffa7c78e97a91ae",
+  "frames": 60,
+  "gaps": 3,
   "unreadable": 0,
   "cadenceS": 60,
   "chainId": 177

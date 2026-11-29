@@ -19,9 +19,8 @@ from daruma_core.arbitrage.plan import best_plan
 from daruma_core.chain.reader import Block, ChainError, Reverted, Rpc, call_view, selector
 from daruma_core.chain.v3 import read_pool
 from daruma_core.keeper.runner import GatewayClient, GatewayError
-from daruma_core.kernel.approval import Signer, approve
-from daruma_core.kernel.arb import ArbFacts, ArbPlan, ArbPolicy, ArbRuling, arb_terms, rule_arb
-from daruma_core.kernel.types import Policy
+from daruma_core.kernel.approval import approve_arb
+from daruma_core.kernel.arb import ArbFacts, ArbPlan, ArbPolicy, ArbRuling, rule_arb
 from daruma_core.ledger.recorder import Recorder
 
 WHSK = {177: "0xB210D2120d57b758EE163cFfb43e73728c471Cf1", 133: "0xCA8aAceEC5Db1e91B9Ed3a344bA026c4a2B3ebF6"}
@@ -71,12 +70,16 @@ def calldata(p: ArbPlan, deadline: int) -> bytes:
 def gas_in_quote(rpc: Rpc, chain_id: int, vault: str, quote: str, gas_wei: int, block: int) -> int:
     """``gas_wei`` of native HSK in quote units, at the vault's WHSK pool's price at ``block``."""
     (pool,) = call_view(rpc, vault, "poolOfAsset", ("address",), ("address",), (WHSK[chain_id],), block)
-    return wei_in_quote(rpc, chain_id, str(pool), gas_wei, block)
+    return wei_in_quote(rpc, chain_id, str(pool), gas_wei, block, quote)
 
 
-def wei_in_quote(rpc: Rpc, chain_id: int, whsk_pool: str, wei: int, block: Block) -> int:
-    """``wei`` of native HSK in the quote token, at a WHSK/quote pool's spot price at ``block``."""
+def wei_in_quote(rpc: Rpc, chain_id: int, whsk_pool: str, wei: int, block: Block, quote: str) -> int:
+    """``wei`` of native HSK in the quote token, at a WHSK/quote pool's spot price at ``block``. The pool must pair
+    exactly those two tokens (review L6). Its spot price can be pushed; a push only understates the gas, and the fee
+    ceiling, set from the profit, bounds what that can cost."""
     p = read_pool(rpc, whsk_pool, block, words_each_side=0)
+    if {p.token0.lower(), p.token1.lower()} != {WHSK[chain_id].lower(), quote.lower()}:
+        raise ValueError(f"{whsk_pool} does not pair WHSK with the quote token")
     sq = p.sqrt_price * p.sqrt_price
     if p.token0.lower() == WHSK[chain_id].lower():
         return wei * sq >> 192
@@ -84,7 +87,7 @@ def wei_in_quote(rpc: Rpc, chain_id: int, whsk_pool: str, wei: int, block: Block
 
 
 def build_facts(rpc: Rpc, chain_id: int, vault: str, executor: str, agent: str, plan: ArbPlan, block: int,
-                now: int) -> ArbFacts:  # fmt: skip
+                now: int, last_revert_at: int = 0) -> ArbFacts:  # fmt: skip
     head = rpc.request("eth_getBlockByNumber", [hex(block), False])
     (paused,) = call_view(rpc, vault, "paused", (), ("bool",), (), block)
     (entries,) = call_view(rpc, vault, "entriesPaused", (), ("bool",), (), block)
@@ -111,7 +114,7 @@ def build_facts(rpc: Rpc, chain_id: int, vault: str, executor: str, agent: str, 
         agent_key=str(st[0]), agent_expiry=int(st[1]), mandate_expiry=int(mandate_expiry),
         asset_listed=str(listed).lower() != "0x0000000000000000000000000000000000000000",
         simulated=simulated, simulation_note=note, gas_units=gas, gas_price_wei=gas_price, gas_quote=gas_quote,
-        plan=plan,
+        last_revert_at=last_revert_at, plan=plan,
     )  # fmt: skip
 
 
@@ -133,18 +136,24 @@ def once(
     plan = best_plan(rpc, chain_id, vault, str(quote), block, gas_quote=0, max_in=MAX_IN)
     if plan is None:
         return Pass(block, None)
-    facts = build_facts(rpc, chain_id, vault, executor, agent, plan, block, int(time.time()) if now is None else now)
+    at = int(time.time()) if now is None else now
+    facts = build_facts(rpc, chain_id, vault, executor, agent, plan, block, at, recorder.last_arb_failure())
     ruling = rule_arb(facts, policy)
     facts_seq = recorder.arb_facts(facts).seq
     ruling_seq = recorder.arb_ruling(ruling, facts_seq).seq
     if not ruling.approved:
         return Pass(block, plan, ruling)
     deadline = facts.block_time + DEADLINE_S
-    a = approve(arb_terms(facts, deadline), Signer(chain_id, vault, agent), Policy().fee_ceiling_wei, deadline,
-                approval_key, ruling.ruling_id)  # fmt: skip
+    a = approve_arb(ruling, facts, deadline, approval_key)
     approval_seq = recorder.approval(a, ruling_seq).seq
     intent = str(gateway.submit(a)["intentId"])
-    tx = _wait(gateway, intent)
+    try:
+        tx = _wait(gateway, intent)
+    except ArbFailed as failed:
+        # recorded before it is raised: the next ruling reads it and stands down for the cooldown
+        recorder.arb_failed(intent_id=intent, state=failed.state, reason=str(failed), tx_hash=failed.tx_hash,
+                            at=int(time.time()) if now is None else now, approval_seq=approval_seq)  # fmt: skip
+        raise
     receipt = rpc.request("eth_getTransactionReceipt", [tx])
     log = next((lg for lg in receipt["logs"] if lg["address"].lower() == executor.lower()
                 and lg["topics"][0].lower() == ARBITRAGED), None)  # fmt: skip
@@ -154,6 +163,15 @@ def once(
     recorder.arb_result(intent_id=intent, tx_hash=tx, block_hash=receipt["blockHash"], amount_in=int(amount_in),
                         asset_amount=int(asset_amount), profit=int(profit), approval_seq=approval_seq)  # fmt: skip
     return Pass(block, plan, ruling, intent, tx, int(profit))
+
+
+class ArbFailed(GatewayError):
+    """An approved arbitrage the engine ended without completing it."""
+
+    def __init__(self, message: str, state: str, tx_hash: str | None) -> None:
+        super().__init__(message, retryable=False)
+        self.state = state
+        self.tx_hash = tx_hash
 
 
 def _wait(gw: GatewayClient, intent: str) -> str:
@@ -167,6 +185,7 @@ def _wait(gw: GatewayClient, intent: str) -> str:
             return h
         if state in FAILED:
             reason = gw.intent(intent).get("intent", {}).get("state_reason")
-            raise GatewayError(f"intent {intent} ended {state}: {reason}", retryable=False)
+            raise ArbFailed(f"intent {intent} ended {state}: {reason}", state, gw.tx_hash(intent))
         time.sleep(1)
-    raise GatewayError(f"intent {intent} was not included within {WAIT_S} s", retryable=True)
+    # not seen included: it may still land, so it counts as a failure and starts the cooldown (review L5)
+    raise ArbFailed(f"intent {intent} was not included within {WAIT_S} s", "UNCONFIRMED", gw.tx_hash(intent))

@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, get_args, get_origin, get_type_hints
 
 from daruma_core.hashing import canonical_json, content_hash
-from daruma_core.kernel.arb import ArbFacts, ArbPolicy, rule_arb
+from daruma_core.kernel.arb import ArbFacts, ArbPolicy, arb_terms, rule_arb
 from daruma_core.kernel.kernel import rule
 from daruma_core.kernel.types import Facts, Proposal, Ruling
 from daruma_core.ledger.chain import Entry, read_record
@@ -92,6 +92,8 @@ def facts_from_plain(plain: dict[str, Any]) -> Facts:
 class Report:
     rulings: int = 0
     reproduced: int = 0
+    approvals: int = 0
+    """Arbitrage approvals checked against the ruling and facts they name."""
     differences: list[dict[str, Any]] = field(default_factory=list)
 
     @property
@@ -116,6 +118,12 @@ def replay(entries: list[Entry], since: str = "", until: str = "~", seq: int | N
     for e in entries:
         seq = e.seq
         if not (since <= e.at < until) or (only is not None and e.seq != only):
+            continue
+        if e.kind == "approval" and _names_arb_ruling(e, by_seq):
+            report.approvals += 1
+            bad = _check_arb_approval(e, by_seq)
+            if bad is not None:
+                report.differences.append({"seq": seq, **bad})
             continue
         if e.kind == "arbRuling":
             report.rulings += 1
@@ -151,6 +159,35 @@ def replay(entries: list[Entry], since: str = "", until: str = "~", seq: int | N
     return report
 
 
+def _names_arb_ruling(e: Entry, by_seq: dict[int, Entry]) -> bool:
+    ruling = by_seq.get(int(e.body.get("ruling", -1)))
+    return ruling is not None and ruling.kind == "arbRuling"
+
+
+def _check_arb_approval(e: Entry, by_seq: dict[int, Entry]) -> dict[str, Any] | None:
+    """An arbitrage's approval must name a ruling that approved it, carry that ruling's fee ceiling, and hold exactly
+    the terms its facts give (review M3): a refused plan with an approval, or altered terms, fails here."""
+    a = e.body
+    ruling = by_seq[int(a["ruling"])].body
+    if ruling.get("approved") is not True:
+        return {"why": "an approval names an arbitrage the kernel refused"}
+    if a.get("rulingId") != ruling.get("rulingId"):
+        return {"why": "the approval's ruling id is not its ruling's"}
+    if str(a.get("feeCeilingWei")) != str(ruling.get("feeCeilingWei")):
+        return {"why": "the approval's fee ceiling is not the one its ruling set"}
+    facts_entry = by_seq.get(int(ruling["facts"]))
+    if facts_entry is None or facts_entry.kind != "arbFacts":
+        return {"why": "the approval's ruling names no arbitrage facts"}
+    try:
+        facts = _dataclass(ArbFacts, facts_entry.body["facts"])
+        expected = arb_terms(facts, int(a["deadlineUnix"]))
+    except (ReplayError, KeyError, TypeError, ValueError) as error:
+        return {"why": f"the approval's terms could not be rebuilt: {error}"}
+    if canonical_json(expected) != canonical_json(a.get("terms")):
+        return {"why": "the approval's terms are not the ones its facts give"}
+    return None
+
+
 def _replay_arb(e: Entry, by_seq: dict[int, Entry]) -> dict[str, Any] | None:
     """An arbitrage's ruling made again from the facts it names, under the policy it records; None when it matches."""
     recorded = e.body
@@ -162,6 +199,9 @@ def _replay_arb(e: Entry, by_seq: dict[int, Entry]) -> dict[str, Any] | None:
     try:
         facts = _dataclass(ArbFacts, facts_entry.body["facts"])
         policy = _dataclass(ArbPolicy, recorded["policy"])
+        if policy != ArbPolicy():
+            # a ruling under looser limits would reproduce under them; only the published policy counts (review M3)
+            return {"why": "the arbitrage was ruled under a policy other than the published one"}
         again = rule_arb(facts, policy)
     except (ReplayError, KeyError, TypeError, ValueError) as error:
         return {"why": f"could not be ruled again: {error}"}

@@ -11,7 +11,9 @@ import { CHAINS, explorerAddress, explorerTx } from "../../lib/chains";
 import { VerifyPanel } from "../../client/proof/VerifyPanel";
 import { AttackPanel } from "../../client/proof/AttackPanel";
 import { SayPanel } from "../../client/proof/SayPanel";
+import { ArbSection } from "./ArbSection";
 import { TwinSection } from "./TwinSection";
+import { readArbitrages } from "../../server/arbitrages";
 import { busyLine } from "../../lib/busy";
 import { evidenceDir, readTwin } from "../../server/desk";
 import type { Lang, Theme } from "../../lib/i18n";
@@ -94,6 +96,14 @@ export default async function ProofPage() {
   const l = live();
   const [r, twin] = await Promise.all([readProof(l.client, l.config.vault), readTwin(evidenceDir())]);
   const facts = r.ok ? r.facts : r.last;
+  const executor = l.config.arb;
+  const arb =
+    facts === null || executor === null
+      ? { arbs: null, why: null }
+      : await readArbitrages(l.client, l.config.vault, executor, facts.block).then(
+          (arbs) => ({ arbs, why: null }),
+          (e: unknown) => ({ arbs: null, why: e instanceof Error ? (e.message.split("\n")[0] ?? null) : null }),
+        );
   return (
     <main className="shell limits desk proof">
       <header className="page-head">
@@ -118,6 +128,17 @@ export default async function ProofPage() {
         </p>
       )}
       {facts === null ? null : <Record facts={facts} lang={lang} theme={theme} now={facts.blockTime} />}
+      {facts === null ? null : (
+        <ArbSection
+          chainId={facts.chainId}
+          executor={executor}
+          arbs={arb.arbs}
+          why={arb.why}
+          quoteSymbol={facts.quoteSymbol}
+          quoteDecimals={facts.quoteDecimals}
+          lang={lang}
+        />
+      )}
       <TwinSection view={twin.view} why={twin.why} lang={lang} />
     </main>
   );

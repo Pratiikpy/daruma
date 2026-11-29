@@ -88,7 +88,9 @@ describe("the arbitrage line", () => {
       ...base,
       best: { buy: "HyperIndex", sell: "WoofSwap", asset: "0xB2", amountIn: 78_782, gross: 345 },
     });
-    expect(html).toContain("best is buy on HyperIndex, sell on WoofSwap, 0.078782 USDT in for 0.000345 USDT back");
+    expect(html).toContain(
+      "the best is to buy on HyperIndex and sell on WoofSwap: 0.078782 USDT in returns 0.000345 USDT more",
+    );
     expect(html).toContain("against gas of 0.011996 USDT");
     expect(html).toContain("so the agent stands down");
   });

@@ -122,7 +122,7 @@ def arb_part(rpc: Rpc, chain_id: int, pools: tuple[PoolSpec, ...], at: str, gas_
                 directions.append({"asset": spec.asset, "buy": a.name, "buyPool": a.pool, "sell": b.name,
                                    "sellPool": b.pool, "amountIn": x, "gross": gross})  # fmt: skip
     try:
-        gas_quote = wei_in_quote(rpc, chain_id, pools[0].pool, ARB_GAS_UNITS * gas_price_wei, at)
+        gas_quote = wei_in_quote(rpc, chain_id, pools[0].pool, ARB_GAS_UNITS * gas_price_wei, at, pools[0].quote)
     except (ChainError, Reverted, ValueError) as error:
         missing["gas"] = f"{type(error).__name__}: {error}"
         gas_quote = None

@@ -4,8 +4,8 @@ hash and replayable from the facts it names, as the trade kernel's rulings are.
 An arbitrage through ``ArbExecutor`` never spends the vault's money: it takes the asset on credit and repays inside one
 transaction, or reverts. So the trade kernel's size, exposure and loss gates have nothing to limit. What can still be
 wrong is whether the agent may act at all, whether the facts are fresh, whether the venues are the vault's, whether the
-call would succeed, and whether the profit is worth the gas. Those are the gates here; each reports PASSED or REFUSED
-with its reason, and the arbitrage is approved only when none refuses.
+call would succeed, whether the profit is worth the gas, and whether one just failed. Those are the gates here; each
+reports PASSED or REFUSED with its reason, and the arbitrage is approved only when none refuses.
 """
 
 from __future__ import annotations
@@ -60,14 +60,21 @@ class ArbFacts:
     gas_price_wei: int
     gas_quote: int
     """The gas in quote units: ``gas_units · gas_price_wei`` at the HSKSwap WHSK/USDT pool's price at this block."""
+    last_revert_at: int
+    """When the agent's last arbitrage failed on chain (unix seconds, from the record), or 0 when none has."""
     plan: ArbPlan
 
 
 @dataclass(frozen=True)
 class ArbPolicy:
     max_age_s: int = 30
+    max_fee_ceiling_wei: int = 10**17
+    """The trade kernel's own ceiling (``Policy.fee_ceiling_wei``): an arbitrage never pays more than a trade may."""
     gas_margin_bps: int = 5_000
     """The profit must exceed the gas by half again: a gas estimate is an estimate, and a thin profit is noise."""
+    revert_cooldown_s: int = 600
+    """After an arbitrage fails on chain, none is sent for this long: a gap that vanishes between the ruling and the
+    block (someone took it first) costs gas each time, and a repeat would only pay it again."""
 
 
 @dataclass(frozen=True)
@@ -87,6 +94,9 @@ class ArbRuling:
     """The first refusing gate's reason, or that every gate passed."""
     net: int
     """Quote units after gas: ``gross - gas_quote``."""
+    fee_ceiling_wei: int
+    """The most the agent's engine may pay in fees for it, bumps included: the profit at the ruling's gas price,
+    less the margin, so no replacement fee can turn a completed arbitrage into a loss (review M2)."""
     policy: ArbPolicy
     ruling_id: str
 
@@ -97,6 +107,7 @@ class ArbRuling:
             "approved": self.approved,
             "binding": self.binding,
             "net": self.net,
+            "feeCeilingWei": self.fee_ceiling_wei,
             "policy": asdict(self.policy),
             "rulingId": self.ruling_id,
         }
@@ -137,14 +148,19 @@ def rule_arb(f: ArbFacts, policy: ArbPolicy | None = None) -> ArbRuling:
         ArbVerdict(5, "simulation", f.simulated, f.simulation_note),
         ArbVerdict(6, "edge", plan.gross > need and plan.gross > 0,
                    f"profit {plan.gross} against gas {f.gas_quote} with a {p.gas_margin_bps} bps margin ({need})"),
+        ArbVerdict(7, "cooldown", f.last_revert_at == 0 or f.now - f.last_revert_at >= p.revert_cooldown_s,
+                   "no arbitrage has failed" if f.last_revert_at == 0
+                   else f"the last failed {f.now - f.last_revert_at} s ago, at least {p.revert_cooldown_s} s"),
     )  # fmt: skip
     refused = next((v for v in verdicts if not v.passed), None)
     fh = arb_facts_hash(f)
+    ceiling = fee_ceiling(f, p)
     body = {
         "factsHash": fh,
         "verdicts": [asdict(v) for v in verdicts],
         "approved": refused is None,
         "net": plan.gross - f.gas_quote,
+        "feeCeilingWei": ceiling,
         "policy": asdict(p),
     }
     return ArbRuling(
@@ -153,9 +169,20 @@ def rule_arb(f: ArbFacts, policy: ArbPolicy | None = None) -> ArbRuling:
         approved=refused is None,
         binding=("every gate passes" if refused is None else f"gate {refused.gate} {refused.name}: {refused.reason}"),
         net=plan.gross - f.gas_quote,
+        fee_ceiling_wei=ceiling,
         policy=p,
         ruling_id=content_hash(body),
     )
+
+
+def fee_ceiling(f: ArbFacts, p: ArbPolicy) -> int:
+    """The gross profit in wei of HSK at the ruling's own price (``gas_units · gas_price_wei`` is worth ``gas_quote``),
+    less the margin, never above the kernel's ceiling and never below one wei. With no gas priced there is no rate to
+    convert by, and the arbitrage is refused by its edge gate before any fee matters."""
+    if f.gas_quote <= 0 or f.gas_units <= 0 or f.gas_price_wei <= 0 or f.plan.gross <= 0:
+        return 1
+    wei = f.plan.gross * f.gas_units * f.gas_price_wei * BPS // (f.gas_quote * (BPS + p.gas_margin_bps))
+    return max(1, min(p.max_fee_ceiling_wei, wei))
 
 
 def arb_terms(f: ArbFacts, deadline: int) -> dict[str, Any]:

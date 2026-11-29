@@ -39,3 +39,6 @@ app/tsconfig.tsbuildinfo
 evidence/view/*
 # the twin's view is published on the proof screen and checked against the committed frames (Z6)
 !evidence/view/twin.json
+
+# written by `next dev` for coding agents; not part of the project
+app/AGENTS.md

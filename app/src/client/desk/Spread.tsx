@@ -254,8 +254,8 @@ function Arbitrage({ arb, lang }: { arb: ArbView | null; lang: Lang }) {
     <p className={pays ? "banner" : "empty"} data-testid="arb">
       {head}:{" "}
       {lang === "en"
-        ? `best is buy on ${b.buy}, sell on ${b.sell}, ${usdt(b.amountIn)} USDT in for ${usdt(b.gross)} USDT back above it, against gas of ${gas}. ${pays ? "It clears gas with the kernel's 50% margin: the agent takes it." : "It does not clear gas with the kernel's 50% margin, so the agent stands down."}`
-        : `최선은 ${b.buy}에서 매수, ${b.sell}에서 매도, ${usdt(b.amountIn)} USDT 투입에 ${usdt(b.gross)} USDT 이익, 가스 ${gas}. ${pays ? "커널의 50% 여유를 두고 가스를 넘으므로 에이전트가 실행합니다." : "커널의 50% 여유를 두고 가스를 넘지 못해 에이전트는 대기합니다."}`}
+        ? `the best is to buy on ${b.buy} and sell on ${b.sell}: ${usdt(b.amountIn)} USDT in returns ${usdt(b.gross)} USDT more, against gas of ${gas}. ${pays ? "It clears gas with the kernel's 50% margin: the agent takes it." : "It does not clear gas with the kernel's 50% margin, so the agent stands down."}`
+        : `최선은 ${b.buy}에서 사서 ${b.sell}에서 파는 것: ${usdt(b.amountIn)} USDT를 넣으면 ${usdt(b.gross)} USDT가 더 돌아오고, 가스는 ${gas}. ${pays ? "커널의 50% 여유를 두고 가스를 넘으므로 에이전트가 실행합니다." : "커널의 50% 여유를 두고 가스를 넘지 못해 에이전트는 대기합니다."}`}
     </p>
   );
 }

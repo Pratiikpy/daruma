@@ -9,19 +9,22 @@ and every one of them is written into the record with the decision.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from dataclasses import asdict
 from decimal import Decimal
 from pathlib import Path
 
-from daruma_core.chain.reader import Rpc, call_view
+from daruma_core.arbitrage.run import once as arbitrage_once
+from daruma_core.chain.reader import ChainError, Rpc, call_view
 from daruma_core.deploy.__main__ import _key_file
 from daruma_core.deploy.tool import NETWORKS, Manifest
 from daruma_core.hashing import content_hash
-from daruma_core.keeper.runner import GatewayClient, Keeper
+from daruma_core.keeper.runner import GatewayClient, GatewayError, Keeper
 from daruma_core.kernel.approval import Signer as ApprovalSigner
 from daruma_core.kernel.types import Policy
 from daruma_core.ledger.chain import Ledger, Signer
+from daruma_core.ledger.recorder import Recorder
 from daruma_core.spine.facts import Proposer
 from daruma_core.spine.run import Plan, Spine, SpineError
 
@@ -61,6 +64,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--text", default="Spine test on testnet: a small buy to prove the path end to end. Not a forecast."
     )
+    ap.add_argument("--arb-executor", help="the vault's ArbExecutor; the manifest's contracts.arb when it names one")
+    ap.add_argument("--arb-only", action="store_true", help="one arbitrage pass, without the decision's steps")
     a = ap.parse_args(argv)
     m = Manifest.load(a.manifest).data
     chain = int(m["chainId"])
@@ -85,16 +90,30 @@ def main(argv: list[str] | None = None) -> int:
                   agent_gateway=GatewayClient(a.gateway, token, prefix="/v1"), keeper=keeper, keeper_gateway=keeper_gw,
                   ledger=record, approval_key=bytes.fromhex(_secret(a.approval_key_file, "APPROVAL_KEY")), plan=plan,
                   state_path=a.record / "spine.json", book_block=book_block)  # fmt: skip
+    executor = a.arb_executor or m["contracts"].get("arb")
+    arb_failed = False
     try:
-        step = spine.run()
-    except SpineError as error:
+        if executor:
+            # each cycle weighs the best arbitrage first: it spends nothing of the vault's and settles in one block.
+            # Whatever it meets, the cycle goes on to its heartbeat and decision (review M1): a missed heartbeat
+            # would let the vault's dead-man switch close positions over an optional trade.
+            try:
+                arb = arbitrage_once(rpc, chain, vault, executor, str(agent), Recorder(record),
+                                     bytes.fromhex(_secret(a.approval_key_file, "APPROVAL_KEY")),
+                                     GatewayClient(a.gateway, token, prefix="/v1"))  # fmt: skip
+                print(json.dumps({"arbitrage": arb.summary()}))
+            except Exception as error:
+                arb_failed = True
+                print(json.dumps({"arbitrage failed": f"{type(error).__name__}: {error}"}), file=sys.stderr)
+        step = "arbitrage only" if a.arb_only else spine.run()
+    except (SpineError, GatewayError, ChainError) as error:
         print(f"stopped: {error}", file=sys.stderr)
         return 1
     finally:
         record.close()
         keeper_record.close()
     print(step)
-    return 0
+    return 1 if a.arb_only and arb_failed else 0
 
 
 if __name__ == "__main__":
