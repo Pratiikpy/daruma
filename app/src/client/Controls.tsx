@@ -6,17 +6,10 @@
  * sent without the owner's wallet, and every refusal comes back as one plain sentence.
  */
 import { useMemo, useState, type FormEvent } from "react";
-import {
-  createPublicClient,
-  createWalletClient,
-  custom,
-  defineChain,
-  getAddress,
-  type Address,
-  type EIP1193Provider,
-  type Hex,
-} from "viem";
-import { explainRevert, sentence } from "../lib/controls/errors";
+import { getAddress, type Address, type Hex } from "viem";
+import { sentence } from "../lib/controls/errors";
+import { connect, failure, NO_WALLET, provider, send } from "./wallet";
+import { QueuedChanges } from "./QueuedChanges";
 import { LABEL, read, show } from "../lib/controls/fields";
 import { typedData, type Field, type Mandate, type SignTarget } from "../lib/controls/mandate";
 import { mandateProposal, waitText, type Bilingual, type Proposal, type VaultState } from "../lib/controls/proposal";
@@ -60,39 +53,9 @@ const T = {
   },
   txRoute: { en: "Your wallet sends one transaction to the vault.", ko: "지갑이 금고에 거래 하나를 보냅니다." },
   looser: { en: "looser", ko: "완화" },
-  noWallet: {
-    en: "No wallet was found in this browser. Open this page in a wallet's browser or install one. Nothing was sent.",
-    ko: "이 브라우저에서 지갑을 찾지 못했습니다. 지갑 브라우저에서 열거나 지갑을 설치하세요. 아무것도 보내지 않았습니다.",
-  },
 } as const;
 
 const bi = (en: string, ko: string): Bilingual => ({ en, ko });
-
-function ethereum(): EIP1193Provider | null {
-  return (globalThis as { ethereum?: EIP1193Provider }).ethereum ?? null;
-}
-
-/** Revert data anywhere in a viem error chain. */
-function revertData(e: unknown): Hex | null {
-  let cur: unknown = e;
-  for (let i = 0; i < 10 && cur !== null && typeof cur === "object"; i++) {
-    const d = (cur as { data?: unknown }).data;
-    if (typeof d === "string" && /^0x[0-9a-f]{8}/i.test(d)) return d as Hex;
-    if (d !== null && typeof d === "object" && typeof (d as { data?: unknown }).data === "string")
-      return (d as { data: Hex }).data;
-    cur = (cur as { cause?: unknown }).cause;
-  }
-  return null;
-}
-
-function userRejected(e: unknown): boolean {
-  let cur: unknown = e;
-  for (let i = 0; i < 10 && cur !== null && typeof cur === "object"; i++) {
-    if ((cur as { code?: unknown }).code === 4001) return true;
-    cur = (cur as { cause?: unknown }).cause;
-  }
-  return false;
-}
 
 export function Controls() {
   const [text, setText] = useState("");
@@ -100,6 +63,8 @@ export function Controls() {
   const [got, setGot] = useState<Proposed | null>(null);
   const [edits, setEdits] = useState<Partial<Record<Field, string>>>({});
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  // bumped after any change the owner makes, so the queued list reads the vault again
+  const [changed, setChanged] = useState(0);
   const lang: Lang = got?.lang ?? (/[가-힣]/.test(text) ? "ko" : "en");
 
   // the proposal again with the owner's adjustments: the same rules, so the route and the notes follow the numbers
@@ -171,34 +136,17 @@ export function Controls() {
 
   async function onApprove() {
     if (got === null || current === null || !current.ok) return;
-    const provider = ethereum();
-    if (provider === null) return setPhase({ kind: "failed", what: T.noWallet });
+    if (provider() === null) return setPhase({ kind: "failed", what: NO_WALLET });
+    const ctx = { quoteDecimals: got.state.quoteDecimals, quoteSymbol: got.state.quoteSymbol };
     try {
       setPhase({ kind: "working", what: bi("Asking your wallet…", "지갑에 요청하는 중…") });
-      const wallet = createWalletClient({ transport: custom(provider) });
-      const [account] = await wallet.requestAddresses();
-      if (account === undefined || getAddress(account) !== got.owner) {
-        return setPhase({
-          kind: "failed",
-          what: bi(
-            `The connected wallet ${account ?? "(none)"} is not this vault's owner (${got.owner}). Nothing was sent.`,
-            `연결된 지갑 ${account ?? "(없음)"}은 이 금고의 소유자(${got.owner})가 아닙니다. 아무것도 보내지 않았습니다.`,
-          ),
-        });
-      }
-      if ((await wallet.getChainId()) !== got.sign.chainId) {
-        await wallet.switchChain({ id: got.sign.chainId });
-      }
-      const chain = defineChain({
-        id: got.sign.chainId,
-        name: `HSK Chain ${got.sign.chainId}`,
-        nativeCurrency: { name: "HSK", symbol: "HSK", decimals: 18 },
-        rpcUrls: { default: { http: [] } },
-      });
-      const pub = createPublicClient({ transport: custom(provider) });
-      const ctx = { quoteDecimals: got.state.quoteDecimals, quoteSymbol: got.state.quoteSymbol };
+      const c = await connect(got.sign.chainId, got.owner);
+      if ("en" in c) return setPhase({ kind: "failed", what: c });
       if (current.route.kind === "sign") {
-        const signature = await wallet.signTypedData({ account, ...typedData(current.route.mandate, got.sign) });
+        const signature = await c.wallet.signTypedData({
+          account: c.account,
+          ...typedData(current.route.mandate, got.sign),
+        });
         setPhase({ kind: "working", what: bi("Signed. Sending it to the chain…", "서명했습니다. 체인에 보내는 중…") });
         const res = await fetch("/api/controls/relay", {
           method: "POST",
@@ -219,49 +167,14 @@ export function Controls() {
       }
       const call = walletCall(current.route, got.sign.vault);
       if (call === null) return;
-      // the vault's answer first, so a refusal is explained before anything is signed
-      try {
-        await pub.call({ account, to: call.to, data: call.data });
-      } catch (e) {
-        const d = revertData(e);
-        return setPhase({
-          kind: "failed",
-          what: d
-            ? explainRevert(d, ctx)
-            : bi("The vault would refuse this. Nothing was sent.", "금고가 거부합니다. 아무것도 보내지 않았습니다."),
-        });
-      }
-      const hash = await wallet.sendTransaction({ account, chain, to: call.to, data: call.data });
-      setPhase({ kind: "working", what: bi("Sent. Waiting for the block…", "보냈습니다. 블록을 기다리는 중…") });
-      const r = await pub.waitForTransactionReceipt({ hash });
-      if (r.status !== "success")
-        return setPhase({
-          kind: "failed",
-          what: bi(
-            "The transaction was included but reverted; nothing changed.",
-            "거래가 포함됐지만 되돌려졌습니다. 바뀐 것은 없습니다.",
-          ),
-        });
-      setPhase({ kind: "done", what: doneText(current, got.state), tx: hash });
+      const out = await send(c, call, ctx, () =>
+        setPhase({ kind: "working", what: bi("Sent. Waiting for the block…", "보냈습니다. 블록을 기다리는 중…") }),
+      );
+      if (!out.ok) return setPhase({ kind: "failed", what: out.why });
+      setPhase({ kind: "done", what: doneText(current, got.state), tx: out.tx });
+      setChanged((n) => n + 1);
     } catch (e) {
-      if (userRejected(e))
-        return setPhase({
-          kind: "failed",
-          what: bi(
-            "You declined in your wallet. Nothing was sent.",
-            "지갑에서 거절했습니다. 아무것도 보내지 않았습니다.",
-          ),
-        });
-      const d = revertData(e);
-      setPhase({
-        kind: "failed",
-        what: d
-          ? explainRevert(d, { quoteDecimals: got.state.quoteDecimals, quoteSymbol: got.state.quoteSymbol })
-          : bi(
-              `Your wallet reported: ${(e as Error).message.split("\n")[0]}`,
-              `지갑이 알려 온 내용: ${(e as Error).message.split("\n")[0]}`,
-            ),
-      });
+      setPhase({ kind: "failed", what: failure(e, ctx) });
     }
   }
 
@@ -272,6 +185,7 @@ export function Controls() {
       if (!res.ok) continue;
       const s = (await res.json()) as { state: string; reason: string | null; txHash: Hex | null };
       if (["INCLUDED", "SAFE", "FINAL"].includes(s.state)) {
+        setChanged((n) => n + 1);
         return setPhase({
           kind: "done",
           what: doneText(current as Extract<Proposal, { ok: true }>, (got as Proposed).state),
@@ -404,6 +318,8 @@ export function Controls() {
           {phase.kind === "done" && phase.tx && <span className="dm-source"> · tx {phase.tx.slice(0, 10)}…</span>}
         </p>
       )}
+
+      <QueuedChanges lang={lang} refresh={changed} />
     </section>
   );
 }

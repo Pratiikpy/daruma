@@ -326,3 +326,46 @@ h1 {
 .changes td.dm-figure {
   white-space: nowrap;
 }
+
+/* Changes queued on the vault: each with what it changes, when it can be applied, and its two actions. */
+.queued {
+  display: grid;
+  gap: var(--dm-space-3);
+  border-top: 1px solid var(--dm-line);
+  padding-top: var(--dm-space-4);
+}
+.queued h3 {
+  margin: 0;
+  font-size: var(--dm-text-md);
+}
+.queued-item {
+  border: 1px solid var(--dm-line-strong);
+  border-radius: var(--dm-radius-doc);
+  background: var(--dm-ground);
+  padding: var(--dm-space-4);
+  display: grid;
+  gap: var(--dm-space-2);
+}
+.queued-item p {
+  margin: 0;
+}
+.queued-what {
+  font-weight: 700;
+}
+.queued-changes {
+  margin: 0;
+  padding-left: 1.1em;
+  display: grid;
+  gap: var(--dm-space-1);
+}
+.queued-state {
+  color: var(--dm-muted);
+  font-size: var(--dm-text-sm);
+}
+.queued-item.ready .queued-state {
+  color: var(--dm-allow);
+}
+.queued-item.expired .queued-state,
+.queued-item.superseded .queued-state {
+  color: var(--dm-risk);
+}

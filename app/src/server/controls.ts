@@ -7,6 +7,7 @@ import { mandateVaultAbi } from "@daruma/abi";
 import { erc20Abi, getAddress, type Address, type PublicClient } from "viem";
 import type { Mandate } from "../lib/controls/mandate";
 import type { AssetState, VaultState } from "../lib/controls/proposal";
+import type { QueuedFacts } from "../lib/controls/queued";
 
 export interface ControlFacts extends VaultState {
   readonly chainId: number;
@@ -15,12 +16,14 @@ export interface ControlFacts extends VaultState {
   readonly sigNonce: bigint;
   readonly block: bigint;
   readonly blockTime: number;
+  /** The queued loosening and the queued pool in full, for the queued-changes list. */
+  readonly pending: Omit<QueuedFacts, "now" | "mandate">;
 }
 
 export async function readControlFacts(client: PublicClient, vault: Address, block?: bigint): Promise<ControlFacts> {
   const blockNumber = block ?? (await client.getBlockNumber());
   const v = { address: getAddress(vault), abi: mandateVaultAbi, blockNumber } as const;
-  const [header, chainId, quote, poolCount, nav, entriesPaused, mandate, queued, owner, sigNonce, loosenDelay] =
+  const [header, chainId, quote, poolCount, nav, entriesPaused, mandate, queued, owner, sigNonce, loosenDelay, pool] =
     await Promise.all([
       client.getBlock({ blockNumber }),
       client.getChainId(),
@@ -33,6 +36,7 @@ export async function readControlFacts(client: PublicClient, vault: Address, blo
       client.readContract({ ...v, functionName: "owner" }),
       client.readContract({ ...v, functionName: "sigNonce" }),
       client.readContract({ ...v, functionName: "LOOSEN_DELAY" }),
+      client.readContract({ ...v, functionName: "pendingPoolState" }),
     ]);
   const erc = (address: Address) => ({ address, abi: erc20Abi, blockNumber }) as const;
   const [quoteSymbol, quoteDecimals] = await Promise.all([
@@ -53,6 +57,8 @@ export async function readControlFacts(client: PublicClient, vault: Address, blo
     });
   }
   const [pending, loosenAt] = queued;
+  const [pendingPool, pendingMinLiquidity, poolAt] = pool;
+  const poolSymbol = poolAt === 0n ? null : (assets.find((a) => a.pool === getAddress(pendingPool))?.symbol ?? null);
   return {
     chainId,
     vault: v.address,
@@ -68,5 +74,17 @@ export async function readControlFacts(client: PublicClient, vault: Address, blo
     loosenDelay: Number(loosenDelay),
     queued: loosenAt === 0n ? null : { version: pending.version, at: Number(loosenAt) },
     entriesPaused,
+    pending: {
+      queuedMandate: loosenAt === 0n ? null : { mandate: pending as Mandate, at: Number(loosenAt) },
+      queuedPool:
+        poolAt === 0n
+          ? null
+          : {
+              pool: getAddress(pendingPool),
+              symbol: poolSymbol,
+              minLiquidity: pendingMinLiquidity,
+              at: Number(poolAt),
+            },
+    },
   };
 }
