@@ -6,7 +6,7 @@
  * vault, each after a one-line confirmation; Resume is the owner's. Below it, at most one banner, in order of
  * priority. Rendered by the server first, then kept live by the page's one stream.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getAddress, stringToHex, type Address } from "viem";
 import { encodeFunctionData } from "viem";
 import { mandateVaultAbi } from "@daruma/abi";
@@ -54,6 +54,13 @@ export function StatusStrip({ lang, serverNow }: { lang: Lang; serverNow: number
   const [asking, setAsking] = useState<Act | null>(null);
   const [result, setResult] = useState<{ ok: boolean; text: Bilingual } | null>(null);
   const [busy, setBusy] = useState(false);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const openerRef = useRef<HTMLButtonElement | null>(null);
+  // the confirmation takes the keyboard's focus when it opens, and gives it back when it closes
+  useEffect(() => {
+    if (asking !== null) confirmRef.current?.focus();
+    else openerRef.current?.focus();
+  }, [asking]);
   useEffect(() => {
     const t = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
     return () => clearInterval(t);
@@ -83,6 +90,12 @@ export function StatusStrip({ lang, serverNow }: { lang: Lang; serverNow: number
   const entries = s.entriesPaused;
   const limits = limitsLine(live, lang);
   const banner = bannerOf(live, now);
+
+  const ask = (a: Act, e: { currentTarget: HTMLButtonElement }) => {
+    openerRef.current = e.currentTarget;
+    setResult(null);
+    setAsking(a);
+  };
 
   async function act(a: Act) {
     if (card === null) return;
@@ -132,15 +145,15 @@ export function StatusStrip({ lang, serverNow }: { lang: Lang; serverNow: number
         <span className={`agent ${beat.kind === "alive" ? "alive" : "stopped"}`}>{heartbeatText(beat, lang)}</span>
         <span className="spacer" />
         {halted || entries ? (
-          <button type="button" onClick={() => setAsking("resume")} disabled={busy}>
+          <button type="button" onClick={(e) => ask("resume", e)} disabled={busy}>
             {T.resume[lang]}
           </button>
         ) : (
           <>
-            <button type="button" className="pause" onClick={() => setAsking("pause")} disabled={busy}>
+            <button type="button" className="pause" onClick={(e) => ask("pause", e)} disabled={busy}>
               {T.pause[lang]}
             </button>
-            <button type="button" className="halt" onClick={() => setAsking("halt")} disabled={busy}>
+            <button type="button" className="halt" onClick={(e) => ask("halt", e)} disabled={busy}>
               {T.halt[lang]}
             </button>
           </>
@@ -153,17 +166,24 @@ export function StatusStrip({ lang, serverNow }: { lang: Lang; serverNow: number
           <span aria-hidden="true">▾</span>
         </summary>
         {halted || entries ? null : (
-          <button type="button" onClick={() => setAsking("pause")} disabled={busy}>
+          <button type="button" onClick={(e) => ask("pause", e)} disabled={busy}>
             {T.pause[lang]}
           </button>
         )}
       </details>
       {asking !== null && (
-        <div className="confirm" role="alertdialog" aria-label={T[asking][lang]}>
+        <div
+          className="confirm"
+          role="alertdialog"
+          aria-label={T[asking][lang]}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !busy) setAsking(null);
+          }}
+        >
           <span>
             {(asking === "pause" ? T.confirmPause : asking === "halt" ? T.confirmHalt : T.confirmResume)[lang]}
           </span>
-          <button type="button" className="primary" onClick={() => void act(asking)} disabled={busy}>
+          <button ref={confirmRef} type="button" className="primary" onClick={() => void act(asking)} disabled={busy}>
             {busy ? T.sending[lang] : T[asking][lang]}
           </button>
           <button type="button" onClick={() => (setAsking(null), setResult(null))} disabled={busy}>
