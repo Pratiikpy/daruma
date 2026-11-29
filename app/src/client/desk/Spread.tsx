@@ -84,6 +84,23 @@ export function Spread({
       ) : (
         <>
           {view.registry.verified ? null : <p className="banner risk">{T.noVerdicts[lang]}</p>}
+          {(() => {
+            if (view.rows.length === 0 || view.rows.some((r) => r.action !== "stand down")) return null;
+            const widest = [...view.rows].sort(
+              (a, b) => Math.abs(Number(b.premium_bps)) - Math.abs(Number(a.premium_bps)),
+            )[0];
+            if (widest === undefined) return null;
+            const gap = Math.abs(Number(widest.premium_bps)).toFixed(0);
+            const cost = Number(widest.round_trip_bps).toFixed(0);
+            const name = `${ASSET_OF[s(widest.world)] ?? s(widest.world)} / USDT`;
+            return (
+              <p className="empty">
+                {lang === "en"
+                  ? `No gap is larger than the cost of trading it. The largest is ${name}: ${gap} bp against a round trip of ${cost} bp.`
+                  : `거래 비용보다 큰 가격 차이가 없습니다. 가장 큰 것은 ${name}: 왕복 비용 ${cost}bp 대비 ${gap}bp.`}
+              </p>
+            );
+          })()}
           <div
             className="table-wrap"
             // a table wider than a phone scrolls sideways; the keyboard must reach it too

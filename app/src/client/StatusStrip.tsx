@@ -12,6 +12,7 @@ import { encodeFunctionData } from "viem";
 import { mandateVaultAbi } from "@daruma/abi";
 import type { Bilingual, Lang } from "../lib/i18n";
 import { ago, banner as bannerOf, heartbeat, heartbeatText, limitsLine } from "../lib/strip";
+import { STRIP_EVENT } from "../lib/chat/commands";
 import { useLive } from "./LiveProvider";
 import { connect, failure, ownerOnly, ownerOrGuardian, send, type Connected } from "./wallet";
 
@@ -82,6 +83,19 @@ export function StatusStrip({ lang, serverNow }: { lang: Lang; serverNow: number
   useEffect(() => {
     const t = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
     return () => clearInterval(t);
+  }, []);
+  // the chat's /pause, /resume and /halt open this same confirmation: nothing is sent without it
+  useEffect(() => {
+    const open = (e: Event) => {
+      const act = (e as CustomEvent<{ act?: string }>).detail?.act;
+      if (act !== "pause" && act !== "halt" && act !== "resume") return;
+      openerRef.current = document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
+      setResult(null);
+      setAsking(act);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    window.addEventListener(STRIP_EVENT, open);
+    return () => window.removeEventListener(STRIP_EVENT, open);
   }, []);
   // a success note gives way after a while; the strip and banner already show the new state. Failures stay.
   useEffect(() => {

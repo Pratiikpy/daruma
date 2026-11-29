@@ -21,8 +21,8 @@ const T = {
     "에이전트가 하는 모든 일을 체인과 그 기록에서 읽어 보여 줍니다.",
   ),
   failed: bi(
-    "Could not read the desk from HSK Chain just now. The last reading is shown.",
-    "지금 HSK Chain에서 데스크를 읽지 못했습니다. 마지막으로 읽은 내용을 보여 줍니다.",
+    "Could not read balances from HSK Chain. The last known values are shown, as of block {block}.",
+    "HSK Chain에서 잔고를 읽지 못했습니다. 블록 {block} 기준의 마지막 값을 보여 줍니다.",
   ),
   none: bi(
     "Could not read the desk from HSK Chain, and there is nothing read before to show. Your funds and limits are unaffected.",
@@ -70,7 +70,9 @@ export function DeskView({
       </header>
       {error === null ? null : (
         <p className="banner refuse" role="alert">
-          {(facts === null ? T.none : T.failed)[lang]}{" "}
+          {facts === null
+            ? T.none[lang]
+            : T.failed[lang].replace("{block}", Number(facts.card.block).toLocaleString("en-US"))}{" "}
           <button type="button" onClick={refresh}>
             {T.retry[lang]}
           </button>
@@ -88,7 +90,7 @@ export function DeskView({
             nowMs={serverNow * 1_000}
             staleMs={spreadStaleMs}
           />
-          <Feed f={facts} lang={lang} now={serverNow} />
+          <Feed f={facts} lang={lang} now={serverNow} onRetry={refresh} />
         </>
       )}
     </>

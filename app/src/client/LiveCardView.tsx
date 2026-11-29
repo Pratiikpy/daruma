@@ -87,9 +87,55 @@ function useNow(serverNow: number): number {
   return now;
 }
 
-export function LiveCardView({ serverNow, lang = "en" }: { serverNow: number; lang?: Lang }) {
+/** The fold is remembered on this device only; a private window or blocked storage simply starts at the default. */
+const FOLD_KEY = "daruma.liveCard.folded";
+
+function readFold(): boolean | null {
+  try {
+    const v = window.localStorage.getItem(FOLD_KEY);
+    return v === null ? null : v === "1";
+  } catch {
+    return null;
+  }
+}
+
+function writeFold(folded: boolean): void {
+  try {
+    window.localStorage.setItem(FOLD_KEY, folded ? "1" : "0");
+  } catch {
+    // storage refused: the fold lasts for this page only
+  }
+}
+
+/** A reading older than this, or a stream that is not live, greys the figures and says how old they are. */
+const STALE_AFTER_S = 30;
+
+/**
+ * `pinned` keeps the card at the top of the conversation as it scrolls, and lets it fold to one line: open on a desktop
+ * and folded on a phone by default (PRODUCT 4.10), the choice remembered on this device.
+ */
+export function LiveCardView({
+  serverNow,
+  lang = "en",
+  pinned = false,
+}: {
+  serverNow: number;
+  lang?: Lang;
+  pinned?: boolean;
+}) {
   const { card, status, error } = useLive();
   const now = useNow(serverNow);
+  // undefined until the browser says what to show: the server renders the card open
+  const [folded, setFolded] = useState<boolean | undefined>(undefined);
+  useEffect(() => {
+    if (!pinned) return;
+    setFolded(readFold() ?? window.matchMedia("(max-width: 759px)").matches);
+  }, [pinned]);
+  const toggle = () => {
+    const next = !(folded ?? false);
+    setFolded(next);
+    writeFold(next);
+  };
   if (!card) {
     return (
       <section className="card live-card" aria-busy="true" aria-label={T.card[lang]}>
@@ -100,6 +146,15 @@ export function LiveCardView({ serverNow, lang = "en" }: { serverNow: number; la
   const q = card.quoteDecimals;
   const sym = card.quoteSymbol;
   const age = Math.max(0, now - card.blockTime);
+  const stale = status !== "live" || error !== null || age > STALE_AFTER_S;
+  const readAt = new Date(card.blockTime * 1_000).toISOString().slice(11, 19);
+  const todayLine =
+    card.today === null
+      ? lang === "en"
+        ? "today not yet valued"
+        : "오늘 아직 평가 전"
+      : `${big(card.today) > 0n ? "▲" : big(card.today) < 0n ? "▼" : "◇"} ${formatUnits(big(card.today) < 0n ? -big(card.today) : big(card.today), q)} ${lang === "en" ? "today" : "오늘"}`;
+  const isFolded = pinned && folded === true;
   const state =
     card.state === "trading"
       ? T.trading
@@ -111,109 +166,143 @@ export function LiveCardView({ serverNow, lang = "en" }: { serverNow: number; la
             ? T.agentStopped
             : T.expired;
   return (
-    <section className="card live-card" aria-label={T.card[lang]} aria-live="polite">
-      <header className="live-head">
-        <span className={`stream ${status}`}>{T[status][lang]}</span>
-        <span className="dm-source">
-          {T.chain[lang]} {card.chainId} · {T.block[lang]} {Number(card.block).toLocaleString("en-US")} · {age}{" "}
-          {T.ago[lang]}
-        </span>
-        {error ? (
-          <span className="dm-source stale">
-            {T.failed[lang]} {error}
+    <section
+      className={`card live-card${pinned ? " pinned" : ""}${stale ? " is-stale" : ""}${isFolded ? " folded" : ""}`}
+      aria-label={T.card[lang]}
+      aria-live="polite"
+    >
+      {pinned ? (
+        <button type="button" className="fold" aria-expanded={!isFolded} onClick={toggle}>
+          <span className="dm-figure">
+            {formatUnits(big(card.equityAtPool), q)} {sym} · {todayLine}
           </span>
-        ) : null}
-      </header>
-      <div className="equity">
-        <div>
-          <span className="label">{T.atPool[lang]}</span>
-          <span className="dm-figure big">
-            {formatUnits(big(card.equityAtPool), q)} {sym}
+          <span aria-hidden="true">{isFolded ? "▾" : "▴"}</span>
+          <span className="sr-only">
+            {isFolded
+              ? lang === "en"
+                ? "Show the card"
+                : "카드 펼치기"
+              : lang === "en"
+                ? "Fold the card"
+                : "카드 접기"}
           </span>
-        </div>
-        <div>
-          <span className="label">{T.atWorld[lang]}</span>
-          <span className="dm-figure big">
-            {card.equityAtWorld === null ? T.notFresh[lang] : `${formatUnits(big(card.equityAtWorld), q)} ${sym}`}
-          </span>
-        </div>
-        <div>
-          <span className="label">{T.today[lang]}</span>
-          {card.today === null ? (
-            <span className="note">{card.todayNote?.[lang]}</span>
-          ) : (
-            <>
-              <Signed value={card.today} decimals={q} symbol={sym} lang={lang} />
-              <span className="dm-source">{T.twap[lang]}</span>
-            </>
-          )}
-        </div>
-      </div>
-      {card.marksLine === null ? null : <p className="marks">{card.marksLine[lang]}</p>}
-      {card.positions.length === 0 ? (
-        <p className="empty">
-          {T.noPositions[lang]} {formatUnits(big(card.cash), q)} {sym}.
+        </button>
+      ) : null}
+      {stale ? (
+        <p className="dm-source stale-note" role="status">
+          {status === "live"
+            ? lang === "en"
+              ? `Behind: this block was read ${age} s ago.`
+              : `지연: 이 블록은 ${age}초 전에 읽었습니다.`
+            : lang === "en"
+              ? `Disconnected: last read ${readAt} UTC.`
+              : `연결 끊김: 마지막 읽기 ${readAt} UTC.`}
         </p>
-      ) : (
-        <table className="positions">
-          <thead>
-            <tr>
-              <th>{T.asset[lang]}</th>
-              <th className="r">{T.held[lang]}</th>
-              <th className="r">{T.paid[lang]}</th>
-              <th className="r">{T.poolPrice[lang]}</th>
-              <th className="r">{T.worldPrice[lang]}</th>
-              <th className="r">{T.openPool[lang]}</th>
-              <th className="r">{T.openWorld[lang]}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {card.positions.map((p) => (
-              <tr key={p.asset}>
-                <td>{p.symbol}</td>
-                <td className="r dm-figure">{formatUnits(big(p.qty), p.assetDecimals, 4)}</td>
-                <td className="r dm-figure">{formatUnits(big(p.cost), q)}</td>
-                <td className="r dm-figure">{formatPrice(price(p.poolPrice), p.assetDecimals, q)}</td>
-                <td className="r dm-figure">
-                  {p.worldPrice ? formatPrice(price(p.worldPrice), p.assetDecimals, q) : T.stale[lang]}
-                </td>
-                <td className="r">
-                  <Signed value={p.atPool.pnl} decimals={q} symbol={sym} lang={lang} />
-                </td>
-                <td className="r">
-                  {p.atWorld ? <Signed value={p.atWorld.pnl} decimals={q} symbol={sym} lang={lang} /> : "—"}
-                </td>
+      ) : null}
+      <div className="live-body" hidden={isFolded}>
+        <header className="live-head">
+          <span className={`stream ${status}`}>{T[status][lang]}</span>
+          <span className="dm-source">
+            {T.chain[lang]} {card.chainId} · {T.block[lang]} {Number(card.block).toLocaleString("en-US")} · {age}{" "}
+            {T.ago[lang]}
+          </span>
+          {error ? (
+            <span className="dm-source stale">
+              {T.failed[lang]} {error}
+            </span>
+          ) : null}
+        </header>
+        <div className="equity">
+          <div>
+            <span className="label">{T.atPool[lang]}</span>
+            <span className="dm-figure big">
+              {formatUnits(big(card.equityAtPool), q)} {sym}
+            </span>
+          </div>
+          <div>
+            <span className="label">{T.atWorld[lang]}</span>
+            <span className="dm-figure big">
+              {card.equityAtWorld === null ? T.notFresh[lang] : `${formatUnits(big(card.equityAtWorld), q)} ${sym}`}
+            </span>
+          </div>
+          <div>
+            <span className="label">{T.today[lang]}</span>
+            {card.today === null ? (
+              <span className="note">{card.todayNote?.[lang]}</span>
+            ) : (
+              <>
+                <Signed value={card.today} decimals={q} symbol={sym} lang={lang} />
+                <span className="dm-source">{T.twap[lang]}</span>
+              </>
+            )}
+          </div>
+        </div>
+        {card.marksLine === null ? null : <p className="marks">{card.marksLine[lang]}</p>}
+        {card.positions.length === 0 ? (
+          <p className="empty">
+            {T.noPositions[lang]} {formatUnits(big(card.cash), q)} {sym}.
+          </p>
+        ) : (
+          <table className="positions">
+            <thead>
+              <tr>
+                <th>{T.asset[lang]}</th>
+                <th className="r">{T.held[lang]}</th>
+                <th className="r">{T.paid[lang]}</th>
+                <th className="r">{T.poolPrice[lang]}</th>
+                <th className="r">{T.worldPrice[lang]}</th>
+                <th className="r">{T.openPool[lang]}</th>
+                <th className="r">{T.openWorld[lang]}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <ul className="meters" aria-label={T.meters[lang]}>
-        {card.meters.map((m) => {
-          const used = big(m.used);
-          const limit = big(m.limit);
-          const share = limit > 0n ? Number((used * 1000n) / limit) / 10 : 0;
-          const count = m.label === "trades today";
-          return (
-            <li key={m.label}>
-              <span className="label">{METER[m.label]?.[lang] ?? m.label}</span>
-              <span className="dm-figure">
-                {count
-                  ? `${used} ${T.of[lang]} ${limit}`
-                  : `${formatUnits(used, q)} ${T.of[lang]} ${formatUnits(limit, q)} ${sym}`}
-              </span>
-              <span className={`bar ${share >= 80 ? "near" : ""}`} aria-hidden="true">
-                <i style={{ width: `${Math.min(100, share)}%` }} />
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-      <footer className="dm-source">
-        {state[lang]}
-        {card.ladderStep > 0 ? ` · ${T.ladder[lang]} ${card.ladderStep}` : ""} · {T.readFrom[lang]}{" "}
-        {card.vault.slice(0, 6)}…{card.vault.slice(-4)}
-      </footer>
+            </thead>
+            <tbody>
+              {card.positions.map((p) => (
+                <tr key={p.asset}>
+                  <td>{p.symbol}</td>
+                  <td className="r dm-figure">{formatUnits(big(p.qty), p.assetDecimals, 4)}</td>
+                  <td className="r dm-figure">{formatUnits(big(p.cost), q)}</td>
+                  <td className="r dm-figure">{formatPrice(price(p.poolPrice), p.assetDecimals, q)}</td>
+                  <td className="r dm-figure">
+                    {p.worldPrice ? formatPrice(price(p.worldPrice), p.assetDecimals, q) : T.stale[lang]}
+                  </td>
+                  <td className="r">
+                    <Signed value={p.atPool.pnl} decimals={q} symbol={sym} lang={lang} />
+                  </td>
+                  <td className="r">
+                    {p.atWorld ? <Signed value={p.atWorld.pnl} decimals={q} symbol={sym} lang={lang} /> : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <ul className="meters" aria-label={T.meters[lang]}>
+          {card.meters.map((m) => {
+            const used = big(m.used);
+            const limit = big(m.limit);
+            const share = limit > 0n ? Number((used * 1000n) / limit) / 10 : 0;
+            const count = m.label === "trades today";
+            return (
+              <li key={m.label}>
+                <span className="label">{METER[m.label]?.[lang] ?? m.label}</span>
+                <span className="dm-figure">
+                  {count
+                    ? `${used} ${T.of[lang]} ${limit}`
+                    : `${formatUnits(used, q)} ${T.of[lang]} ${formatUnits(limit, q)} ${sym}`}
+                </span>
+                <span className={`bar ${share >= 80 ? "near" : ""}`} aria-hidden="true">
+                  <i style={{ width: `${Math.min(100, share)}%` }} />
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+        <footer className="dm-source">
+          {state[lang]}
+          {card.ladderStep > 0 ? ` · ${T.ladder[lang]} ${card.ladderStep}` : ""} · {T.readFrom[lang]}{" "}
+          {card.vault.slice(0, 6)}…{card.vault.slice(-4)}
+        </footer>
+      </div>
     </section>
   );
 }

@@ -961,3 +961,170 @@ h1 {
   color: var(--dm-refuse);
   font-weight: 700;
 }
+
+/* the live card pinned at the top of the conversation (PRODUCT 4.3), folding to one line */
+.live-card.pinned {
+  position: sticky;
+  top: var(--dm-space-2);
+  z-index: 4;
+}
+.live-card .fold {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dm-space-3);
+  min-height: var(--dm-touch);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dm-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.live-card .fold:focus-visible {
+  outline: 2px solid var(--dm-focus);
+  outline-offset: 2px;
+}
+.live-card.folded {
+  padding-top: var(--dm-space-2);
+  padding-bottom: var(--dm-space-2);
+}
+.live-card.is-stale .live-body .dm-figure {
+  color: var(--dm-muted);
+}
+.live-card .stale-note {
+  margin: 0;
+  color: var(--dm-refuse);
+  font-weight: 700;
+}
+@media (max-width: 759px) {
+  .live-card.pinned {
+    top: 0;
+  }
+}
+
+/* the empty chat: greeting, the first-run checklist, questions that fill the composer (PRODUCT 4.2) */
+.welcome {
+  display: grid;
+  gap: var(--dm-space-3);
+}
+.welcome .greet {
+  margin: 0;
+  font-size: var(--dm-text-md);
+}
+.welcome > .dm-source {
+  margin: 0;
+}
+.checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--dm-space-2);
+}
+.checklist li {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  gap: var(--dm-space-2);
+  align-items: start;
+}
+.checklist .mark {
+  font-weight: 800;
+  text-align: center;
+}
+.checklist .done .mark {
+  color: var(--dm-allow);
+}
+.checklist .attention .mark,
+.checklist .attention .state {
+  color: var(--dm-risk);
+  font-weight: 700;
+}
+.checklist .waiting .mark {
+  color: var(--dm-muted);
+}
+.checklist .block {
+  display: block;
+}
+/* while an answer is made: what it is doing, for how long, and Stop */
+.status-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dm-space-2) var(--dm-space-3);
+  margin: 0;
+}
+.status-line button,
+.turn .phase button,
+.new-pill {
+  min-height: var(--dm-touch);
+  padding: 0 var(--dm-space-3);
+  border-radius: var(--dm-radius-control);
+  border: 1.5px solid var(--dm-line-strong);
+  background: var(--dm-surface);
+  color: var(--dm-ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.turn .phase {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dm-space-2) var(--dm-space-3);
+  align-items: center;
+}
+.turn .phase .block {
+  flex-basis: 100%;
+}
+.new-pill {
+  position: sticky;
+  bottom: var(--dm-space-4);
+  justify-self: center;
+  margin: 0 auto;
+  display: block;
+  box-shadow: var(--dm-shadow-card);
+  z-index: 3;
+}
+/* the / commands, above the place to type */
+.ask {
+  position: relative;
+}
+.command-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + var(--dm-space-1));
+  margin: 0;
+  padding: var(--dm-space-1);
+  list-style: none;
+  background: var(--dm-surface);
+  border: 1px solid var(--dm-line-strong);
+  border-radius: var(--dm-radius-control);
+  box-shadow: var(--dm-shadow-card);
+  z-index: 5;
+}
+.command-menu li {
+  display: flex;
+  gap: var(--dm-space-3);
+  align-items: baseline;
+  min-height: var(--dm-touch);
+  padding: var(--dm-space-2) var(--dm-space-3);
+  border-radius: var(--dm-radius-control);
+  cursor: pointer;
+}
+.command-menu li.on {
+  background: var(--dm-sunk);
+}
+.status-line button:focus-visible,
+.turn .phase button:focus-visible,
+.new-pill:focus-visible {
+  outline: 2px solid var(--dm-focus);
+  outline-offset: 2px;
+}
+@media (max-width: 759px) {
+  .new-pill {
+    bottom: 84px;
+  }
+}

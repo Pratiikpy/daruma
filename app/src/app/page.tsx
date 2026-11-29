@@ -12,7 +12,7 @@ export default async function Home() {
   const now = Math.floor(Date.now() / 1000);
   return (
     <main className="shell">
-      <LiveCardView serverNow={now} lang={lang} />
+      <LiveCardView serverNow={now} lang={lang} pinned />
       <Chat pageLang={lang} />
       <TraceView lang={lang} serverNow={now} />
     </main>

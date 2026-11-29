@@ -22,7 +22,7 @@ const VERDICT: Readonly<Record<DeskVerdict, { glyph: string; word: { en: string;
 
 const MAX_SHOWN = 30;
 
-export function Feed({ f, lang, now }: { f: Facts; lang: Lang; now: number }) {
+export function Feed({ f, lang, now, onRetry }: { f: Facts; lang: Lang; now: number; onRetry: () => void }) {
   const q = f.card.quoteDecimals;
   const sym = f.card.quoteSymbol;
   const symbolOf = (pool: string | null): string =>
@@ -40,7 +40,16 @@ export function Feed({ f, lang, now }: { f: Facts; lang: Lang; now: number }) {
           {lang === "en" ? "newest first · refusals included · signed record" : "최신순 · 거부 포함 · 서명 기록"}
         </span>
       </div>
-      {f.decisions === null ? (
+      {f.decisions === null && f.recordWhy !== null && /could not be read|did not verify/.test(f.recordWhy) ? (
+        <p className="banner refuse" role="alert">
+          {lang === "en"
+            ? "Could not load decisions: the signed record could not be read or did not verify."
+            : "결정을 불러오지 못했습니다: 서명 기록을 읽지 못했거나 검증되지 않았습니다."}{" "}
+          <button type="button" onClick={onRetry}>
+            {lang === "en" ? "Retry" : "다시 시도"}
+          </button>
+        </p>
+      ) : f.decisions === null ? (
         <p className="empty">
           {lang === "en"
             ? `No decisions to show: ${f.recordWhy ?? "the record is not available"}.`
