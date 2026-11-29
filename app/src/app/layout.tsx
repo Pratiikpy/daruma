@@ -24,6 +24,9 @@ export const dynamic = "force-dynamic";
 const FONTS =
   "https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@600;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=DM+Mono:wght@400;500&family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@600&display=swap";
 
+/** How long a page waits for the chain's first reading before it is sent without it. */
+const FIRST_READ_WAIT_MS = 3_000;
+
 function wire<T>(v: T): Wire<T> {
   return JSON.parse(JSON.stringify(v, (_k, x: unknown) => (typeof x === "bigint" ? x.toString() : x))) as Wire<T>;
 }
@@ -35,7 +38,13 @@ function wire<T>(v: T): Wire<T> {
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const { lang, theme } = await readPrefs();
   const l = live();
-  const card: LiveCard | undefined = l.card ?? (await l.tick().catch(() => undefined));
+  // the first read is waited for only briefly: the page's live stream fills the strip in when the chain answers
+  const card: LiveCard | undefined =
+    l.card ??
+    (await Promise.race([
+      l.tick().catch(() => undefined),
+      new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), FIRST_READ_WAIT_MS)),
+    ]));
   const now = Math.floor(Date.now() / 1000);
   return (
     <html lang={lang} data-theme={theme}>
@@ -50,7 +59,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             <Nav lang={lang} />
             <div className="content">
               <div className="top">
-                <Link href="/" className="phone-mark" aria-label="Daruma">
+                <Link href="/" prefetch={false} className="phone-mark" aria-label="Daruma">
                   <img src="/icon.svg" alt="" width={32} height={32} />
                   <span className="dm-display">Daruma</span>
                 </Link>

@@ -957,3 +957,7 @@ h1 {
     grid-column: 2;
   }
 }
+.strip .block-dot.stale {
+  color: var(--dm-refuse);
+  font-weight: 700;
+}

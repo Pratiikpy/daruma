@@ -11,7 +11,7 @@ import { getAddress, stringToHex, type Address, type Hex } from "viem";
 import { encodeFunctionData } from "viem";
 import { mandateVaultAbi } from "@daruma/abi";
 import type { Bilingual, Lang } from "../lib/i18n";
-import { banner as bannerOf, heartbeat, heartbeatText, limitsLine } from "../lib/strip";
+import { ago, banner as bannerOf, heartbeat, heartbeatText, limitsLine } from "../lib/strip";
 import { useLive } from "./LiveProvider";
 import { connect, failure, ownerOnly, ownerOrGuardian, send, type Connected } from "./wallet";
 
@@ -63,9 +63,11 @@ async function resumeCalls(c: Connected, vault: Address): Promise<Hex[]> {
 }
 
 const RESULT_SHOWN_MS = 8_000;
+/** HSK Chain makes a block about every 2 s; a reading older than this is shown as stale, with its age. */
+const STALE_AFTER_S = 30;
 
 export function StatusStrip({ lang, serverNow }: { lang: Lang; serverNow: number }) {
-  const { card, status } = useLive();
+  const { card, status, error } = useLive();
   const [now, setNow] = useState(serverNow);
   const [asking, setAsking] = useState<Act | null>(null);
   const [result, setResult] = useState<{ ok: boolean | "pending"; text: Bilingual } | null>(null);
@@ -96,6 +98,9 @@ export function StatusStrip({ lang, serverNow }: { lang: Lang; serverNow: number
     );
   }
   const s = card.strip;
+  // the block is the chain's, not the page's: stale once it is older than a few blocks or the last read failed
+  const blockAge = Math.max(0, now - card.blockTime);
+  const fresh = status === "live" && error === null && blockAge <= STALE_AFTER_S;
   const q = card.quoteDecimals;
   const live = {
     ...card,
@@ -172,9 +177,10 @@ export function StatusStrip({ lang, serverNow }: { lang: Lang; serverNow: number
         <span className="mode">
           {T.live[lang]} · {net[lang]}
         </span>
-        <span className="dm-source block-dot">
-          <span className={`dot ${status === "live" ? "on" : "off"}`} aria-hidden="true" /> {T.block[lang]}{" "}
+        <span className={`dm-source block-dot${fresh ? "" : " stale"}`}>
+          <span className={`dot ${fresh ? "on" : "off"}`} aria-hidden="true" /> {T.block[lang]}{" "}
           {Number(card.block).toLocaleString("en-US")}
+          {fresh ? null : <> · {ago(blockAge, lang)}</>}
         </span>
         <span className={`agent ${beat.kind === "alive" ? "alive" : "stopped"}`}>{heartbeatText(beat, lang)}</span>
         <span className="spacer" />

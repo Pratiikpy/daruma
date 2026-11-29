@@ -22,7 +22,7 @@ export function Nav({ lang, items = SCREENS }: { lang: Lang; items?: readonly Na
   const path = usePathname();
   return (
     <nav className="nav" aria-label={lang === "en" ? "Screens" : "화면"}>
-      <Link href="/" className="mark" aria-label="Daruma">
+      <Link href="/" prefetch={false} className="mark" aria-label="Daruma">
         <img src="/icon.svg" alt="" width={40} height={40} />
         <span className="dm-display">Daruma</span>
       </Link>
@@ -31,7 +31,13 @@ export function Nav({ lang, items = SCREENS }: { lang: Lang; items?: readonly Na
           const here = i.href === "/" ? path === "/" : path.startsWith(i.href);
           return (
             <li key={i.href}>
-              <Link href={i.href} aria-current={here ? "page" : undefined} className={here ? "here" : undefined}>
+              <Link
+                href={i.href}
+                // every screen reads the chain when it is served: read it when it is opened, not on sight of a link
+                prefetch={false}
+                aria-current={here ? "page" : undefined}
+                className={here ? "here" : undefined}
+              >
                 <span aria-hidden="true">{i.glyph}</span>
                 <span>{i.name[lang]}</span>
               </Link>

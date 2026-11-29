@@ -359,8 +359,12 @@ export type LimitsRead =
   | { readonly ok: true; readonly facts: LimitsFacts }
   | { readonly ok: false; readonly error: string; readonly last: LimitsFacts | null };
 
-/** Past this, the page shows the last limits read, labelled, rather than waiting on a slow RPC (PRODUCT 9). */
+/**
+ * How long a page waits for the chain before it shows what it has (PRODUCT 9): longer when there is nothing read yet
+ * (a cold read scans the history, about 8 s on the public RPC), shorter when the last limits read can be shown.
+ */
 export const READ_DEADLINE_MS = 10_000;
+export const READ_DEADLINE_WITH_LAST_MS = 4_000;
 
 const { inFlight } = store;
 
@@ -390,7 +394,7 @@ async function sharedRead(client: PublicClient, vault: Address): Promise<LimitsF
 export async function readLimits(
   client: PublicClient,
   vault: Address,
-  deadlineMs = READ_DEADLINE_MS,
+  deadlineMs = lastGood.has(vault) ? READ_DEADLINE_WITH_LAST_MS : READ_DEADLINE_MS,
 ): Promise<LimitsRead> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {

@@ -449,3 +449,9 @@
     width: 100%;
   }
 }
+/* on a wide screen the sentence and its number stay close enough to read as one line */
+.limits-form fieldset,
+.lf-summary,
+.lf-more {
+  max-width: 860px;
+}

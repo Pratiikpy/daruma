@@ -100,7 +100,8 @@ export function LimitsForm({
     return (
       <div key={x.field} className={`lf-row${isChanged ? " changed" : ""}${err ? " bad" : ""}`}>
         <label htmlFor={id} className="lf-sentence">
-          {before.trim()}
+          {/* a sentence that starts with its number (Korean "… 까지") is labelled by the words after it */}
+          {before.trim().length > 0 ? before.trim() : after.trim()}
         </label>
         <span className="lf-input">
           {x.kind === "choice" ? (
@@ -134,7 +135,9 @@ export function LimitsForm({
           ) : x.kind === "quote" || x.kind === "percent" ? (
             <span className="unit">{e.unit}</span>
           ) : null}
-          {after.trim().length > 0 ? <span className="lf-after">{after.trim()}</span> : null}
+          {after.trim().length > 0 && before.trim().length > 0 ? (
+            <span className="lf-after">{after.trim()}</span>
+          ) : null}
         </span>
         <span id={`${id}-hint`} className="dm-source lf-hint">
           {T.now[lang]}: {show(x.field, m[x.field], d, lang)} · {T.allowed[lang]}: {r.text[lang]}
