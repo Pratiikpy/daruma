@@ -327,8 +327,12 @@ export class Engine {
   async tick(): Promise<void> {
     const token = this.d.journal.acquireLease(this.d.leaseMs ?? 15_000);
     if (token === null) throw new Error("LEASE_NOT_HELD: another process holds this key");
+    // nothing to advance, nothing to read: an idle engine costs the RPC nothing (Z7c; it read the head and the fee
+    // history every pass, about 60 requests a minute for the two engines)
+    const unsettled = this.d.journal.unsettled(this.d.wiring.chainId, this.d.wiring.agent);
+    if (unsettled.length === 0) return;
     const ctx = await this.context();
-    for (const listed of this.d.journal.unsettled(this.d.wiring.chainId, this.d.wiring.agent)) {
+    for (const listed of unsettled) {
       // the row is read again: a cancel or another step may have moved it while this pass waited on the chain
       const intent = this.d.journal.intent(listed.intent_id);
       if (intent === undefined) continue;
