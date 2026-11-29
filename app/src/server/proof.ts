@@ -68,6 +68,8 @@ export interface ProofFacts {
   readonly chainId: number;
   readonly vault: Address;
   readonly book: Address;
+  /** The vault's first block: the book's events are read from here. */
+  readonly fromBlock: bigint;
   readonly count: number;
   readonly settledTotal: number;
   readonly brierBps: number;
@@ -258,6 +260,7 @@ export async function readProofFacts(client: PublicClient, vaultIn: Address): Pr
     chainId,
     vault,
     book,
+    fromBlock: events.from,
     count: n,
     settledTotal: Number(calibration[2]),
     brierBps: Number(calibration[0]),

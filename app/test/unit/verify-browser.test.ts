@@ -1,0 +1,245 @@
+// Z2: verification in the browser (PRD V5, V5a). The pacer batches, keeps a gap, waits out a readable 429 for exactly
+// its `Retry-After`, backs off from a refusal the browser cannot read, and stops at once when the visitor switches; the
+// run verifies a record the core wrote against anchors read through it, fails a tampered byte at its entry, and refuses
+// a short anchor list, another vault's book and the wrong chain. The relay passes reads only; the record route says
+// when there is none.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { NextRequest } from "next/server";
+import {
+  encodeAbiParameters,
+  encodeEventTopics,
+  encodeFunctionResult,
+  getAddress,
+  keccak256,
+  toHex,
+  type Address,
+} from "viem";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { decisionBookAbi } from "@daruma/abi";
+import { parse, tamper } from "@daruma/verify";
+import { GET as recordRoute } from "../../src/app/api/record/route";
+import { GET as rpcRoute } from "../../src/app/api/rpc/route";
+import { Aborted, BATCH, PacedRpc, RpcFailed, type RpcDeps, type Wait } from "../../src/lib/verify/rpc";
+import { genesis, locate, tamperPoint, verifyInBrowser } from "../../src/lib/verify/run";
+
+const RECORD = readFileSync(join(__dirname, "..", "fixture", "chat", "record", "2026-11-29.jsonl"), "utf8");
+const BOOK = getAddress("0x2222222222222222222222222222222222222222");
+
+/** A fake JSON-RPC node over the given anchors; each request may first be refused by `refusals`. */
+function node(
+  anchors: { root: string; from: number; to: number; prev: string }[],
+  opts: { chainId?: number; anchorCount?: number; lastRoot?: string; refusals?: (Response | Error)[] } = {},
+) {
+  const sent: unknown[][] = [];
+  const refusals = [...(opts.refusals ?? [])];
+  const topic = encodeEventTopics({ abi: decisionBookAbi, eventName: "Anchored" })[0];
+  const answer = (c: { id: number; method: string; params: unknown[] }) => {
+    if (c.method === "eth_chainId") return `0x${(opts.chainId ?? 177).toString(16)}`;
+    if (c.method === "eth_blockNumber") return "0x2710";
+    if (c.method === "eth_call") {
+      const data = (c.params[0] as { data: string }).data;
+      const name = data.startsWith(encodeFn("anchorCount")) ? "anchorCount" : "lastRoot";
+      return name === "anchorCount"
+        ? encodeFunctionResult({
+            abi: decisionBookAbi,
+            functionName: "anchorCount",
+            result: BigInt(opts.anchorCount ?? anchors.length),
+          })
+        : encodeFunctionResult({
+            abi: decisionBookAbi,
+            functionName: "lastRoot",
+            result: (opts.lastRoot ?? anchors.at(-1)?.root ?? `0x${"00".repeat(32)}`) as `0x${string}`,
+          });
+    }
+    // eth_getLogs: every anchor in the first chunk
+    const from = BigInt((c.params[0] as { fromBlock: string }).fromBlock);
+    if (from !== 0n) return [];
+    return anchors.map((a, i) => ({
+      address: BOOK,
+      topics: [topic, `0x${i.toString(16).padStart(64, "0")}`],
+      data: encodeAbiParameters(
+        [{ type: "bytes32" }, { type: "uint64" }, { type: "uint64" }, { type: "bytes32" }],
+        [a.root as `0x${string}`, BigInt(a.from), BigInt(a.to), a.prev as `0x${string}`],
+      ),
+    }));
+  };
+  const deps: RpcDeps = {
+    fetch: async (_url, init) => {
+      const r = refusals.shift();
+      if (r instanceof Error) throw r;
+      if (r !== undefined) return r;
+      const batch = JSON.parse(init.body ?? "[]") as { id: number; method: string; params: unknown[] }[];
+      sent.push(batch);
+      return new Response(JSON.stringify(batch.map((c) => ({ jsonrpc: "2.0", id: c.id, result: answer(c) }))));
+    },
+    sleep: async (_ms, signal) => {
+      if (signal.aborted) throw new Aborted("aborted");
+    },
+  };
+  return { deps, sent };
+}
+
+const encodeFn = (name: "anchorCount" | "lastRoot"): string =>
+  // the selector only: what the fake node tells the two calls apart by
+  name === "anchorCount" ? "0x" + selector("anchorCount()") : "0x" + selector("lastRoot()");
+const selector = (sig: string): string => keccak256(toHex(sig)).slice(2, 10);
+
+const entries = parse(RECORD);
+const ROOT = `0x${entries.at(-1)!.hash}`;
+const ONE = [{ root: ROOT, from: 0, to: entries.length - 1, prev: `0x${"00".repeat(32)}` }];
+const TARGET = { chainId: 177, book: BOOK, fromBlock: 0n };
+
+describe("the pacer", () => {
+  it("sends calls in batches of at most eight", async () => {
+    const n = node(ONE);
+    const rpc = new PacedRpc("https://rpc", "post", () => undefined, n.deps);
+    const calls = Array.from({ length: 17 }, () => ({ method: "eth_blockNumber", params: [] }));
+    expect(await rpc.all(calls)).toHaveLength(17);
+    expect(n.sent.map((b) => b.length)).toEqual([BATCH, BATCH, 1]);
+  });
+
+  it("waits out a readable 429 for exactly its Retry-After, and says so", async () => {
+    const waits: (Wait | null)[] = [];
+    const slept: number[] = [];
+    const n = node(ONE, { refusals: [new Response("", { status: 429, headers: { "retry-after": "300" } })] });
+    const rpc = new PacedRpc("https://rpc", "post", (w) => waits.push(w), {
+      ...n.deps,
+      sleep: async (ms) => void slept.push(ms),
+    });
+    expect(await rpc.all([{ method: "eth_chainId", params: [] }])).toEqual(["0xb1"]);
+    expect(waits[0]).toEqual({ kind: "retry-after", seconds: 300, attempt: 1 });
+    expect(slept).toContain(300_000);
+  });
+
+  it("backs off from a 429 whose Retry-After it cannot read, and says it is not the RPC's figure", async () => {
+    const waits: Wait[] = [];
+    const n = node(ONE, { refusals: [new Response("", { status: 429 })] });
+    const rpc = new PacedRpc("https://rpc", "post", (w) => w && waits.push(w), n.deps);
+    await rpc.all([{ method: "eth_chainId", params: [] }]);
+    expect(waits).toEqual([{ kind: "refused", seconds: 5, attempt: 1 }]);
+  });
+
+  it("backs off from a refusal it cannot read (no CORS header), 5 s then 10 s, and says so", async () => {
+    const waits: Wait[] = [];
+    const n = node(ONE, { refusals: [new TypeError("Failed to fetch"), new TypeError("Failed to fetch")] });
+    const rpc = new PacedRpc("https://rpc", "post", (w) => w && waits.push(w), n.deps);
+    await rpc.all([{ method: "eth_chainId", params: [] }]);
+    expect(waits.map((w) => [w.kind, w.seconds])).toEqual([
+      ["unreadable", 5],
+      ["unreadable", 10],
+    ]);
+  });
+
+  it("stops at once when the visitor switches RPC during a wait", async () => {
+    const n = node(ONE, { refusals: [new Response("", { status: 429, headers: { "retry-after": "300" } })] });
+    const box: { rpc?: PacedRpc } = {};
+    const rpc = new PacedRpc("https://rpc", "post", (w) => w && box.rpc?.abort(), n.deps);
+    box.rpc = rpc;
+    await expect(rpc.all([{ method: "eth_chainId", params: [] }])).rejects.toBeInstanceOf(Aborted);
+  });
+
+  it("fails with the RPC's own words on a JSON-RPC error", async () => {
+    const rpc = new PacedRpc("https://rpc", "post", () => undefined, {
+      fetch: async (_u, i) => {
+        const [c] = JSON.parse(i.body ?? "[]") as { id: number }[];
+        return new Response(
+          JSON.stringify([{ jsonrpc: "2.0", id: c?.id, error: { message: "block range too large" } }]),
+        );
+      },
+      sleep: async () => undefined,
+    });
+    await expect(rpc.all([{ method: "eth_getLogs", params: [] }])).rejects.toThrow(
+      new RpcFailed("eth_getLogs: block range too large"),
+    );
+  });
+});
+
+describe("verifying in the browser", () => {
+  it("verifies a record the core wrote against its anchor read from the chain", async () => {
+    const n = node(ONE);
+    const o = await verifyInBrowser(RECORD, TARGET, new PacedRpc("https://rpc", "post", () => undefined, n.deps));
+    expect(o.ok).toBe(true);
+    expect(o.count).toBe(entries.length);
+    expect(o.anchors).toBe(1);
+    expect(o.signedBy).toBe(genesis(RECORD).key);
+    expect(o.requests).toBe(3);
+  });
+
+  it("fails a tampered byte at the entry it was changed in", async () => {
+    const at = tamperPoint(RECORD, 4);
+    const where = locate(RECORD, at);
+    const o = await verifyInBrowser(
+      tamper(RECORD, at),
+      TARGET,
+      new PacedRpc("https://rpc", "post", () => undefined, node(ONE).deps),
+    );
+    expect(o.ok).toBe(false);
+    expect(o.brokenAt).toBe(where.entry);
+  });
+
+  it("refuses an anchor list shorter than the book's own count", async () => {
+    const o = await verifyInBrowser(
+      RECORD,
+      TARGET,
+      new PacedRpc("https://rpc", "post", () => undefined, node(ONE, { anchorCount: 2 }).deps),
+    );
+    expect(o.ok).toBe(false);
+    expect(o.anchorProblems.join(" ")).toContain("the book holds 2 anchors, 1 were read");
+  });
+
+  it("refuses a record that belongs to another book, and an RPC of another chain", async () => {
+    const other = { ...TARGET, book: getAddress("0x3333333333333333333333333333333333333333") as Address };
+    const o = await verifyInBrowser(
+      RECORD,
+      other,
+      new PacedRpc("https://rpc", "post", () => undefined, node(ONE).deps),
+    );
+    expect(o.ok).toBe(false);
+    expect(o.anchorProblems[0]).toContain("the record belongs to the book");
+    await expect(
+      verifyInBrowser(
+        RECORD,
+        TARGET,
+        new PacedRpc("https://rpc", "post", () => undefined, node(ONE, { chainId: 133 }).deps),
+      ),
+    ).rejects.toThrow("the RPC serves chain 133, not chain 177");
+  });
+});
+
+describe("the relay and the record route", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const ask = (b: unknown) =>
+    rpcRoute(new NextRequest(`http://localhost/api/rpc?b=${encodeURIComponent(JSON.stringify(b))}`));
+
+  it("relays reads only: a transaction, a batch too large and junk are refused before anything is sent", async () => {
+    const spy = vi.spyOn(globalThis, "fetch");
+    const send = await ask([{ jsonrpc: "2.0", id: 1, method: "eth_sendRawTransaction", params: ["0x00"] }]);
+    expect(send.status).toBe(403);
+    const big = await ask(
+      Array.from({ length: 9 }, (_, i) => ({ jsonrpc: "2.0", id: i, method: "eth_chainId", params: [] })),
+    );
+    expect(big.status).toBe(400);
+    const junk = await rpcRoute(new NextRequest("http://localhost/api/rpc?b=not-json"));
+    expect(junk.status).toBe(400);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("says when this site publishes no record", async () => {
+    vi.stubEnv("DARUMA_RECORD_DIR", "");
+    const r = recordRoute(new NextRequest("http://localhost/api/record"));
+    expect(r.status).toBe(404);
+    expect(((await r.json()) as { error: { message: string } }).error.message).toBe(
+      "This site does not publish the agent's record.",
+    );
+  });
+
+  it("serves the record's daily files in order as a download", async () => {
+    vi.stubEnv("DARUMA_RECORD_DIR", join(__dirname, "..", "fixture", "chat", "record"));
+    const r = recordRoute(new NextRequest("http://localhost/api/record"));
+    expect(r.status).toBe(200);
+    expect(r.headers.get("content-disposition")).toContain("daruma-record.jsonl");
+    expect(await r.text()).toBe(RECORD);
+  });
+});

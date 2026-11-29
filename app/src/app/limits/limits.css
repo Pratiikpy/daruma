@@ -33,7 +33,7 @@
 }
 .limits button,
 .limits select,
-.limits input:not([type="checkbox"]) {
+.limits input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) {
   min-height: var(--dm-touch);
   border-radius: var(--dm-radius-control);
   border: 1.5px solid var(--dm-line-strong);

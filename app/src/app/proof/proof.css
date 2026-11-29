@@ -61,6 +61,96 @@
   overflow-wrap: anywhere;
 }
 
+/* verify in my browser */
+.verify-step {
+  margin: 0;
+  padding: var(--dm-space-3) var(--dm-space-4);
+  border: 1px solid var(--dm-line);
+  border-radius: var(--dm-radius-doc);
+  display: grid;
+  gap: var(--dm-space-2);
+}
+.verify-step legend {
+  padding: 0 var(--dm-space-2);
+  font-weight: 700;
+}
+.verify-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dm-space-2) var(--dm-space-3);
+  align-items: center;
+}
+.file-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--dm-touch);
+  padding: 0 var(--dm-space-4);
+  border: 1.5px solid var(--dm-line-strong);
+  border-radius: var(--dm-radius-control);
+  background: var(--dm-surface);
+  font-weight: 700;
+  cursor: pointer;
+}
+.file-button input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.file-button:focus-within {
+  outline: 2px solid var(--dm-focus);
+  outline-offset: 2px;
+}
+.rpc-choice {
+  display: flex;
+  gap: var(--dm-space-2);
+  align-items: baseline;
+  min-height: var(--dm-touch);
+  overflow-wrap: anywhere;
+}
+.own-rpc {
+  width: 100%;
+  box-sizing: border-box;
+}
+.rpc-choice input[type="radio"] {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  flex: none;
+  accent-color: var(--dm-accent);
+  align-self: center;
+}
+.rpc-choice {
+  align-items: center;
+}
+:lang(ko) .verify p {
+  word-break: keep-all;
+}
+.verify-status {
+  display: grid;
+  gap: var(--dm-space-2);
+}
+.verify-status .phase {
+  display: grid;
+  gap: var(--dm-space-2);
+  padding: var(--dm-space-3) var(--dm-space-4);
+  border-radius: var(--dm-radius-control);
+}
+.verify-status .phase.done {
+  background: var(--dm-gain-tint);
+}
+.verify-status .phase.failed {
+  background: var(--dm-refuse-tint);
+}
+.verify-status .phase.pending {
+  background: var(--dm-risk-tint);
+}
+.verify-status ul {
+  margin: 0;
+  padding-left: var(--dm-space-5);
+}
+
 @media (max-width: 1023px) {
   .proof-tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));

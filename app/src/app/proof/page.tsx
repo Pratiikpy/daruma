@@ -7,7 +7,8 @@ import "../desk/desk.css";
 import "./proof.css";
 import Link from "next/link";
 import { mascotSvg, type MascotState } from "@daruma/brand";
-import { explorerAddress, explorerTx } from "../../lib/chains";
+import { CHAINS, explorerAddress, explorerTx } from "../../lib/chains";
+import { VerifyPanel } from "../../client/proof/VerifyPanel";
 import type { Lang, Theme } from "../../lib/i18n";
 import {
   calibrationLines,
@@ -170,6 +171,15 @@ function Record({ facts, lang, theme, now }: { facts: ProofFacts; lang: Lang; th
           <span className="dm-source">{open}</span>
         </li>
       </ul>
+
+      <VerifyPanel
+        lang={lang}
+        chainId={facts.chainId}
+        book={facts.book}
+        fromBlock={facts.fromBlock.toString()}
+        publicRpc={CHAINS[facts.chainId]?.rpc ?? ""}
+        recordKey={process.env.DARUMA_RECORD_KEY ?? null}
+      />
 
       <section className="card" aria-labelledby="cal-title">
         <h2 id="cal-title" className="controls-title">

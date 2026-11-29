@@ -134,7 +134,13 @@ def settle(rpc: Rpc, url: str, out: Path) -> None:
     _warp_past(rpc, f"waiting until {int(head['timestamp'], 16) + 660}")
     gw, gport, _ = _gateway(out, url, m)
     try:
-        assert spine(_run_args(out, url, gport)) == 0
+        # driven as a daemon drives it: the spine resumes from its saved step, so a pass that ends early (a restarted
+        # gateway waiting out its predecessor's 15 s key lease, MASTER-PLAN X10) is simply run again
+        for _ in range(6):
+            spine(_run_args(out, url, gport))
+            if json.loads((out / "record" / "spine.json").read_text(encoding="utf-8"))["step"] == "done":
+                break
+            time.sleep(16)
     finally:
         gw.terminate()
     state = json.loads((out / "record" / "spine.json").read_text(encoding="utf-8"))

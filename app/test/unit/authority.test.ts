@@ -9,6 +9,8 @@ import { MUTATING_ROUTES } from "../../src/server/authority";
 
 const API = join(__dirname, "..", "..", "src", "app", "api");
 const CHANGING = ["POST", "PUT", "PATCH", "DELETE"] as const;
+/** Each case imports every route module (and with it viem and the server code): cold, that takes more than 5 s. */
+const IMPORT_ALL_MS = 60_000;
 
 function routeFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -62,7 +64,7 @@ describe("every route that can change anything requires the owner's signature (C
       .map(([url, a]) => `${a.method} ${url}`)
       .sort();
     expect(found).toEqual(listed);
-  });
+  }, IMPORT_ALL_MS);
 
   it("refuses each unauthenticated attempt on each changing route, and nothing leaves the app", async () => {
     const routes = await changingRoutes();
@@ -83,7 +85,7 @@ describe("every route that can change anything requires the owner's signature (C
       }
     }
     expect(reached).toEqual([]);
-  });
+  }, IMPORT_ALL_MS);
 
   it("answers GET only for reads: no read route changes state", async () => {
     for (const file of routeFiles(API)) {
@@ -91,5 +93,5 @@ describe("every route that can change anything requires the owner's signature (C
       const methods = Object.keys(mod).filter((k) => /^[A-Z]+$/.test(k));
       for (const m of methods) expect(["GET", ...CHANGING], `${urlOf(file)} ${m}`).toContain(m);
     }
-  });
+  }, IMPORT_ALL_MS);
 });
