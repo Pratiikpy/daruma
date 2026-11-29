@@ -9,9 +9,18 @@ from collections.abc import Iterator
 import pytest
 
 from daruma_core.chain.pricing import StopReason
-from daruma_core.chain.reader import STATUS, KeeperFacts, read_keeper_facts, read_vault
+from daruma_core.chain.reader import STATUS, KeeperFacts, read_balances, read_keeper_facts, read_vault
 from daruma_core.chain.vault import Trade
-from daruma_core.keeper.duties import KeeperState, Target, day_duty, reference_duty, settlement_duty, stop_duty
+from daruma_core.keeper.duties import (
+    Balance,
+    KeeperState,
+    Target,
+    day_duty,
+    reconcile_duty,
+    reference_duty,
+    settlement_duty,
+    stop_duty,
+)
 from daruma_core.kernel.approval import Approval, approve_swap, derive_trade
 from daruma_core.kernel.kernel import rule
 from daruma_core.kernel.types import Proposal, SimulationStage
@@ -41,6 +50,8 @@ def _send(fork: Fork, terms: dict[str, object]) -> None:
         fork.send("keeper", fork.book, calldata(str(kind), ("uint256",), (terms["id"],)))
     elif kind == "checkpoint":
         fork.send("keeper", fork.vault, calldata("checkpoint", (), ()))
+    elif kind == "reconcile":
+        fork.send("keeper", fork.vault, calldata("reconcile", ("address",), (terms["token"],)))
     elif kind == "stopOut":
         fork.send("keeper", fork.vault,
                   calldata("stopOut", ("address", "uint256"), (terms["asset"], terms["maxSliceIn"])))  # fmt: skip
@@ -216,3 +227,57 @@ def test_one_keeper_pass_reads_mints_submits_and_records(fork: Fork, tmp_path: o
     k.rpc = real_rpc
     assert verify_directory(lg.dir, Signer(bytes(range(96, 128))).public_key).ok
     lg.close()
+
+
+def _usdt_slot(fork: Fork, holder: str) -> str:
+    """The storage slot of ``holder``'s USDT balance: found by matching the balance, not assumed."""
+    from eth_hash.auto import keccak
+
+    (bal,) = [int(fork.rpc.request("eth_call", [{"to": USDT, "data": calldata("balanceOf", ("address",), (holder,))},
+                                                "latest"]), 16)]  # fmt: skip
+    for index in range(64):
+        slot = "0x" + keccak(bytes.fromhex(holder[2:].lower().rjust(64, "0") + hex(index)[2:].rjust(64, "0"))).hex()
+        if int(fork.rpc.request("eth_getStorageAt", [USDT, slot, "latest"]), 16) == bal and bal > 0:
+            return slot
+    raise AssertionError("USDT's balance slot was not found in the first 64 mapping indexes")
+
+
+def _entries_paused(fork: Fork) -> bool:
+    return bool(int(fork.rpc.request("eth_call", [{"to": fork.vault, "data": calldata("entriesPaused", (), ())},
+                                                  "latest"]), 16))  # fmt: skip
+
+
+def test_balances_are_reconciled_at_the_next_block(fork: Fork) -> None:
+    """PRD P10: a transfer into the vault is booked and reported; a shortfall pauses entries on chain at the next
+    block; the duty runs on what read_balances reads."""
+    head, now = fork.head()
+    before = {t.lower(): (a, b) for t, a, b in read_balances(fork.rpc, fork.vault, head)}
+    assert before[USDT.lower()][0] == before[USDT.lower()][1], "the fork starts reconciled"
+    assert reconcile_duty([Balance(t, a, b) for t, (a, b) in before.items()], now) == ([], [])
+    assert not _entries_paused(fork)
+
+    # someone sends 5 USDT in: booked, reported, and buying is not stopped (a 1-wei donation must not halt the vault)
+    # a plain transfer, not a deposit: the vault's book does not know about it
+    fork.send("owner", USDT, calldata("transfer", ("address", "uint256"), (fork.vault, 5 * 10**6)))
+    head, now = fork.head()
+    acts, alerts = reconcile_duty([Balance(t, a, b) for t, a, b in read_balances(fork.rpc, fork.vault, head)], now)
+    assert [(a.terms["kind"], str(a.terms["token"]).lower()) for a in acts] == [("reconcile", USDT.lower())]
+    assert "was sent into the vault" in alerts[0].reason
+    _send(fork, acts[0].terms)
+    head, _ = fork.head()
+    after = {t.lower(): (a, b) for t, a, b in read_balances(fork.rpc, fork.vault, head)}
+    assert after[USDT.lower()][0] == after[USDT.lower()][1] == before[USDT.lower()][0] + 5 * 10**6
+    assert not _entries_paused(fork)
+
+    # 7 USDT leave outside the book (written into the token's storage, as a hostile token could): paused next block
+    slot = _usdt_slot(fork, fork.vault)
+    actual = after[USDT.lower()][0]
+    fork.rpc.request("anvil_setStorageAt", [USDT, slot, "0x" + hex(actual - 7 * 10**6)[2:].rjust(64, "0")])
+    fork.rpc.request("evm_mine", [])
+    head, now = fork.head()
+    acts, alerts = reconcile_duty([Balance(t, a, b) for t, a, b in read_balances(fork.rpc, fork.vault, head)], now)
+    assert [a.terms["kind"] for a in acts] == ["reconcile"] and "entries pause on chain now" in alerts[0].reason
+    _send(fork, acts[0].terms)
+    paused_at, _ = fork.head()
+    assert paused_at == head + 1, "the reconcile landed in the block after the one that showed the shortfall"
+    assert _entries_paused(fork)

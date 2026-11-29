@@ -94,6 +94,7 @@ const TermsSchema = Type.Union([
   Type.Object({ kind: Type.Literal("heartbeat") }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("stopOut"), asset: Address, maxSliceIn: Uint }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("checkpoint") }, { additionalProperties: false }),
+  Type.Object({ kind: Type.Literal("reconcile"), token: Address }, { additionalProperties: false }),
   Type.Object(
     { kind: Type.Literal("anchor"), root: Bytes32, fromRecord: Uint, toRecord: Uint },
     { additionalProperties: false },
@@ -155,6 +156,8 @@ export function termsFromRequest(t: Static<typeof TermsSchema>): Terms {
       return { kind: "stopOut", asset: getAddress(t.asset.toLowerCase()), maxSliceIn: BigInt(t.maxSliceIn) };
     case "checkpoint":
       return { kind: "checkpoint" };
+    case "reconcile":
+      return { kind: "reconcile", token: getAddress(t.token.toLowerCase()) };
     case "anchor":
       return { kind: "anchor", root: t.root as Hex, fromRecord: BigInt(t.fromRecord), toRecord: BigInt(t.toRecord) };
     case "pauseEntries":
@@ -277,6 +280,36 @@ export function registerIntentRoutes(
       const intent = need().requestCancel(req.params.id);
       reply.code(202);
       return toJson({ chainId, intentId: intent.intent_id, state: intent.state });
+    },
+  );
+
+  // PRD P9: the operator's halt. It is a flag in the engine's journal, so a restarted process comes back halted; only an
+  // explicit, recorded clear lifts it. While halted the engine assigns no nonce to anything.
+  typed.post(
+    `${prefix}/halt`,
+    {
+      schema: {
+        body: Type.Object({ reason: Type.String({ minLength: 1, maxLength: 200 }) }, { additionalProperties: false }),
+      },
+    },
+    async (req) => {
+      const e = need();
+      e.halt(`OPERATOR: ${req.body.reason}`);
+      return toJson({ chainId, halted: e.halted() ?? null });
+    },
+  );
+
+  typed.post(
+    `${prefix}/halt/clear`,
+    {
+      schema: {
+        body: Type.Object({ by: Type.String({ minLength: 1, maxLength: 100 }) }, { additionalProperties: false }),
+      },
+    },
+    async (req) => {
+      const e = need();
+      e.clearHalt(req.body.by);
+      return toJson({ chainId, halted: e.halted() ?? null });
     },
   );
 

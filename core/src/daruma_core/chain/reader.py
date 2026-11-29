@@ -452,3 +452,22 @@ def _stop_refusal(rpc: Rpc, feed: str, pool: str, mandate: Mandate, block: Block
     if abs(spot - twap) > band:
         return f"spot is {spot - twap} ticks from the TWAP, band {band} (SpotOffAnchor)"
     return ""
+
+
+def read_balances(rpc: Rpc, vault: str, block: Block) -> list[tuple[str, int, int]]:
+    """Every token the vault books (the quote token and each listed pool's asset): its balance and the vault's book of
+    it, at one block (PRD P10)."""
+    (quote,) = call_view(rpc, vault, "QUOTE", (), ("address",), (), block)
+    tokens = [str(quote)]
+    (n,) = call_view(rpc, vault, "poolCount", (), ("uint256",), (), block)
+    for i in range(int(n)):
+        (pool,) = call_view(rpc, vault, "poolList", ("uint256",), ("address",), (i,), block)
+        (cfg,) = view(rpc, vault, "pools", block, pool)
+        if str(cfg[0]).lower() not in {t.lower() for t in tokens}:
+            tokens.append(str(cfg[0]))
+    out: list[tuple[str, int, int]] = []
+    for t in tokens:
+        (actual,) = call_view(rpc, t, "balanceOf", ("address",), ("uint256",), (vault,), block)
+        (booked,) = call_view(rpc, vault, "bookBalance", ("address",), ("uint256",), (t,), block)
+        out.append((t, int(actual), int(booked)))
+    return out

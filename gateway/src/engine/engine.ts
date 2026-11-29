@@ -216,6 +216,18 @@ export class Engine {
     }
   }
 
+  /**
+   * Whether a halt stops this kind of call. A halt for safety (a nonce conflict, a foreign transaction) stops
+   * everything: the key may be compromised, and the vault's dead-man close is then what protects the funds. The
+   * operator's halt (PRODUCT 7.5) keeps one thing going, the heartbeat, so positions the owner chose to keep are not
+   * closed by the dead-man against that choice; every trade, commit and reveal stays stopped.
+   */
+  private haltStops(kind: string): boolean {
+    const h = this.halted();
+    if (h === undefined) return false;
+    return !(h.startsWith("OPERATOR:") && kind === "heartbeat");
+  }
+
   /** Clearing a halt is an operator's explicit act, recorded. */
   clearHalt(by: string): void {
     this.d.journal.event("halt.cleared", { by, was: this.halted() ?? null });
@@ -229,7 +241,7 @@ export class Engine {
     if (this.d.journal.acquireLease(this.d.leaseMs ?? 15_000) === null) {
       throw new Error("LEASE_NOT_HELD: another process holds this key");
     }
-    if (this.halted() !== undefined) throw new Error(`HALTED: ${this.halted() ?? ""}`);
+    if (this.haltStops(a.terms.kind)) throw new Error(`HALTED: ${this.halted() ?? ""}`);
     if (a.terms.kind === "cancel") throw new Error("INVALID_PARAMS: a cancel is asked for with requestCancel");
     if (!(this.d.kinds ?? AGENT_KINDS).has(a.terms.kind)) {
       throw new Error(`INVALID_PARAMS: this key may not make a ${a.terms.kind} call`);
@@ -461,7 +473,7 @@ export class Engine {
   // ------------------------------------------------------------------------------------------------ the nonce
 
   private async assignNonce(i: IntentRow, ctx: PassContext): Promise<void> {
-    if (this.halted() !== undefined) return;
+    if (this.haltStops(termsFromJson(i.terms_json).kind)) return;
     if (this.expired(i, ctx)) return;
     // one unresolved nonce at a time for this key
     const inFlight = this.d.journal
@@ -518,7 +530,7 @@ export class Engine {
     }
     const retire =
       this.d.journal.flag(`cancel:${i.intent_id}`) !== undefined ||
-      this.halted() !== undefined ||
+      this.haltStops(termsFromJson(i.terms_json).kind) ||
       BigInt(i.deadline_unix) <= ctx.head.timestamp;
     return this.sign(i, ctx, retire);
   }
@@ -730,7 +742,7 @@ export class Engine {
     // a cancel request, a halt or the deadline (a swap past it would revert anyway): the nonce is retired
     const retire =
       this.d.journal.flag(`cancel:${i.intent_id}`) !== undefined ||
-      this.halted() !== undefined ||
+      this.haltStops(termsFromJson(i.terms_json).kind) ||
       BigInt(i.deadline_unix) <= ctx.head.timestamp;
     if (newest.is_cancel === 0 && retire) return this.sign(fresh, ctx, true, newest);
     // timing comes from the journal, so it survives a restart

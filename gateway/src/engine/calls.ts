@@ -69,6 +69,8 @@ export type Terms =
   | { readonly kind: "stopOut"; readonly asset: Address; readonly maxSliceIn: bigint }
   /** Roll the vault's day and re-mark its risk state (anyone may). */
   | { readonly kind: "checkpoint" }
+  /** `MandateVault.reconcile`: compare a token's balance with the book; a shortfall pauses entries (PRD P10). */
+  | { readonly kind: "reconcile"; readonly token: Address }
   /** Commit the root of the next contiguous range of the record (the agent alone may). */
   | { readonly kind: "anchor"; readonly root: Hex; readonly fromRecord: bigint; readonly toRecord: bigint }
   | { readonly kind: "pauseEntries"; readonly reason: Hex }
@@ -107,6 +109,7 @@ export const KEEPER_KINDS: ReadonlySet<string> = new Set([
   "settleUnrevealed",
   "stopOut",
   "checkpoint",
+  "reconcile",
   "cancel",
 ]);
 
@@ -175,6 +178,12 @@ export function buildCall(w: Wiring, t: Terms): BuiltCall {
       };
     case "checkpoint":
       return { to: w.vault, value: 0n, data: encodeFunctionData({ abi: mandateVaultAbi, functionName: "checkpoint" }) };
+    case "reconcile":
+      return {
+        to: w.vault,
+        value: 0n,
+        data: encodeFunctionData({ abi: mandateVaultAbi, functionName: "reconcile", args: [t.token] }),
+      };
     case "anchor":
       return {
         to: w.book,

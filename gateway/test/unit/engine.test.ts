@@ -1,10 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { encodeErrorResult, getAddress, keccak256, type Address, type Hex, type TransactionReceipt } from "viem";
+import {
+  decodeFunctionData,
+  encodeErrorResult,
+  getAddress,
+  keccak256,
+  type Address,
+  type Hex,
+  type TransactionReceipt,
+} from "viem";
 import type { ChainClient } from "../../src/chain/client.js";
 import { reconcileFill } from "../../src/engine/fills.js";
 import { decisionBookAbi, mandateVaultAbi } from "@daruma/abi";
 import {
+  AGENT_KINDS,
   buildCall,
+  KEEPER_KINDS,
   termsFromJson,
   termsToJson,
   verifyBeforeSigning,
@@ -395,5 +405,31 @@ describe("a stop exit's fill", () => {
     expect(fill.verdict).toBe("DISAGREED");
     expect(fill.sources.traded).toBeNull();
     expect(fill.amountIn).toBe(5n * 10n ** 18n);
+  });
+});
+
+describe("the reconcile call (PRD P10)", () => {
+  const w = {
+    chainId: 177,
+    agent: "0x846FDb73b9F68Aa2237e972A9b2e1bcA853Eb0eE",
+    vault: "0x58767CDFC12aA4B289f2cb330b35960058Db58fa",
+    book: "0x7D0A905327634F0e48B88Bf44518f9C5Fff61684",
+  } as const;
+  const usdt = "0xF1B50eD67A9e2CC94Ad3c477779E2d4cBfFf9029" as Address;
+  it("calls the vault's reconcile for the token, and only the keeper's key may make it", () => {
+    const call = buildCall(w, { kind: "reconcile", token: usdt });
+    expect(call.to).toBe(w.vault);
+    expect(decodeFunctionData({ abi: mandateVaultAbi, data: call.data })).toEqual({
+      functionName: "reconcile",
+      args: [usdt],
+    });
+    expect(KEEPER_KINDS.has("reconcile")).toBe(true);
+    expect(AGENT_KINDS.has("reconcile")).toBe(false);
+  });
+  it("is accepted over HTTP with a checksummed token", () => {
+    expect(termsFromRequest({ kind: "reconcile", token: usdt.toLowerCase() })).toEqual({
+      kind: "reconcile",
+      token: usdt,
+    });
   });
 });

@@ -162,6 +162,35 @@ def day_duty(vault_day: int, now: int) -> list[Action]:
 
 
 @dataclass(frozen=True)
+class Balance:
+    """One token's balance in the vault against the vault's own book of it."""
+
+    token: str
+    actual: int
+    booked: int
+
+
+def reconcile_duty(balances: list[Balance], now: int) -> tuple[list[Action], list[Alert]]:
+    """PRD P10, every block: a token the vault holds less of than its book says is reconciled at once, which pauses
+    entries on chain (``VaultLedger.reconcile``); a surplus, tokens someone sent in, is reconciled into the book and
+    reported. A surplus does not pause: the vault's security review proved that pausing on an inbound transfer let a
+    1-wei donation stop all buying (BUILD-STATUS section 4)."""
+    actions: list[Action] = []
+    alerts: list[Alert] = []
+    for b in balances:
+        if b.actual == b.booked:
+            continue
+        actions.append(Action({"kind": "reconcile", "token": b.token},
+                              f"{b.token}: balance {b.actual}, book {b.booked}"))  # fmt: skip
+        if b.actual < b.booked:
+            why = f"{b.booked - b.actual} of {b.token} left the vault outside its book: entries pause on chain now"
+        else:
+            why = f"{b.actual - b.booked} of {b.token} was sent into the vault: it is booked as the owner's"
+        alerts.append(Alert("balance", why, now, b.token))
+    return actions, alerts
+
+
+@dataclass(frozen=True)
 class KeeperState:
     """What the keeper remembers between passes: when it first saw each fired exit."""
 

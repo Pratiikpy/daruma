@@ -151,3 +151,15 @@ def test_review_7_every_overdue_decision_alerts_and_the_oldest_open_is_named() -
     never = watch(agent_heartbeat=0, heartbeat_timeout=7_200, spot_tick=0, ref_tick=0, ref_fresh=True,
                   max_ref_dev=300, keeper_last_pass=NOW, pass_every_s=30, now=NOW)  # fmt: skip
     assert any("never sent a heartbeat" in a.reason for a in never)
+
+
+def test_reconcile_duty_pauses_on_a_shortfall_and_books_a_surplus() -> None:
+    """PRD P10: what the keeper does with each token's balance against the vault's book, at every block."""
+    from daruma_core.keeper.duties import Balance, reconcile_duty
+
+    assert reconcile_duty([Balance("0xa", 10, 10), Balance("0xb", 0, 0)], 100) == ([], [])
+    acts, alerts = reconcile_duty([Balance("0xa", 7, 10), Balance("0xb", 12, 10), Balance("0xc", 1, 1)], 100)
+    assert [a.terms for a in acts] == [{"kind": "reconcile", "token": "0xa"}, {"kind": "reconcile", "token": "0xb"}]
+    assert alerts[0].reason == "3 of 0xa left the vault outside its book: entries pause on chain now"
+    assert alerts[1].reason == "2 of 0xb was sent into the vault: it is booked as the owner's"
+    assert all(a.kind == "balance" and a.at == 100 for a in alerts)

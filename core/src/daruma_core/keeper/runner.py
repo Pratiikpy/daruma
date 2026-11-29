@@ -27,14 +27,16 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Protocol
 
-from daruma_core.chain.reader import Block, KeeperFacts, KeeperPool, Rpc, read_keeper_facts
+from daruma_core.chain.reader import Block, KeeperFacts, KeeperPool, Rpc, read_balances, read_keeper_facts
 from daruma_core.hashing import content_hash
 from daruma_core.keeper.duties import (
     Action,
     Alert,
+    Balance,
     KeeperState,
     Target,
     day_duty,
+    reconcile_duty,
     reference_duty,
     settlement_duty,
     stop_duty,
@@ -297,15 +299,46 @@ class Keeper:
         self.last_pass = now
         return actions, alerts
 
-    def run(self, passes: int | None = None) -> None:
-        """Pass after pass; any failure is recorded and the next pass runs."""
-        n = 0
+    def reconcile_once(self) -> tuple[list[Action], list[Alert], int]:
+        """PRD P10 at one block: each booked token's balance against the vault's book; a difference is reconciled on
+        chain at once. Returns the actions, the alerts and the block number checked."""
+        block = self.rpc.request("eth_getBlockByNumber", ["latest", False])
+        at, number, now = str(block["hash"]), int(block["number"], 16), int(block["timestamp"], 16)
+        self._settle_in_flight(at, now)
+        balances = [Balance(t, a, b) for t, a, b in read_balances(self.rpc, self.vault, at)]
+        actions, alerts = reconcile_duty(balances, now)
+        for a in actions:
+            self._submit(a, now, at)
+        for al in alerts:
+            self._alert(al, at)
+        return actions, alerts, number
+
+    def run(self, passes: int | None = None, poll_s: float = 1.0) -> None:
+        """The balances at every new block (PRD P10), and a full pass every ``pass_every_s``; any failure is recorded
+        and the loop goes on. ``passes`` counts full passes attempted, failed ones included."""
+        n, last_block, next_pass = 0, -1, 0.0
         while passes is None or n < passes:
-            try:
-                self.pass_once()
-            except Exception as error:  # the liveness guard must outlive any single failure
-                with contextlib.suppress(Exception):  # the record failing must not stop the guard either
-                    self.ledger.append("keeper", {"alert": "keeper", "reason": f"a pass failed: {error}",
-                                                  "at": int(time.time())})  # fmt: skip
-            n += 1
-            time.sleep(self.pass_every_s)
+            if time.monotonic() >= next_pass:
+                n += 1
+                next_pass = time.monotonic() + self.pass_every_s
+                self._guarded(self.pass_once)
+
+            def check() -> None:
+                nonlocal last_block
+                head = int(self.rpc.request("eth_blockNumber", []), 16)
+                if head != last_block:
+                    _, _, last_block = self.reconcile_once()
+
+            self._guarded(check)
+            if passes is not None and n >= passes:
+                break
+            time.sleep(poll_s)
+
+    def _guarded(self, step: Callable[[], object]) -> None:
+        """Run one step; a failure is recorded and never stops the liveness guard."""
+        try:
+            step()
+        except Exception as error:
+            with contextlib.suppress(Exception):  # the record failing must not stop the guard either
+                self.ledger.append("keeper", {"alert": "keeper", "reason": f"a pass failed: {error}",
+                                              "at": int(time.time())})  # fmt: skip

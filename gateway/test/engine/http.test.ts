@@ -126,6 +126,36 @@ describe("intents over HTTP", () => {
     }
   }, 300_000);
 
+  it("halts and clears over HTTP (PRD P9), only with the token, and the halt shows on every read", async () => {
+    const denied = await app.inject({ method: "POST", url: "/v1/halt", payload: { reason: "x" } });
+    expect(denied.statusCode).toBe(401);
+    const halt = await app.inject({
+      method: "POST",
+      url: "/v1/halt",
+      headers: auth,
+      payload: { reason: "owner pressed Halt" },
+    });
+    expect(halt.statusCode).toBe(200);
+    expect(halt.json().halted).toBe("OPERATOR: owner pressed Halt");
+    const list = await app.inject({ url: "/v1/intents", headers: auth });
+    expect(list.json().halted).toBe("OPERATOR: owner pressed Halt");
+    const swapWhileHalted = await app.inject({
+      method: "POST",
+      url: "/v1/intents",
+      headers: { ...auth, "idempotency-key": approvalId("halted-checkpoint") },
+      payload: {
+        approvalId: approvalId("halted-checkpoint"),
+        terms: { kind: "checkpoint" },
+        feeCeilingWei: "1000",
+        deadlineUnix: 4_000_000_000,
+      },
+    });
+    expect(swapWhileHalted.statusCode).toBeGreaterThanOrEqual(400);
+    expect(JSON.stringify(swapWhileHalted.json())).toContain("HALTED");
+    const clear = await app.inject({ method: "POST", url: "/v1/halt/clear", headers: auth, payload: { by: "owner" } });
+    expect(clear.json().halted).toBeNull();
+  });
+
   it("streams every transition, resumable from a sequence number", async () => {
     const address = await app.listen({ host: "127.0.0.1", port: 0 });
     const res = await fetch(`${address}/v1/events`, { headers: { ...auth, "last-event-id": "0" } });
