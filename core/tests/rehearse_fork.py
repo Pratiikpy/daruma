@@ -136,7 +136,9 @@ def settle(rpc: Rpc, url: str, out: Path) -> None:
     try:
         # driven as a daemon drives it: the spine resumes from its saved step, so a pass that ends early (a restarted
         # gateway waiting out its predecessor's 15 s key lease, MASTER-PLAN X10) is simply run again
+        passes = 0
         for _ in range(6):
+            passes += 1
             spine(_run_args(out, url, gport))
             if json.loads((out / "record" / "spine.json").read_text(encoding="utf-8"))["step"] == "done":
                 break
@@ -146,8 +148,8 @@ def settle(rpc: Rpc, url: str, out: Path) -> None:
     state = json.loads((out / "record" / "spine.json").read_text(encoding="utf-8"))
     decision_id = state["decisionId"] if "decisionId" in state else state["decision_id"]
     (d,) = call_view(rpc, m["contracts"]["book"], "decision", ("uint256",), (DECISION,), (decision_id,), "latest")
-    print(json.dumps({"stage": "settle", "step": state["step"], "decision": decision_id, "status": int(d[4]),
-                      "recordVerifies": verify_directory(out / "record").ok}))  # fmt: skip
+    print(json.dumps({"stage": "settle", "step": state["step"], "passes": passes, "decision": decision_id,
+                      "status": int(d[4]), "recordVerifies": verify_directory(out / "record").ok}))  # fmt: skip
 
 
 def main() -> None:

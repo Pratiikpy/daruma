@@ -191,6 +191,21 @@ export class Engine {
   /** Head numbers at which a consumed nonce was first seen with no trace of our transaction, per intent. */
   private readonly conflictSeenAt = new Map<string, bigint>();
 
+  /**
+   * Whether this process may send with its key now: the lease is taken when it is free (this process is the one that
+   * will send), and when another live process holds it, until when. A restarted gateway waits out its predecessor's
+   * lease, so readiness must say so rather than accept intents it cannot send yet.
+   */
+  lease(): { readonly held: boolean; readonly expiresAt: number | null } {
+    if (this.d.journal.acquireLease(this.d.leaseMs ?? 15_000) !== null) return { held: true, expiresAt: null };
+    return { held: false, expiresAt: this.d.journal.leaseHolder().expiresAt };
+  }
+
+  /** Give the key's lease up on a clean stop. */
+  release(): void {
+    this.d.journal.releaseLease();
+  }
+
   constructor(private readonly d: EngineDeps) {
     this.fees = d.fees ?? DEFAULT_FEES;
     this.timings = d.timings ?? DEFAULT_TIMINGS;

@@ -26,7 +26,7 @@ from eth_hash.auto import keccak
 from daruma_core.chain.reader import Rpc, call_view, mean_tick, read_anchors, read_vault
 from daruma_core.chain.safety import certificate
 from daruma_core.chain.vault import Trade
-from daruma_core.keeper.runner import GatewayClient, Keeper
+from daruma_core.keeper.runner import GatewayClient, GatewayError, Keeper
 from daruma_core.kernel.approval import Approval, Signer, TradePlan, approve, approve_swap, derive_trade
 from daruma_core.kernel.kernel import facts_hash, rule
 from daruma_core.kernel.types import Facts, Policy, Proposal, SimulationStage
@@ -44,6 +44,8 @@ band even if the average drifts a little before the commit lands."""
 DONE = frozenset({"INCLUDED", "SAFE", "FINAL"})
 FAILED = frozenset({"INCLUDED_REVERTED", "FINAL_REVERTED", "REJECTED", "EXPIRED_UNSENT", "CANCELLED", "CONFLICT"})
 WAIT_S = 900
+# a refusal the gateway says will pass is tried again after this long: past a restarted gateway's 15 s key lease
+RETRY_S = 16
 SETTLED = "Settled(uint256,bool,int24,bool,int24,bool,bool,uint32,address)"
 
 
@@ -112,11 +114,24 @@ class Spine:
     def signer(self) -> Signer:
         return Signer(chain_id=self.chain_id, vault=self.vault, agent=self.agent)
 
+    def chain_now(self) -> int:
+        return int(self.rpc.request("eth_getBlockByNumber", ["latest", False])["timestamp"], 16)
+
+    def retry_later(self, error: GatewayError) -> Waiting:
+        """A refusal the gateway says will pass (a restarted gateway waiting out its predecessor's key lease) is a
+        wait, not a stop: the run is saved where it is and taken up again (MASTER-PLAN X10)."""
+        if not error.retryable:
+            raise SpineError(f"the gateway refused: {error}") from error
+        return Waiting(self.chain_now() + RETRY_S)
+
     def wait(self, gw: GatewayClient, intent: str) -> str:
         """Until the engine has the intent included; the transaction's hash."""
         deadline = time.time() + WAIT_S
         while time.time() < deadline:
-            state = gw.state(intent)
+            try:
+                state = gw.state(intent)
+            except GatewayError as error:
+                raise self.retry_later(error) from error
             if state in DONE:
                 h = gw.tx_hash(intent)
                 if h is None:
@@ -134,7 +149,10 @@ class Spine:
         if label not in s.intents:
             if ruling_seq is not None:
                 self.recorder.approval(a, ruling_seq)
-            s.intents[label] = str(self.agent_gateway.submit(a)["intentId"])
+            try:
+                s.intents[label] = str(self.agent_gateway.submit(a)["intentId"])
+            except GatewayError as error:
+                raise self.retry_later(error) from error
             self.save(s)
         return self.wait(self.agent_gateway, s.intents[label])
 
@@ -258,17 +276,21 @@ class Spine:
         self.keeper.pass_once()
         for intent in list(self.keeper.in_flight.values()):
             self.wait(self.keeper_gateway, intent)
-        s.settle_tx = self._settlement(s.decision_id)
+        tx = self._settlement(s.decision_id)
+        if tx is None:
+            # the keeper's settlement did not go out this pass (its own refusal is retried on its next pass)
+            raise Waiting(now + RETRY_S)
+        s.settle_tx = tx
         s.step = "close"
 
-    def _settlement(self, decision_id: int) -> str:
+    def _settlement(self, decision_id: int) -> str | None:
         topic = "0x" + keccak(SETTLED.encode()).hex()
         head = int(self.rpc.request("eth_blockNumber", []), 16)
         topics = [topic, "0x" + f"{decision_id:064x}"]
         query = {"address": self.book, "topics": topics, "fromBlock": hex(max(0, head - 4_000)), "toBlock": "latest"}
         logs = self.rpc.request("eth_getLogs", [query])
         if not logs:
-            raise SpineError(f"decision {decision_id} has no Settled event yet")
+            return None
         log = logs[-1]
         fields = decode(["bool", "int24", "bool", "int24", "bool", "bool", "uint32", "address"],
                         bytes.fromhex(log["data"][2:]))  # fmt: skip

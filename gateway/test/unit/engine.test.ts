@@ -29,6 +29,7 @@ import { readFileSync } from "node:fs";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { leaseCheck } from "../../src/service.js";
 
 const W: Wiring = {
   chainId: 177,
@@ -207,6 +208,37 @@ describe("the journal", () => {
     now += 200;
     expect(restarted.acquireLease(100)).toBe(2);
     expect(() => first.insertIntent(intent("z"))).toThrow(/LEASE_NOT_HELD/);
+  });
+
+  it("says who holds the lease and until when, and a clean stop lets the next process in at once (X10)", () => {
+    let now = 1_000;
+    const p = path();
+    const first = new Journal(p, "177:keeper", "first", () => now);
+    expect(first.leaseHolder()).toEqual({ holder: "none", expiresAt: null });
+    expect(first.acquireLease(15_000)).toBe(1);
+    expect(first.leaseHolder()).toEqual({ holder: "self", expiresAt: 16_000 });
+    const next = new Journal(p, "177:keeper", "next", () => now);
+    expect(next.acquireLease(15_000)).toBeNull();
+    expect(next.leaseHolder()).toEqual({ holder: "other", expiresAt: 16_000 });
+    first.releaseLease();
+    expect(next.acquireLease(15_000)).toBe(2);
+    expect(() => first.insertIntent(intent("after"))).toThrow(/LEASE_NOT_HELD/);
+    now += 1;
+    next.insertIntent(intent("after"));
+  });
+
+  it("readiness names a lease another process still holds, and until when (X10)", () => {
+    expect(leaseCheck("keeper", { held: true, expiresAt: null })).toEqual({
+      name: "lease:keeper",
+      ok: true,
+      detail: "this process holds the keeper key's lease",
+    });
+    expect(leaseCheck("agent", { held: false, expiresAt: Date.UTC(2026, 10, 29, 12, 0, 15) })).toEqual({
+      name: "lease:agent",
+      ok: false,
+      detail:
+        "another process holds the agent key's lease until 2026-11-29T12:00:15.000Z; this gateway sends once it expires",
+    });
   });
 
   it("a state change from a state the intent has left is refused, and writes nothing (F1)", () => {

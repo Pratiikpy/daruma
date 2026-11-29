@@ -266,6 +266,27 @@ export class Journal {
     });
   }
 
+  /** Who holds the lease now, read only: this process, another one (until when), or nobody. */
+  leaseHolder(): { readonly holder: "self" | "other" | "none"; readonly expiresAt: number | null } {
+    const row = this.db
+      .prepare("SELECT owner, expires_at, fencing_token FROM lease WHERE key = ?")
+      .get(this.leaseKey) as { owner: string; expires_at: number; fencing_token: number } | undefined;
+    if (row === undefined || row.expires_at <= this.now()) return { holder: "none", expiresAt: null };
+    const self = row.owner === this.owner && row.fencing_token === this.token;
+    return { holder: self ? "self" : "other", expiresAt: row.expires_at };
+  }
+
+  /** Give the lease up on a clean stop, so a process started after this one need not wait out its time. */
+  releaseLease(): void {
+    if (this.token === null) return;
+    this.tx(() => {
+      this.db
+        .prepare("UPDATE lease SET expires_at = 0 WHERE key = ? AND owner = ? AND fencing_token = ?")
+        .run(this.leaseKey, this.owner, this.token);
+    });
+    this.token = null;
+  }
+
   /** Throw unless this process still holds the lease with its token. Called inside every writing transaction. */
   private assertLease(): void {
     const row = this.db

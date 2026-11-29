@@ -136,6 +136,20 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
   });
   await app.listen({ host, port });
   log("listening", { host, port, chainId: net.chainId });
+  // a clean stop closes the server and gives the keys' leases up, so a restart sends at once (a hard kill cannot:
+  // the next process then waits out the lease, and its readiness says until when)
+  let stopping = false;
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.on(signal, () => {
+      if (stopping) return;
+      stopping = true;
+      log("stopping", { signal });
+      void app.close().finally(() => {
+        gw.stop();
+        process.exit(0);
+      });
+    });
+  }
   // follow new pools: the scan resumes from the saved index every minute
   setInterval(() => {
     gw.refreshPools().catch((error: unknown) =>

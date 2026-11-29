@@ -182,13 +182,34 @@ export class Gateway {
 
   stop(): void {
     for (const t of this.timers) clearInterval(t);
+    // a clean stop gives the keys' leases up, so the next process can send at once
+    for (const e of [this.engineInstance, this.keeperInstance]) {
+      try {
+        e?.release();
+      } catch {
+        // the journal already closed or unreadable: the lease then simply expires
+      }
+    }
     this.engineInstance?.journal.close();
     this.keeperInstance?.journal.close();
     for (const lock of this.locks) releaseKeyLock(lock);
   }
 
+  /**
+   * The startup checks, and each engine's key lease as it is now: a gateway started while its predecessor's lease is
+   * still live is not ready until that lease expires, and says until when.
+   */
   ready(): Readiness | null {
-    return this.readiness;
+    const r = this.readiness;
+    if (r === null) return null;
+    const leases = (
+      [
+        ["agent", this.engineInstance],
+        ["keeper", this.keeperInstance],
+      ] as const
+    ).flatMap(([name, e]) => (e === null || e === undefined ? [] : [leaseCheck(name, e.lease())]));
+    if (leases.length === 0) return r;
+    return { ...r, ready: r.ready && leases.every((c) => c.ok), checks: [...r.checks, ...leases] };
   }
 
   /** The token safety verdicts (PRD P11), kept per pool. */
@@ -287,4 +308,18 @@ function alive(pid: number): boolean {
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === "EPERM";
   }
+}
+
+/** One engine's key lease as a readiness check, with the time another process holds it until. */
+export function leaseCheck(
+  name: "agent" | "keeper",
+  lease: { readonly held: boolean; readonly expiresAt: number | null },
+): Check {
+  if (lease.held) return { name: `lease:${name}`, ok: true, detail: `this process holds the ${name} key's lease` };
+  const until = lease.expiresAt === null ? "a moment" : new Date(lease.expiresAt).toISOString();
+  return {
+    name: `lease:${name}`,
+    ok: false,
+    detail: `another process holds the ${name} key's lease until ${until}; this gateway sends once it expires`,
+  };
 }

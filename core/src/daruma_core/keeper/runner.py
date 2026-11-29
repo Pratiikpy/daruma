@@ -58,7 +58,21 @@ TERMINAL = frozenset({"FINAL", "FINAL_REVERTED", "REJECTED", "EXPIRED_UNSENT", "
 
 
 class GatewayError(RuntimeError):
-    pass
+    """The gateway refused or could not be reached. ``retryable`` is the gateway's own word on whether the same call
+    will succeed later (a restarted gateway waiting out its predecessor's key lease answers 503 with it set), and a
+    429 or 503 counts as retryable when the body cannot be read."""
+
+    def __init__(self, message: str, retryable: bool = False) -> None:
+        super().__init__(message)
+        self.retryable = retryable
+
+
+def _retryable(status: int, body: bytes) -> bool:
+    try:
+        said = json.loads(body).get("error", {}).get("retryable")
+    except (ValueError, AttributeError):
+        said = None
+    return bool(said) if isinstance(said, bool) else status in (429, 503)
 
 
 class Submitter(Protocol):
@@ -88,8 +102,14 @@ class GatewayClient:
             with urllib.request.urlopen(req, timeout=self.timeout_s) as res:
                 answer = json.loads(res.read())
         except urllib.error.HTTPError as error:
-            raise GatewayError(f"HTTP {error.code}: {error.read()[:300].decode('utf-8', 'replace')}") from error
-        except (OSError, ValueError) as error:
+            said = error.read()
+            raise GatewayError(
+                f"HTTP {error.code}: {said[:300].decode('utf-8', 'replace')}", _retryable(error.code, said)
+            ) from error
+        except OSError as error:
+            # not reached at all (a gateway restarting refuses connections): the same call can pass later
+            raise GatewayError(str(error), retryable=True) from error
+        except ValueError as error:
             raise GatewayError(str(error)) from error
         if not isinstance(answer, dict):
             raise GatewayError("the gateway's answer is not an object")
