@@ -12,6 +12,7 @@ import { VerifyPanel } from "../../client/proof/VerifyPanel";
 import { AttackPanel } from "../../client/proof/AttackPanel";
 import { SayPanel } from "../../client/proof/SayPanel";
 import { TwinSection } from "./TwinSection";
+import { busyLine } from "../../lib/busy";
 import { evidenceDir, readTwin } from "../../server/desk";
 import type { Lang, Theme } from "../../lib/i18n";
 import {
@@ -109,6 +110,7 @@ export default async function ProofPage() {
       {r.ok ? null : (
         <p className="banner refuse" role="alert">
           {facts === null ? T.none[lang] : T.failed[lang].replace("{block}", facts.block.toLocaleString("en-US"))}{" "}
+          {r.busyUntil === null ? null : <>{busyLine(r.busyUntil, lang)} </>}
           <Link href="/proof" prefetch={false}>
             {T.retry[lang]}
           </Link>

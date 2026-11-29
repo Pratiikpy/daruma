@@ -57,8 +57,8 @@ export function SayPanel({ lang }: { lang: Lang }) {
     setFailure(null);
     try {
       const res = await fetch(`/api/say?text=${encodeURIComponent(sentence)}`, { cache: "no-store" });
-      const j = (await res.json()) as Verdict & { error?: { message?: string } };
-      if (!res.ok) setFailure(j.error?.message ?? `HTTP ${res.status}`);
+      const j = (await res.json()) as Verdict & { error?: { message?: string; said?: { en: string; ko: string } } };
+      if (!res.ok) setFailure(j.error?.said?.[lang] ?? j.error?.message ?? `HTTP ${res.status}`);
       else setVerdict({ v: j, text: sentence });
     } catch (e) {
       setFailure((e as Error).message);

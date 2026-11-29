@@ -8,6 +8,7 @@ import { ChainUnavailable, checkSigned, gatewayFromEnv, relay, RelayRefused } fr
 import { BodyTooLarge, readJson } from "../../../../server/body";
 import { live } from "../../../../server/live";
 import { limited } from "../../../../server/limit";
+import { busyAnswer, busyResponse } from "../../../../server/busy";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +55,8 @@ export async function POST(req: NextRequest): Promise<Response> {
     return reply(r, 202);
   } catch (e) {
     if (e instanceof RelayRefused) return reply({ error: { code: "REFUSED", message: e.message } }, 422);
+    const busy = busyAnswer(e);
+    if (busy !== null) return busyResponse(busy);
     if (e instanceof ChainUnavailable) return reply({ error: { code: "CHAIN_UNAVAILABLE", message: e.message } }, 503);
     return reply({ error: { code: "RELAY_UNAVAILABLE", message: (e as Error).message.split("\n")[0] } }, 503);
   }

@@ -5,6 +5,7 @@ import { toJson } from "../../../../lib/controls/wire";
 import { readControlFacts } from "../../../../server/controls";
 import { live } from "../../../../server/live";
 import { limited } from "../../../../server/limit";
+import { busyAnswer, busyResponse } from "../../../../server/busy";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,8 @@ export async function GET(req: Request): Promise<Response> {
       { headers },
     );
   } catch (e) {
+    const busy = busyAnswer(e);
+    if (busy !== null) return busyResponse(busy, headers as Record<string, string>);
     return new Response(
       toJson({ error: { code: "CHAIN_UNAVAILABLE", message: (e as Error).message.split("\n")[0] } }),
       {

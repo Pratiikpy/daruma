@@ -11,6 +11,7 @@ import { readControlFacts } from "../../../../server/controls";
 import { MAX_SIGNATURE_LIFE_S } from "../../../../server/relay";
 import { live } from "../../../../server/live";
 import { limited } from "../../../../server/limit";
+import { busyAnswer, busyResponse } from "../../../../server/busy";
 
 export const dynamic = "force-dynamic";
 
@@ -37,8 +38,11 @@ export async function GET(req: NextRequest): Promise<Response> {
   }
   const l = live();
   const f = await readControlFacts(l.client, l.config.vault).catch((e: unknown) => e as Error);
-  if (f instanceof Error)
+  if (f instanceof Error) {
+    const busy = busyAnswer(f);
+    if (busy !== null) return busyResponse(busy);
     return reply({ error: { code: "CHAIN_UNAVAILABLE", message: f.message.split("\n")[0] } }, 503);
+  }
   const lang =
     fromForm !== null
       ? req.nextUrl.searchParams.get("lang") === "ko"

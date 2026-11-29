@@ -121,7 +121,9 @@ export function Chat({ pageLang = "en", initial = "" }: { pageLang?: Lang; initi
       const res = await fetch(`/api/ask?q=${encodeURIComponent(q)}`, { cache: "no-store", signal: controller.signal });
       const j = (await res.json()) as Record<string, unknown>;
       if (!res.ok) {
-        const detail = (j.error as { message?: string } | undefined)?.message ?? `HTTP ${res.status}`;
+        // the RPC asking to wait comes with its own sentence in both languages (Z7b)
+        const err = j.error as { message?: string; said?: { en: string; ko: string } } | undefined;
+        const detail = err?.said?.[qLang] ?? err?.message ?? `HTTP ${res.status}`;
         setTurns((t) => [...t, { id, q, lang: qLang, kind: "error", ...blank, error: { kind: "failed", detail } }]);
         return;
       }

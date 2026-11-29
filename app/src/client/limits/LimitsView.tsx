@@ -20,6 +20,7 @@ import { bi, mandateOf, type Facts } from "./shared";
 import { StaysYours } from "./StaysYours";
 import { StopPanel } from "./StopPanel";
 import { VaultCard } from "./VaultCard";
+import { busyLine } from "../../lib/busy";
 
 const T = {
   title: bi("Limits", "한도"),
@@ -43,12 +44,15 @@ export function LimitsView({
   lang,
   facts,
   error,
+  busyUntil = null,
   serverNow,
   theme = "charm",
 }: {
   lang: Lang;
   facts: Facts | null;
   error: string | null;
+  /** When HSK Chain's RPC asked the server to wait: the next read (ms). */
+  busyUntil?: number | null;
   serverNow: number;
   theme?: Theme;
 }) {
@@ -96,7 +100,7 @@ export function LimitsView({
       </header>
       {error === null ? null : (
         <p className="banner refuse" role="alert">
-          {(facts === null ? T.none : T.failed)[lang]}{" "}
+          {(facts === null ? T.none : T.failed)[lang]} {busyUntil === null ? null : <>{busyLine(busyUntil, lang)} </>}
           <button type="button" onClick={refresh}>
             {T.retry[lang]}
           </button>

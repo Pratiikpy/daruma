@@ -133,7 +133,8 @@ export function ProposalCard({
           headers: { "content-type": "application/json" },
           body: toJson({ mandate: current.route.mandate, deadline: reading.sign.deadline, signature }),
         });
-        const j = (await res.json()) as { intentId?: Hex; error?: { message?: string } };
+        const j = (await res.json()) as { intentId?: Hex; error?: { message?: string; said?: Bilingual } };
+        if (!res.ok && j.error?.said !== undefined) return setPhase({ kind: "failed", what: j.error.said });
         if (!res.ok || j.intentId === undefined) {
           return setPhase({
             kind: "failed",

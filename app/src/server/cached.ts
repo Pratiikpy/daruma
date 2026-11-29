@@ -8,10 +8,17 @@
  */
 import "server-only";
 import type { Address, PublicClient } from "viem";
+import { busyUntil } from "./rpcBusy";
 
 export type Reading<T> =
   | { readonly ok: true; readonly facts: T }
-  | { readonly ok: false; readonly error: string; readonly last: T | null };
+  | {
+      readonly ok: false;
+      readonly error: string;
+      readonly last: T | null;
+      /** While HSK Chain's RPC has asked the server to wait: when the next read may be made (ms). */
+      readonly busyUntil: number | null;
+    };
 
 interface Slots<T> {
   readonly lastGood: Map<string, T>;
@@ -70,8 +77,9 @@ export function cachedReader<T extends { readonly block: bigint }>(
       try {
         return { ok: true, facts: await Promise.race([shared(client, vault), late]) };
       } catch (e) {
-        const error = (e as Error).message.split("\n")[0] ?? "unknown";
-        return { ok: false, error, last: slots.lastGood.get(vault) ?? null };
+        const until = busyUntil(e);
+        const error = until !== null ? "RPC_BUSY" : ((e as Error).message.split("\n")[0] ?? "unknown");
+        return { ok: false, error, last: slots.lastGood.get(vault) ?? null, busyUntil: until };
       } finally {
         clearTimeout(timer);
       }

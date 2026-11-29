@@ -15,6 +15,8 @@ export interface LiveState {
   readonly card: Wire<LiveCard> | null;
   readonly status: StreamStatus;
   readonly error: string | null;
+  /** While HSK Chain's RPC has asked the server to wait: when its next read will be (ms). */
+  readonly busyUntil?: number | null;
   readonly seq: number;
 }
 
@@ -69,12 +71,15 @@ export function useLiveCard(initial: Wire<LiveCard> | null, initialSeq = 0, init
       source.addEventListener("card", (e) => {
         if (!fresh(e as MessageEvent)) return;
         const card = JSON.parse((e as MessageEvent).data as string) as Wire<LiveCard>;
-        setState({ card, status: "live", error: null, seq: seqRef.current });
+        setState({ card, status: "live", error: null, busyUntil: null, seq: seqRef.current });
       });
       source.addEventListener("card.error", (e) => {
         if (!fresh(e as MessageEvent)) return;
-        const { message } = JSON.parse((e as MessageEvent).data as string) as { message: string };
-        setState((s) => ({ ...s, error: message, seq: seqRef.current }));
+        const { message, busyUntil } = JSON.parse((e as MessageEvent).data as string) as {
+          message: string;
+          busyUntil?: number | null;
+        };
+        setState((s) => ({ ...s, error: message, busyUntil: busyUntil ?? null, seq: seqRef.current }));
       });
       source.addEventListener("reset", (e) => {
         // the server no longer holds what we missed, or it is another process: what follows is the whole state

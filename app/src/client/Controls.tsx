@@ -83,7 +83,10 @@ export function Controls({
     try {
       const res = await fetch(`/api/controls/propose?${query}`, { cache: "no-store" });
       const j = (await res.json()) as Record<string, unknown>;
-      if (!res.ok) throw new Error((j.error as { message?: string } | undefined)?.message ?? String(res.status));
+      const err = j.error as { message?: string; said?: Bilingual } | undefined;
+      // the RPC asking to wait is said as it is, with when to try again (Z7b)
+      if (!res.ok && err?.said !== undefined) return setUnread(err.said);
+      if (!res.ok) throw new Error(err?.message ?? String(res.status));
       const s = j.sign as { chainId: number; vault: string; nonce: string; deadline: string };
       // every card of the reading; a reply without them (an older server) is its one proposal
       const wire = (Array.isArray(j.items) ? (j.items as { proposal: unknown }[]) : [{ proposal: j.proposal }]).map(

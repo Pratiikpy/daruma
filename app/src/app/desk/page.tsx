@@ -27,6 +27,7 @@ export default async function DeskPage() {
         theme={theme}
         facts={facts}
         error={r.ok ? null : r.error}
+        busyUntil={r.ok ? null : r.busyUntil}
         serverNow={Math.floor(Date.now() / 1000)}
         spreadStaleMs={SPREAD_STALE_MS}
       />

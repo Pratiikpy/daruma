@@ -13,6 +13,7 @@ import { Risk } from "./Risk";
 import { bi, type Facts } from "./shared";
 import { Spread } from "./Spread";
 import { Tiles } from "./Tiles";
+import { busyLine } from "../../lib/busy";
 
 const T = {
   title: bi("The desk", "데스크"),
@@ -35,6 +36,7 @@ export function DeskView({
   lang,
   facts,
   error,
+  busyUntil = null,
   serverNow,
   spreadStaleMs,
   theme = "charm",
@@ -42,6 +44,8 @@ export function DeskView({
   lang: Lang;
   facts: Facts | null;
   error: string | null;
+  /** When HSK Chain's RPC asked the server to wait: the next read (ms). */
+  busyUntil?: number | null;
   serverNow: number;
   spreadStaleMs: number;
   theme?: Theme;
@@ -75,6 +79,7 @@ export function DeskView({
           {facts === null
             ? T.none[lang]
             : T.failed[lang].replace("{block}", Number(facts.card.block).toLocaleString("en-US"))}{" "}
+          {busyUntil === null ? null : <>{busyLine(busyUntil, lang)} </>}
           <button type="button" onClick={refresh}>
             {T.retry[lang]}
           </button>

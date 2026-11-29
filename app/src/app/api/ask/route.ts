@@ -13,6 +13,7 @@ import { readControlFacts } from "../../../server/controls";
 import { gatewayFromEnv } from "../../../server/relay";
 import { limited } from "../../../server/limit";
 import { live } from "../../../server/live";
+import { busyAnswer, busyResponse } from "../../../server/busy";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +59,8 @@ export async function GET(req: NextRequest): Promise<Response> {
     const r = finalize(a, card.quoteDecimals);
     return reply({ lang: /[가-힣]/.test(q) ? "ko" : "en", block, ...r });
   } catch (e) {
+    const busy = busyAnswer(e);
+    if (busy !== null) return busyResponse(busy);
     return reply(
       {
         error: {

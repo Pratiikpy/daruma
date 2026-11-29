@@ -13,10 +13,19 @@ import { warmDesk } from "./desk";
 import { warmLimits } from "./limits";
 import { warmProof } from "./proof";
 import { readCardFacts } from "./read";
+import { busyUntil, RpcBusyError } from "./rpcBusy";
+
+export { busyUntil, RpcBusyError } from "./rpcBusy";
 
 const RPC: Readonly<Record<number, string>> = { 133: "https://testnet.hsk.xyz", 177: "https://mainnet.hsk.xyz" };
 const MULTICALL3 = "0xcA11bde05977b3631167028862bE2a173976CA11" as const;
-const POLL_MS = 1_000;
+/**
+ * HSK Chain makes a block every 2 s (research/hsk/HSK_FACTS.md). The card is read once just after each block is due,
+ * then every half second until it arrives: about one request a block, and a page sees a block within half a second of
+ * it (Z7b; it used to ask for the head every second and read the card in nine requests).
+ */
+const AFTER_NEW_BLOCK_MS = 2_000;
+const UNTIL_NEW_BLOCK_MS = 500;
 
 export interface LiveConfig {
   readonly chainId: number;
@@ -53,6 +62,35 @@ export const cappedFetch: typeof fetch = async (input, init) => {
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 };
 
+/** When no `Retry-After` is given, and the longest wait believed: the public RPC has said 300 s (above). */
+const DEFAULT_WAIT_S = 10;
+const LONGEST_WAIT_S = 300;
+const pausedUntil = new Map<string, number>();
+
+/**
+ * The server's reads, one gate per RPC (Z7b). A 429 pauses every read to that RPC for as long as it asks; while paused,
+ * a read fails at once with `RpcBusyError` and nothing is sent, so the server never adds to a limit it has hit. The
+ * screens then show their last good reading with its age and say when the next read will be tried.
+ */
+export const pacedFetch: typeof fetch = async (input, init) => {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  const key = new globalThis.URL(url).origin;
+  const until = pausedUntil.get(key) ?? 0;
+  if (Date.now() < until) throw new RpcBusyError(until);
+  const res = await fetch(input, init);
+  if (res.status !== 429) return res;
+  const said = Number.parseInt(res.headers.get("retry-after") ?? "", 10);
+  const wait = Number.isNaN(said) || said <= 0 ? DEFAULT_WAIT_S : Math.min(said, LONGEST_WAIT_S);
+  const next = Date.now() + wait * 1_000;
+  pausedUntil.set(key, next);
+  throw new RpcBusyError(next);
+};
+
+/** For tests: forget every pause. */
+export function resetRpcPauses(): void {
+  pausedUntil.clear();
+}
+
 export function clientFor(c: LiveConfig): PublicClient {
   const chain = defineChain({
     id: c.chainId,
@@ -64,7 +102,8 @@ export function clientFor(c: LiveConfig): PublicClient {
   return createPublicClient({
     chain,
     batch: { multicall: { wait: 16 } },
-    transport: http(c.rpcUrl, { retryCount: 4, retryDelay: 1_000, timeout: 15_000, fetchFn: cappedFetch }),
+    // two quick retries for a dropped connection; a 429 is never retried here (`pacedFetch` holds the pause)
+    transport: http(c.rpcUrl, { retryCount: 2, retryDelay: 250, timeout: 15_000, fetchFn: pacedFetch }),
   }) as PublicClient;
 }
 
@@ -75,18 +114,21 @@ export class Live {
   private running = false;
   card: LiveCard | undefined;
   error: string | undefined;
+  /** While the RPC has asked the server to wait: when the next read will be tried (ms). */
+  busyUntil: number | null = null;
 
   constructor(
     readonly config: LiveConfig,
     readonly client: PublicClient = clientFor(config),
   ) {}
 
-  /** Read the card at one block and publish it if the block is new. Exposed for tests. */
+  /** Read the card at the head, in one request, and publish it if the block is new. Exposed for tests. */
   async tick(): Promise<LiveCard | undefined> {
-    const head = await this.client.getBlockNumber();
-    if (head === this.last) return this.card;
-    const card = buildCard(await readCardFacts(this.client, this.config.vault, head));
-    this.last = head;
+    const facts = await readCardFacts(this.client, this.config.vault);
+    this.busyUntil = null;
+    if (facts.block === this.last) return this.card;
+    const card = buildCard(facts);
+    this.last = facts.block;
     this.card = card;
     this.error = undefined;
     this.bus.publish("card", card);
@@ -97,14 +139,22 @@ export class Live {
     if (this.running) return;
     this.running = true;
     const loop = async (): Promise<void> => {
+      let wait = UNTIL_NEW_BLOCK_MS;
       try {
+        const before = this.last;
         await this.tick();
+        if (this.last !== before) wait = AFTER_NEW_BLOCK_MS;
       } catch (e) {
-        const message = e instanceof Error ? e.message.split("\n")[0] : String(e);
-        if (message !== this.error) this.bus.publish("card.error", { message, lastGood: this.card?.block ?? null });
+        const until = busyUntil(e);
+        const message = until !== null ? "RPC_BUSY" : e instanceof Error ? e.message.split("\n")[0] : String(e);
+        if (message !== this.error || until !== this.busyUntil)
+          this.bus.publish("card.error", { message, lastGood: this.card?.block ?? null, busyUntil: until });
         this.error = message;
+        this.busyUntil = until;
+        // while the RPC asks to wait, the next read is the first moment it allows
+        if (until !== null) wait = Math.max(UNTIL_NEW_BLOCK_MS, until - Date.now());
       }
-      if (this.running) this.timer = setTimeout(() => void loop(), POLL_MS);
+      if (this.running) this.timer = setTimeout(() => void loop(), wait);
     };
     void loop();
   }

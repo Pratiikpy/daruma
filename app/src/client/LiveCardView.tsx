@@ -123,7 +123,7 @@ export function LiveCardView({
   lang?: Lang;
   pinned?: boolean;
 }) {
-  const { card, status, error } = useLive();
+  const { card, status, error, busyUntil } = useLive();
   const now = useNow(serverNow);
   // undefined until the browser says what to show: the server renders the card open
   const [folded, setFolded] = useState<boolean | undefined>(undefined);
@@ -190,13 +190,17 @@ export function LiveCardView({
       ) : null}
       {stale ? (
         <p className="dm-source stale-note" role="status">
-          {status === "live"
+          {busyUntil
             ? lang === "en"
-              ? `Behind: this block was read ${age} s ago.`
-              : `지연: 이 블록은 ${age}초 전에 읽었습니다.`
-            : lang === "en"
-              ? `Disconnected: last read ${readAt} UTC.`
-              : `연결 끊김: 마지막 읽기 ${readAt} UTC.`}
+              ? `HSK Chain's public RPC asked us to wait. This block was read ${age} s ago; the next read is at ${new Date(busyUntil).toISOString().slice(11, 19)} UTC.`
+              : `HSK Chain 공개 RPC가 잠시 기다려 달라고 했습니다. 이 블록은 ${age}초 전에 읽었고, 다음 읽기는 ${new Date(busyUntil).toISOString().slice(11, 19)} UTC입니다.`
+            : status === "live"
+              ? lang === "en"
+                ? `Behind: this block was read ${age} s ago.`
+                : `지연: 이 블록은 ${age}초 전에 읽었습니다.`
+              : lang === "en"
+                ? `Disconnected: last read ${readAt} UTC.`
+                : `연결 끊김: 마지막 읽기 ${readAt} UTC.`}
         </p>
       ) : null}
       <div className="live-body" hidden={isFolded}>
@@ -206,7 +210,7 @@ export function LiveCardView({
             {T.chain[lang]} {card.chainId} · {T.block[lang]} {Number(card.block).toLocaleString("en-US")} · {age}{" "}
             {T.ago[lang]}
           </span>
-          {error ? (
+          {error && !busyUntil ? (
             <span className="dm-source stale">
               {T.failed[lang]} {error}
             </span>
