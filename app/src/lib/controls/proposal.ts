@@ -12,6 +12,7 @@
  * - starting an asset: the owner sends `queuePool`, which waits for the delay like any loosening;
  * - pausing new entries: the owner sends `pauseEntries`, at once.
  */
+import { formatUnits } from "../card";
 import { invalid, looserFields, type Field, type Mandate } from "./mandate";
 import type { Intent, Quantity, Setting } from "./parse";
 
@@ -170,7 +171,7 @@ function valueFor(
       return { value: n };
     }
     case "dailyLoss": {
-      if (q.unit === "percent") return pctToBps(q.amount);
+      if (q.unit === "percent") return pctToBps(q.amount, true);
       const units = toUnits(q.amount, v.quoteDecimals);
       if (units === null)
         return bi(
@@ -190,6 +191,14 @@ function valueFor(
       // the vault keeps the day's loss limit as a share of the day's opening value; round down, so the limit is never
       // looser than what was asked
       const bps = (units * BPS) / v.nav;
+      if (bps >= BPS) {
+        // the vault keeps a day's loss limit below the whole of its value: a loss of everything is not a limit
+        const worth = formatUnits(v.nav, v.quoteDecimals);
+        return bi(
+          `${q.amount} ${sym} is at least everything the vault holds (${worth} ${sym} now), and a daily loss limit must be less than all of it. Say a smaller amount, or a percentage below 100%.`,
+          `${q.amount} ${sym}는 금고 전체(현재 ${worth} ${sym}) 이상이고, 하루 손실 한도는 전체보다 작아야 합니다. 더 작은 금액이나 100% 미만의 비율로 말해 주세요.`,
+        );
+      }
       if (bps < 1n)
         return bi(
           `${q.amount} ${sym} is less than 0.01% of the vault, the smallest step the vault keeps.`,
@@ -203,12 +212,16 @@ function valueFor(
         ),
       };
     }
+    case "stopLoss":
+    case "trailing":
+      return pctToBps(q.amount, true);
     default:
       return pctToBps(q.amount);
   }
 }
 
-function pctToBps(amount: string): { value: number } | Bilingual {
+/** A percentage as basis points; a loss or a stop of the whole (100%) is not a limit the vault keeps, so `below100`. */
+function pctToBps(amount: string, below100 = false): { value: number } | Bilingual {
   const bps = toUnits(amount, 2);
   if (bps === null)
     return bi(
@@ -216,6 +229,11 @@ function pctToBps(amount: string): { value: number } | Bilingual {
       `${amount}%는 금고의 최소 단위 0.01%보다 세밀합니다.`,
     );
   if (bps > BPS) return bi("A share cannot be more than 100%.", "비율은 100%를 넘을 수 없습니다.");
+  if (below100 && bps === BPS)
+    return bi(
+      "A loss or a stop of 100% is everything, which is not a limit; say a percentage below 100%.",
+      "100% 손실이나 손절은 전부를 뜻해 한도가 되지 않습니다. 100% 미만으로 말해 주세요.",
+    );
   return { value: Number(bps) };
 }
 

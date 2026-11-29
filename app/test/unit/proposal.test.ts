@@ -128,6 +128,24 @@ describe("proposals", () => {
     expect(p.notes[0]?.en).toContain("12.82%");
   });
 
+  it("a loss of the whole vault or more is said plainly, with what the vault holds (found on testnet, Y7)", () => {
+    const small = { ...STATE, nav: 88n * 10n ** 16n }; // 0.88 USDT, as the testnet vault holds
+    for (const text of ["stop after losing 10 today", "오늘 10 잃으면 멈춰"]) {
+      const p = propose(parse(text), small);
+      expect(p.ok).toBe(false);
+      if (p.ok) return;
+      expect(p.reason.en).toBe(
+        "10 USDT is at least everything the vault holds (0.88 USDT now), and a daily loss limit must be less than all of it. Say a smaller amount, or a percentage below 100%.",
+      );
+      expect(p.reason.ko).toContain("0.88 USDT");
+    }
+    for (const text of ["max daily loss 100%", "stop loss at 100%", "trailing stop 100%"]) {
+      const p = propose(parse(text), STATE);
+      expect(p.ok, text).toBe(false);
+      if (!p.ok) expect(p.reason.en).toContain("which is not a limit");
+    }
+  });
+
   it("stopping an asset is sell-only at once; starting it again waits", () => {
     const stop = ok(propose(parse("stop trading whsk"), STATE));
     expect(stop.route).toEqual({ kind: "disablePool", pool: POOL });
