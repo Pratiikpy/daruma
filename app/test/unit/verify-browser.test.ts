@@ -228,7 +228,7 @@ describe("the relay and the record route", () => {
 
   it("says when this site publishes no record", async () => {
     vi.stubEnv("DARUMA_RECORD_DIR", "");
-    const r = recordRoute(new NextRequest("http://localhost/api/record"));
+    const r = await recordRoute(new NextRequest("http://localhost/api/record"));
     expect(r.status).toBe(404);
     expect(((await r.json()) as { error: { message: string } }).error.message).toBe(
       "This site does not publish the agent's record.",
@@ -237,7 +237,7 @@ describe("the relay and the record route", () => {
 
   it("serves the record's daily files in order as a download", async () => {
     vi.stubEnv("DARUMA_RECORD_DIR", join(__dirname, "..", "fixture", "chat", "record"));
-    const r = recordRoute(new NextRequest("http://localhost/api/record"));
+    const r = await recordRoute(new NextRequest("http://localhost/api/record"));
     expect(r.status).toBe(200);
     expect(r.headers.get("content-disposition")).toContain("daruma-record.jsonl");
     expect(await r.text()).toBe(RECORD);

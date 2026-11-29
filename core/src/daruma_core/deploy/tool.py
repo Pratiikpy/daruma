@@ -5,7 +5,8 @@ deployer's balance against forge's own cost estimate. The broadcast of ``contrac
 key passed in forge's environment and never on a command line; the nonce it starts from is saved first, so a run that
 stops between the broadcast and the manifest never broadcasts twice. Then every receipt is read back, and the
 deployment is checked against the compiled code, its creation transactions and its wiring (``inspect.py``). The
-network's pools are listed in turn (``listing.py``). Last comes source verification on the network's Blockscout, each
+network's pools are listed in turn (``listing.py``), then the arbitrage executor is deployed and its venues approved
+(``arb.py``). Last comes source verification on the network's Blockscout, each
 contract with its exact constructor arguments, confirmed by the explorer's own API. The manifest is written after
 every step.
 
@@ -381,6 +382,11 @@ def run(st: Settings) -> str:
     state = list_pools(st, m)
     m.data["listing"] = state
     m.save(st.manifest_path)
+    if state == "listed":
+        from daruma_core.deploy.arb import deploy_arb  # the step reads this module's helpers
+
+        deploy_arb(st, m)
+        m.save(st.manifest_path)
     if state == "listed" and m.data.get("sources", {}).get("state") != "verified":
         verify_sources(st, m)
         m.save(st.manifest_path)

@@ -9,6 +9,7 @@ import { BodyTooLarge, readJson } from "../../../../server/body";
 import { live } from "../../../../server/live";
 import { limited } from "../../../../server/limit";
 import { busyAnswer, busyResponse } from "../../../../server/busy";
+import { labelled } from "../../../../server/mode";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,7 @@ const reply = (v: unknown, status = 200): Response =>
 /** A mandate, a deadline and a signature (an ERC-1271 wallet's at most 1 KB) fit well inside this. */
 const MAX_BODY = 8_192;
 
-export async function POST(req: NextRequest): Promise<Response> {
+async function handlePOST(req: NextRequest): Promise<Response> {
   let body: Record<string, unknown> | null;
   try {
     const parsed = await readJson(req, MAX_BODY);
@@ -60,4 +61,8 @@ export async function POST(req: NextRequest): Promise<Response> {
     if (e instanceof ChainUnavailable) return reply({ error: { code: "CHAIN_UNAVAILABLE", message: e.message } }, 503);
     return reply({ error: { code: "RELAY_UNAVAILABLE", message: (e as Error).message.split("\n")[0] } }, 503);
   }
+}
+
+export async function POST(...args: Parameters<typeof handlePOST>): Promise<Response> {
+  return labelled(await handlePOST(...args));
 }

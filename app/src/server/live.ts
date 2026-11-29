@@ -172,6 +172,11 @@ export class Live {
 }
 
 /** The process's one live service, kept across module reloads in development. */
+/** The live service if this process has started one, without starting it (a refusal must not reach the chain). */
+export function liveIfStarted(): Live | null {
+  return (globalThis as unknown as { __darumaLive?: Live }).__darumaLive ?? null;
+}
+
 export function live(): Live {
   const g = globalThis as unknown as { __darumaLive?: Live };
   if (!g.__darumaLive) {

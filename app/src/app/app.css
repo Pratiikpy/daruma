@@ -790,6 +790,23 @@ h1 {
   background: var(--dm-live);
   color: var(--dm-on-live);
 }
+/* paper and live never look alike (PRODUCT 3 rule 8): paper is a stamped outline, never the live fill */
+.strip .mode.paper {
+  background: var(--dm-risk-tint);
+  color: var(--dm-risk);
+  outline: 2px dashed var(--dm-risk);
+  outline-offset: -2px;
+  letter-spacing: 0.04em;
+}
+.paper-note {
+  margin: 6px 0 0;
+  padding: 6px 12px;
+  font-size: var(--dm-text-xs);
+  color: var(--dm-risk);
+  background: var(--dm-risk-tint);
+  border: 1px dashed var(--dm-risk);
+  border-radius: var(--dm-radius-card);
+}
 .strip .dot {
   display: inline-block;
   width: 8px;

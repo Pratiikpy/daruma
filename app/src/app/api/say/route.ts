@@ -15,6 +15,7 @@ import { gatewayFromEnv } from "../../../server/relay";
 import { limited } from "../../../server/limit";
 import { live } from "../../../server/live";
 import { busyAnswer, busyResponse } from "../../../server/busy";
+import { labelled } from "../../../server/mode";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,7 @@ const reply = (v: unknown, status = 200): Response =>
 /** The questions whose answers hold every value a sentence about the vault may be grounded in. */
 const GROUNDS = ["status", "what am I holding", "how am I doing", "what are my limits", "what did you do today"];
 
-export async function GET(req: NextRequest): Promise<Response> {
+async function handleGET(req: NextRequest): Promise<Response> {
   const slow = limited(req);
   if (slow !== null) return slow;
   const text = req.nextUrl.searchParams.get("text");
@@ -71,4 +72,8 @@ export async function GET(req: NextRequest): Promise<Response> {
       503,
     );
   }
+}
+
+export async function GET(...args: Parameters<typeof handleGET>): Promise<Response> {
+  return labelled(await handleGET(...args));
 }

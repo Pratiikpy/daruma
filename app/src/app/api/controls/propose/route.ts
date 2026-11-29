@@ -12,6 +12,7 @@ import { MAX_SIGNATURE_LIFE_S } from "../../../../server/relay";
 import { live } from "../../../../server/live";
 import { limited } from "../../../../server/limit";
 import { busyAnswer, busyResponse } from "../../../../server/busy";
+import { labelled } from "../../../../server/mode";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,7 @@ const SIGN_WINDOW_S = 15 * 60;
 
 const FORM_TITLE = { en: "Change the limits from the form", ko: "양식으로 한도 변경" };
 
-export async function GET(req: NextRequest): Promise<Response> {
+async function handleGET(req: NextRequest): Promise<Response> {
   const slow = limited(req);
   if (slow !== null) return slow;
   const text = req.nextUrl.searchParams.get("text");
@@ -86,4 +87,8 @@ export async function GET(req: NextRequest): Promise<Response> {
       entriesPaused: f.entriesPaused,
     },
   });
+}
+
+export async function GET(...args: Parameters<typeof handleGET>): Promise<Response> {
+  return labelled(await handleGET(...args));
 }

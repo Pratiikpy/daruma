@@ -3,10 +3,11 @@ import type { Hex } from "viem";
 import { toJson } from "../../../../../lib/controls/wire";
 import { gatewayFromEnv, relayStatus } from "../../../../../server/relay";
 import { limited } from "../../../../../server/limit";
+import { labelled } from "../../../../../server/mode";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
+async function handleGET(req: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
   const slow = limited(req, "relay");
   if (slow !== null) return slow;
   const { id } = await ctx.params;
@@ -27,4 +28,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
       headers,
     });
   }
+}
+
+export async function GET(...args: Parameters<typeof handleGET>): Promise<Response> {
+  return labelled(await handleGET(...args));
 }

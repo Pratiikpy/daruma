@@ -14,13 +14,14 @@ import { gatewayFromEnv } from "../../../server/relay";
 import { limited } from "../../../server/limit";
 import { live } from "../../../server/live";
 import { busyAnswer, busyResponse } from "../../../server/busy";
+import { labelled } from "../../../server/mode";
 
 export const dynamic = "force-dynamic";
 
 const reply = (v: unknown, status = 200): Response =>
   new Response(toJson(v), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
-export async function GET(req: NextRequest): Promise<Response> {
+async function handleGET(req: NextRequest): Promise<Response> {
   const slow = limited(req);
   if (slow !== null) return slow;
   const q = req.nextUrl.searchParams.get("q");
@@ -72,4 +73,8 @@ export async function GET(req: NextRequest): Promise<Response> {
       503,
     );
   }
+}
+
+export async function GET(...args: Parameters<typeof handleGET>): Promise<Response> {
+  return labelled(await handleGET(...args));
 }

@@ -6,10 +6,11 @@ import { readControlFacts } from "../../../../server/controls";
 import { live } from "../../../../server/live";
 import { limited } from "../../../../server/limit";
 import { busyAnswer, busyResponse } from "../../../../server/busy";
+import { labelled } from "../../../../server/mode";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(req: Request): Promise<Response> {
+async function handleGET(req: Request): Promise<Response> {
   const slow = limited(req);
   if (slow !== null) return slow;
   const headers = { "content-type": "application/json", "cache-control": "no-store" };
@@ -41,4 +42,8 @@ export async function GET(req: Request): Promise<Response> {
       },
     );
   }
+}
+
+export async function GET(...args: Parameters<typeof handleGET>): Promise<Response> {
+  return labelled(await handleGET(...args));
 }

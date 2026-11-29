@@ -4,6 +4,7 @@
 import type { NextRequest } from "next/server";
 import { limited } from "../../../server/limit";
 import { cappedFetch, configFromEnv } from "../../../server/live";
+import { labelled } from "../../../server/mode";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,7 @@ const refuse = (message: string, status = 400): Response =>
     headers: { "content-type": "application/json", "cache-control": "no-store" },
   });
 
-export async function GET(req: NextRequest): Promise<Response> {
+async function handleGET(req: NextRequest): Promise<Response> {
   const slow = limited(req);
   if (slow !== null) return slow;
   const raw = req.nextUrl.searchParams.get("b");
@@ -62,4 +63,8 @@ export async function GET(req: NextRequest): Promise<Response> {
   } catch (e) {
     return refuse(`HSK Chain could not be reached: ${(e as Error).message.split("\n")[0]}`, 502);
   }
+}
+
+export async function GET(...args: Parameters<typeof handleGET>): Promise<Response> {
+  return labelled(await handleGET(...args), { body: false });
 }

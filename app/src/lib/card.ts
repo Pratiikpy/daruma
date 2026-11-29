@@ -7,6 +7,7 @@
  * Amounts are base units (bigint) until they are shown.
  */
 import type { Bilingual } from "./i18n";
+import type { Mode } from "./mode";
 
 export interface PositionFacts {
   readonly asset: string;
@@ -63,6 +64,7 @@ export interface RiskFacts {
 
 export interface CardFacts {
   readonly chainId: number;
+  readonly mode: Mode;
   readonly vault: string;
   readonly block: bigint;
   readonly blockTime: number;
@@ -160,6 +162,8 @@ export interface Meter {
 
 export interface LiveCard {
   readonly chainId: number;
+  /** Paper or live, read from the node: every figure on the card is labelled with it wherever it travels. */
+  readonly mode: Mode;
   readonly vault: string;
   readonly block: string;
   readonly blockTime: number;
@@ -246,6 +250,7 @@ export function buildCard(f: CardFacts): LiveCard {
       : null;
   return {
     chainId: f.chainId,
+    mode: f.mode,
     vault: f.vault,
     block: f.block.toString(),
     blockTime: f.blockTime,

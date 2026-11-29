@@ -13,13 +13,14 @@ import { mandateVaultAbi } from "@daruma/abi";
 import type { Bilingual, Lang } from "../lib/i18n";
 import { ago, banner as bannerOf, heartbeat, heartbeatText, limitsLine } from "../lib/strip";
 import { STRIP_EVENT } from "../lib/chat/commands";
+import { MODE_TEXT } from "../lib/mode";
 import { useLive } from "./LiveProvider";
 import { connect, failure, ownerOnly, ownerOrGuardian, send, type Connected } from "./wallet";
 
 const bi = (en: string, ko: string): Bilingual => ({ en, ko });
 
 const T = {
-  live: bi("LIVE", "실거래"),
+  copyOf: bi("a copy of ", "복사본: "),
   net: { 133: bi("HSK Chain testnet", "HSK Chain 테스트넷"), 177: bi("HSK Chain", "HSK Chain") } as Record<
     number,
     Bilingual
@@ -188,8 +189,9 @@ export function StatusStrip({ lang, serverNow }: { lang: Lang; serverNow: number
   return (
     <div className="strip-wrap">
       <div className="strip" role="banner">
-        <span className="mode">
-          {T.live[lang]} · {net[lang]}
+        <span className={`mode ${card.mode}`}>
+          {MODE_TEXT[card.mode].badge[lang]} · {card.mode === "paper" ? T.copyOf[lang] : ""}
+          {net[lang]}
         </span>
         <span className={`dm-source block-dot${fresh ? "" : " stale"}`}>
           <span className={`dot ${fresh ? "on" : "off"}`} aria-hidden="true" /> {T.block[lang]}{" "}
@@ -214,6 +216,12 @@ export function StatusStrip({ lang, serverNow }: { lang: Lang; serverNow: number
           </button>
         )}
       </div>
+      {card.mode === "paper" && (
+        // never in the banner slot: the slot shows one message at a time, and paper must never be hidden by another
+        <p className="paper-note" role="note">
+          {MODE_TEXT.paper.note?.[lang]}
+        </p>
+      )}
       <p className="limits-line dm-source">{limits}</p>
       {asking !== null && (
         <div

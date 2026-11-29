@@ -9,6 +9,8 @@
  * only grows, `VaultAdmin.listPool` pushes). Measured before this: nine requests a block, six of them one after another.
  */
 import "server-only";
+import type { Mode } from "../lib/mode";
+import { readMode } from "./nodeMode";
 import { mandateVaultAbi, referenceFeedAbi } from "@daruma/abi";
 import {
   erc20Abi,
@@ -42,6 +44,8 @@ interface ListedPool {
 /** What never changes for a vault on one chain, read once. */
 interface Fixed {
   readonly chainId: number;
+  /** Paper on a fork's node, live otherwise (`lib/mode.ts`). */
+  readonly mode: Mode;
   readonly quote: Address;
   readonly feed: Address;
   readonly quoteSymbol: string;
@@ -75,6 +79,7 @@ async function fixedFor(client: PublicClient, vault: Address): Promise<Fixed> {
   });
   const fixed: Fixed = {
     chainId: client.chain?.id ?? (await client.getChainId()),
+    mode: await readMode(client),
     quote: getAddress(quote),
     feed: getAddress(feed),
     quoteSymbol,
@@ -234,6 +239,7 @@ export async function readCardFacts(client: PublicClient, vault: Address, block?
   const risk = r.risk;
   return {
     chainId: fixed.chainId,
+    mode: fixed.mode,
     vault: address,
     block: r.block,
     blockTime: Number(r.time),

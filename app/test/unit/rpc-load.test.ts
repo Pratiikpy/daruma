@@ -199,6 +199,9 @@ function stubChain(state: { poolCount: bigint; agent: `0x${string}` }) {
     getBalance: async () => (calls.getBalance++, 5n),
     getBlockNumber: async () => (calls.getBlockNumber++, 100n),
     getChainId: async () => (calls.getChainId++, 133),
+    // the node names itself once, with the fixed facts: a live network here
+    request: async ({ method }: { method: string }) =>
+      method === "web3_clientVersion" ? "Geth/v1.14.0" : Promise.reject(new Error(method)),
   } as unknown as PublicClient;
   return { client, calls };
 }

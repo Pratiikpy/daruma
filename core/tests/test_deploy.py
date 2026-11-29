@@ -17,6 +17,7 @@ import pytest
 from daruma_core.chain.reader import Rpc, call_view
 from daruma_core.deploy import artifacts
 from daruma_core.deploy.__main__ import main as cli
+from daruma_core.deploy.arb import problems as arb_problems
 from daruma_core.deploy.tool import NETWORKS, DeployError, Manifest, Settings, run
 from fork import ACCOUNTS, CONTRACTS, POOL, anvil, calldata
 
@@ -121,8 +122,11 @@ def test_mainnet_deploys_checks_its_code_and_lists_three_pools_in_turn(mainnet: 
     states = _until_listed(mainnet, st)
     assert len(states) == 4, "one wait per pool: the vault holds one pending pool at a time"
     m = Manifest.load(st.manifest_path).data
-    assert m["codeChecked"] is True and set(m["contracts"]) == {"feed", "book", "vault"}
+    assert m["codeChecked"] is True and set(m["contracts"]) == {"feed", "book", "vault", "arb"}
     assert len(m["libraries"]) == 5 and len(m["compiledHashes"]) == 8
+    # the arbitrage executor: created and both venues approved, by the vault's owner, then checked on chain
+    assert [t["function"] for t in m["arbTransactions"]][1:] == ["setFactory(address,uint8,uint16)"] * 2
+    assert arb_problems(st, Manifest.load(st.manifest_path), m["contracts"]["arb"]) == []
     assert m["preflight"]["blockTimeS"] == pytest.approx(2.0, abs=0.2)
     assert all(v == "listed" for v in m["pools"].values()) and len(m["pools"]) == 3
     assert m["sources"]["state"].startswith("not verified: a local fork")

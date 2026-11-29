@@ -40,6 +40,7 @@ describe("prices from ticks", () => {
 
 const facts = (over: Partial<CardFacts> = {}): CardFacts => ({
   chainId: 133,
+  mode: "live",
   vault: "0x58767CDFC12aA4B289f2cb330b35960058Db58fa",
   block: 36_364_258n,
   blockTime: 1_795_915_172,

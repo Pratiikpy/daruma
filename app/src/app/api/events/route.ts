@@ -2,6 +2,7 @@
 // Last-Event-ID (or ?after=) receives what it missed first. A comment line every 15 s keeps proxies from closing it.
 import { frame, parseId } from "../../../server/bus";
 import { live } from "../../../server/live";
+import { labelled } from "../../../server/mode";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +10,7 @@ const HEARTBEAT_MS = 15_000;
 const MAX_STREAMS = 64;
 let open = 0;
 
-export function GET(req: Request): Response {
+function handleGET(req: Request): Response {
   if (open >= MAX_STREAMS) {
     return new Response(
       JSON.stringify({ error: { code: "RATE_LIMITED", message: `at most ${MAX_STREAMS} streams` } }),
@@ -61,4 +62,8 @@ export function GET(req: Request): Response {
       "x-accel-buffering": "no",
     },
   });
+}
+
+export async function GET(...args: Parameters<typeof handleGET>): Promise<Response> {
+  return labelled(await handleGET(...args));
 }

@@ -6,12 +6,13 @@ import { join } from "node:path";
 import type { NextRequest } from "next/server";
 import { limited } from "../../../server/limit";
 import { recordFromEnv } from "../../../server/record";
+import { labelled } from "../../../server/mode";
 
 export const dynamic = "force-dynamic";
 
 const DAY_FILE = /^\d{4}-\d{2}-\d{2}\.jsonl$/;
 
-export function GET(req: NextRequest): Response {
+function handleGET(req: NextRequest): Response {
   const slow = limited(req);
   if (slow !== null) return slow;
   const src = recordFromEnv();
@@ -38,4 +39,8 @@ export function GET(req: NextRequest): Response {
       "cache-control": "no-store",
     },
   });
+}
+
+export async function GET(...args: Parameters<typeof handleGET>): Promise<Response> {
+  return labelled(await handleGET(...args));
 }
