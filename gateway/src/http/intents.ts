@@ -101,6 +101,16 @@ const TermsSchema = Type.Union([
   ),
   Type.Object({ kind: Type.Literal("pauseEntries"), reason: Bytes32 }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("tighten"), mandate: MandateSchema }, { additionalProperties: false }),
+  Type.Object(
+    {
+      kind: Type.Literal("mandateWithSig"),
+      mandate: MandateSchema,
+      deadline: Uint,
+      // 65-byte ECDSA, or an ERC-1271 wallet's signature (bounded)
+      signature: Type.String({ pattern: "^0x([0-9a-fA-F]{2}){1,1024}$" }),
+    },
+    { additionalProperties: false },
+  ),
 ]);
 
 const SubmitSchema = Type.Object(
@@ -173,6 +183,20 @@ export function termsFromRequest(t: Static<typeof TermsSchema>): Terms {
           dailyNotionalQuote: BigInt(t.mandate.dailyNotionalQuote),
           dailyCostQuote: BigInt(t.mandate.dailyCostQuote),
         },
+      };
+    case "mandateWithSig":
+      return {
+        kind: "mandateWithSig",
+        mandate: {
+          ...t.mandate,
+          version: BigInt(t.mandate.version),
+          expiry: BigInt(t.mandate.expiry),
+          maxTradeQuote: BigInt(t.mandate.maxTradeQuote),
+          dailyNotionalQuote: BigInt(t.mandate.dailyNotionalQuote),
+          dailyCostQuote: BigInt(t.mandate.dailyCostQuote),
+        },
+        deadline: BigInt(t.deadline),
+        signature: t.signature as Hex,
       };
   }
 }

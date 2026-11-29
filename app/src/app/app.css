@@ -169,3 +169,160 @@ h1 {
   color: var(--dm-muted);
   line-height: 1.4;
 }
+
+/* The controls: a setting in plain words, then a proposal card the owner approves with their wallet. */
+.controls {
+  /* Korean breaks between words, never inside one */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  margin-top: var(--dm-space-6);
+  padding: var(--dm-space-5);
+  display: grid;
+  gap: var(--dm-space-4);
+}
+.controls-title {
+  font-family: var(--dm-font-display);
+  font-size: var(--dm-text-lg);
+  margin: 0;
+}
+.ask {
+  display: flex;
+  gap: var(--dm-space-2);
+}
+.ask input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--dm-touch);
+  padding: 0 var(--dm-space-3);
+  border: 1.5px solid var(--dm-line-strong);
+  border-radius: var(--dm-radius-control);
+  background: var(--dm-surface);
+  color: var(--dm-ink);
+  font: inherit;
+}
+.controls button {
+  min-height: var(--dm-touch);
+  padding: 0 var(--dm-space-4);
+  border-radius: var(--dm-radius-control);
+  border: 1.5px solid var(--dm-line-strong);
+  background: var(--dm-surface);
+  color: var(--dm-ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.controls button.primary,
+.ask button {
+  background: var(--dm-accent);
+  border-color: var(--dm-accent);
+  color: var(--dm-on-accent);
+}
+.controls button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.controls :is(button, input):focus-visible {
+  outline: 2px solid var(--dm-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--dm-surface);
+}
+.proposal {
+  border: 1px solid var(--dm-line-strong);
+  border-radius: var(--dm-radius-doc);
+  background: var(--dm-ground);
+  padding: var(--dm-space-4);
+  display: grid;
+  gap: var(--dm-space-3);
+}
+.proposal h3 {
+  margin: 0;
+  font-size: var(--dm-text-md);
+}
+.changes {
+  width: 100%;
+  border-collapse: collapse;
+}
+.changes th,
+.changes td {
+  padding: var(--dm-space-2) 0;
+  border-bottom: 1px solid var(--dm-line);
+  text-align: left;
+  font-weight: 400;
+}
+.changes thead th {
+  font-size: var(--dm-text-xs);
+  color: var(--dm-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.changes .r {
+  text-align: right;
+}
+.changes td + td {
+  padding-left: var(--dm-space-3);
+}
+.changes .edit {
+  width: 9.5em;
+  max-width: 100%;
+  min-height: 36px;
+  text-align: right;
+  border: 1.5px solid var(--dm-line-strong);
+  border-radius: var(--dm-radius-control);
+  background: var(--dm-surface);
+  color: var(--dm-ink);
+  padding: 0 var(--dm-space-2);
+}
+.looser {
+  color: var(--dm-risk);
+  font-size: var(--dm-text-xs);
+}
+.route {
+  margin: 0;
+  font-weight: 700;
+}
+.notes {
+  margin: 0;
+  padding-left: 1.1em;
+  color: var(--dm-muted);
+  font-size: var(--dm-text-sm);
+  display: grid;
+  gap: var(--dm-space-1);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dm-space-2);
+}
+.reason,
+.phase {
+  margin: 0;
+  padding: var(--dm-space-3);
+  border-radius: var(--dm-radius-control);
+  background: var(--dm-sunk);
+}
+.phase.done {
+  background: var(--dm-gain-tint);
+  color: var(--dm-gain);
+}
+.phase.failed {
+  background: var(--dm-refuse-tint);
+  color: var(--dm-refuse);
+}
+@media (max-width: 759px) {
+  .ask {
+    flex-direction: column;
+  }
+  .actions button {
+    flex: 1 1 100%;
+  }
+  .changes .edit {
+    width: 7.5em;
+  }
+}
+.seal {
+  display: inline-block;
+  margin-right: var(--dm-space-2);
+}
+.changes td.dm-figure {
+  white-space: nowrap;
+}

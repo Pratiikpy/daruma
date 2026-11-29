@@ -1,0 +1,41 @@
+// The owner's signed tightening, checked and handed to the gateway's keeper to send (PRD C5'). The signature is the
+// owner's authority; this route adds none of its own and holds no key.
+import { NextRequest } from "next/server";
+import type { Hex } from "viem";
+import { mandateFromWire, toJson } from "../../../../lib/controls/wire";
+import { readControlFacts } from "../../../../server/controls";
+import { checkSigned, gatewayFromEnv, relay, RelayRefused } from "../../../../server/relay";
+import { live } from "../../../../server/live";
+
+export const dynamic = "force-dynamic";
+
+const reply = (v: unknown, status = 200): Response =>
+  new Response(toJson(v), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+
+export async function POST(req: NextRequest): Promise<Response> {
+  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  let mandate, deadline: bigint, signature: Hex;
+  try {
+    if (body === null) throw new Error("send { mandate, deadline, signature }");
+    mandate = mandateFromWire(body.mandate as Record<string, unknown>);
+    if (typeof body.deadline !== "string" || !/^\d{1,20}$/.test(body.deadline))
+      throw new Error("deadline is not a number");
+    deadline = BigInt(body.deadline);
+    if (typeof body.signature !== "string" || !/^0x([0-9a-fA-F]{2}){65,1024}$/.test(body.signature)) {
+      throw new Error("signature is not a hex signature");
+    }
+    signature = body.signature as Hex;
+  } catch (e) {
+    return reply({ error: { code: "INVALID_PARAMS", message: (e as Error).message } }, 400);
+  }
+  const l = live();
+  try {
+    const f = await readControlFacts(l.client, l.config.vault);
+    await checkSigned(l.client, f, mandate, deadline, signature);
+    const r = await relay(gatewayFromEnv(), mandate, deadline, signature);
+    return reply(r, 202);
+  } catch (e) {
+    if (e instanceof RelayRefused) return reply({ error: { code: "REFUSED", message: e.message } }, 422);
+    return reply({ error: { code: "RELAY_UNAVAILABLE", message: (e as Error).message.split("\n")[0] } }, 503);
+  }
+}

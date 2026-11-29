@@ -251,7 +251,13 @@ export class Engine {
       throw new Error(`INVALID_PARAMS: the fee ceiling must be from 1 to ${max} wei`);
     }
     const w = this.d.wiring;
-    if (this.d.approvalKey !== undefined && !sameId(approvalIdFor(this.d.approvalKey, w, a), a.approvalId)) {
+    if (a.terms.kind === "mandateWithSig") {
+      // the owner's signature is the authority, and the vault checks it; the id is its hash, so one signature is one
+      // intent however often it is sent
+      if (!sameId(keccak256(a.terms.signature), a.approvalId)) {
+        throw new Error("TERMS_MISMATCH: an owner-signed call's id is the hash of the owner's signature");
+      }
+    } else if (this.d.approvalKey !== undefined && !sameId(approvalIdFor(this.d.approvalKey, w, a), a.approvalId)) {
       throw new Error("TERMS_MISMATCH: the approval id is not the risk kernel's signature over these terms");
     }
     const call = buildCall(w, a.terms);

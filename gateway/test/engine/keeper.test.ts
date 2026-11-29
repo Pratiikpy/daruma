@@ -3,6 +3,7 @@
 // keeper is booked from the StopOut event with the keeper as the caller (PRD V11).
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { keccak256, parseAbi, type Hex } from "viem";
+import { mandateVaultAbi } from "@daruma/abi";
 import { AGENT_KINDS, KEEPER_KINDS, type Terms, type Wiring } from "../../src/engine/calls.js";
 import { approvalIdFor, Engine } from "../../src/engine/engine.js";
 import { Journal, type IntentState } from "../../src/engine/journal.js";
@@ -56,6 +57,38 @@ async function run(p: { engine: Engine; journal: Journal }, id: string): Promise
   }
   return p.journal.intent(id)?.state ?? "PLANNED";
 }
+
+const MANDATE_FIELDS = [
+  ...(
+    [
+      ["version", "uint64"],
+      ["expiry", "uint64"],
+      ["maxTradeQuote", "uint128"],
+      ["dailyNotionalQuote", "uint128"],
+      ["dailyCostQuote", "uint128"],
+      ["maxTradesPerDay", "uint16"],
+      ["cooldown", "uint32"],
+      ["maxAssetBps", "uint16"],
+      ["minCashBps", "uint16"],
+      ["maxSlippageBps", "uint16"],
+      ["maxSpotTwapBps", "uint16"],
+      ["maxRefDevBps", "uint16"],
+      ["maxImpactBps", "uint16"],
+      ["dailyLossBps", "uint16"],
+      ["minTradeProbBps", "uint16"],
+      ["stopLossBps", "uint16"],
+      ["trailingBps", "uint16"],
+      ["maxHolding", "uint32"],
+      ["takeProfitBps", "uint16"],
+      ["exitSlipBps", "uint16"],
+      ["twapWindow", "uint32"],
+      ["heartbeatTimeout", "uint32"],
+      ["closeOnHalt", "bool"],
+      ["nonce", "uint256"],
+      ["deadline", "uint256"],
+    ] as const
+  ).map(([name, type]) => ({ name, type })),
+];
 
 const feedAbi = parseAbi(["function refOf(address) view returns (int24 tick, uint64 updatedAt, uint24 budget)"]);
 
@@ -115,6 +148,51 @@ describe("the keeper's engine", () => {
         deadlineUnix: FAR,
       }),
     ).toThrow(/TERMS_MISMATCH/);
+  });
+
+  it("relays the owner's signed tightening, which the vault applies at once; a stranger's is refused unsent", async () => {
+    const keeper = engine("keeper");
+    const pub = chain.client().public;
+    const read = <F extends "currentMandate" | "sigNonce">(functionName: F) =>
+      pub.readContract({ address: chain.vault, abi: mandateVaultAbi, functionName });
+    const cur = await read("currentMandate");
+    const nonce = await read("sigNonce");
+    const deadline = BigInt(FAR);
+    const next = { ...cur, version: cur.version + 1n, maxTradeQuote: cur.maxTradeQuote / 2n };
+    // the typed data exactly as the app builds it (app/src/lib/controls/mandate.ts)
+    const typed = (m: typeof next) => ({
+      domain: { name: "Daruma MandateVault", version: "1", chainId: 177, verifyingContract: chain.vault },
+      types: { Mandate: MANDATE_FIELDS },
+      primaryType: "Mandate" as const,
+      message: { ...m, nonce, deadline },
+    });
+    const relay = (label: string, signature: Hex, m: typeof next) =>
+      keeper.engine.submit({
+        approvalId: keccak256(signature),
+        terms: { kind: "mandateWithSig", mandate: m, deadline, signature },
+        feeCeilingWei: CEILING,
+        deadlineUnix: FAR,
+      }).intent_id;
+    // a stranger's signature: the vault would refuse it, so the preflight does, before a nonce
+    const forged = await ACCOUNTS.stranger.signTypedData(typed(next));
+    const bad = relay("forged-sig", forged, next);
+    expect(await run(keeper, bad)).toBe("REJECTED");
+    expect(keeper.journal.intent(bad)?.state_reason).toMatch(/BadSignature/);
+    // an id that is not the signature's hash is refused at once
+    expect(() =>
+      keeper.engine.submit({
+        approvalId: approvalId("not-the-hash"),
+        terms: { kind: "mandateWithSig", mandate: next, deadline, signature: forged },
+        feeCeilingWei: CEILING,
+        deadlineUnix: FAR,
+      }),
+    ).toThrow(/hash of the owner's signature/);
+    // the owner's: applied at once, and the nonce moves so the same signature can never be used again
+    const signed = await ACCOUNTS.owner.signTypedData(typed(next));
+    const id = relay("owner-sig", signed, next);
+    expect(DONE).toContain(await run(keeper, id));
+    expect((await read("currentMandate")).maxTradeQuote).toBe(next.maxTradeQuote);
+    expect(await read("sigNonce")).toBe(nonce + 1n);
   });
 
   it("closes a silent agent's position out, booked from StopOut with the keeper as the caller", async () => {

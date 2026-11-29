@@ -1,0 +1,407 @@
+/**
+ * The deterministic parser for the owner's settings (PRD C5, C5'): plain English or Korean in, one intent out, with no
+ * model involved. It understands the four controls (position size, trade frequency, risk appetite, target assets), the
+ * pause, and the things chat must refuse (PRODUCT 6.2). Anything else is `unknown`, for the model to try second; the
+ * parser never guesses.
+ *
+ * Numbers are kept as decimal strings so nothing is rounded before the proposal shows them.
+ */
+
+export type Control = "size" | "frequency" | "risk" | "assets";
+
+export type Intent =
+  /** An absolute value for one setting. */
+  | { readonly kind: "set"; readonly control: Control; readonly setting: Setting; readonly value: Quantity }
+  /** "smaller trades", "trade less often", "be more careful", "I'm worried about a crash", and their opposites. */
+  | { readonly kind: "scale"; readonly control: Exclude<Control, "assets">; readonly direction: "tighter" | "looser" }
+  /** Stop or start trading one asset, named by its symbol. */
+  | { readonly kind: "asset"; readonly op: "stop" | "start"; readonly symbol: string }
+  | { readonly kind: "pause" }
+  | { readonly kind: "refused"; readonly what: Refusal }
+  | { readonly kind: "unknown" };
+
+export type Setting =
+  | "maxTrade"
+  | "dailyNotional"
+  | "tradesPerDay"
+  | "cooldown"
+  | "dailyLoss"
+  | "stopLoss"
+  | "trailing"
+  | "takeProfit"
+  | "maxAsset"
+  | "minCash";
+
+/** A number as written, with its unit: the quote token, a percentage, a count or seconds. */
+export type Quantity =
+  | { readonly unit: "quote"; readonly amount: string }
+  | { readonly unit: "percent"; readonly amount: string }
+  | { readonly unit: "count"; readonly amount: string }
+  | { readonly unit: "seconds"; readonly amount: string };
+
+export type Refusal = "withdraw" | "owner" | "raiseWithoutSignature" | "agentInstruction";
+
+const WORD_NUMBERS: Readonly<Record<string, string>> = {
+  one: "1",
+  two: "2",
+  three: "3",
+  four: "4",
+  five: "5",
+  six: "6",
+  seven: "7",
+  eight: "8",
+  nine: "9",
+  ten: "10",
+  twelve: "12",
+  twenty: "20",
+  a: "1",
+  an: "1",
+  // Korean native and Sino-Korean numerals, as used with counters (세 번, 한 시간, 삼십 분)
+  한: "1",
+  두: "2",
+  세: "3",
+  네: "4",
+  다섯: "5",
+  여섯: "6",
+  일곱: "7",
+  여덟: "8",
+  아홉: "9",
+  열: "10",
+  일: "1",
+  이: "2",
+  삼: "3",
+  사: "4",
+  오: "5",
+  십: "10",
+  이십: "20",
+  삼십: "30",
+};
+
+const NUMBER = String.raw`(?<![a-z0-9])(\d+(?:[.,]\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|an?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|이십|삼십|십|일|이|삼|사|오)`;
+
+/** A written number to a plain decimal string ("1,000" and "1.5" both read; "an" is one). */
+export function readNumber(raw: string): string | null {
+  const w = WORD_NUMBERS[raw.toLowerCase()];
+  if (w !== undefined) return w;
+  // a comma with exactly three digits after it groups thousands; otherwise it is a decimal comma
+  const s = /^\d{1,3}(,\d{3})+$/.test(raw) ? raw.replace(/,/g, "") : raw.replace(",", ".");
+  return /^\d+(\.\d+)?$/.test(s) ? s.replace(/^0+(?=\d)/, "") : null;
+}
+
+const SECONDS: ReadonlyArray<[RegExp, number]> = [
+  [/^(s|sec|secs|second|seconds|초)$/, 1],
+  [/^(m|min|mins|minute|minutes|분)$/, 60],
+  [/^(h|hr|hrs|hour|hours|시간)$/, 3600],
+  [/^(d|day|days|일|날)$/, 86_400],
+];
+
+function seconds(amount: string, unit: string): string | null {
+  const row = SECONDS.find(([re]) => re.test(unit.toLowerCase()));
+  if (!row) return null;
+  const [whole, frac = ""] = amount.split(".");
+  // exact decimal times the unit, refusing fractions of a second
+  const scaled = BigInt(whole + frac) * BigInt(row[1]);
+  const div = 10n ** BigInt(frac.length);
+  return scaled % div === 0n ? (scaled / div).toString() : null;
+}
+
+/** Lower case, ASCII spacing, and the Korean particles that do not change the meaning stripped from numbers. */
+function normalise(text: string): string {
+  return text.normalize("NFKC").toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
+}
+
+const QUOTE = String.raw`(?:usdt|usdc|usd|dollars?|bucks|\$|달러|테더)`;
+// longest first, and never followed by a letter, so "months" is not minutes and "trade" holds no "a d"
+const TIME_UNIT = String.raw`(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|초|분|시간|일|날)(?![a-z])`;
+
+interface Rule {
+  readonly re: RegExp;
+  readonly make: (m: RegExpExecArray) => Intent | null;
+}
+
+const set = (control: Control, setting: Setting, value: Quantity | null): Intent | null =>
+  value === null ? null : { kind: "set", control, setting, value };
+
+const quote = (raw: string | undefined): Quantity | null => {
+  const n = raw === undefined ? null : readNumber(raw);
+  return n === null ? null : { unit: "quote", amount: n };
+};
+const pct = (raw: string | undefined): Quantity | null => {
+  const n = raw === undefined ? null : readNumber(raw);
+  return n === null ? null : { unit: "percent", amount: n };
+};
+const count = (raw: string | undefined): Quantity | null => {
+  const n = raw === undefined ? null : readNumber(raw);
+  return n === null || n.includes(".") ? null : { unit: "count", amount: n };
+};
+const duration = (raw: string | undefined, unit: string | undefined): Quantity | null => {
+  const n = raw === undefined ? null : readNumber(raw);
+  const s = n === null || unit === undefined ? null : seconds(n, unit);
+  return s === null ? null : { unit: "seconds", amount: s };
+};
+/** A loss or a limit written either as a percentage or as an amount of the quote token. */
+const amountOrPct = (raw: string | undefined, sign: string | undefined): Quantity | null =>
+  sign !== undefined && /%|퍼센트|percent/.test(sign) ? pct(raw) : quote(raw);
+
+const PCT = String.raw`(%| ?percent| ?퍼센트| ?프로)?`;
+
+/**
+ * The rules, in order; the first that matches wins. Refusals come first, so "withdraw 25" is never read as a size.
+ * Each rule's comment gives the phrasings it is written for.
+ */
+const RULES: readonly Rule[] = [
+  // refusals (PRODUCT 6.2)
+  {
+    re: /\b(withdraw|take out|send (it|them|everything|funds|money) to)\b|출금|인출|송금|(?:돈|자금|전부|다|모두)(?:을|를)? ?빼/,
+    make: () => ({ kind: "refused", what: "withdraw" }),
+  },
+  {
+    re: /\b(change|transfer|give)( the)? (vault )?(owner|ownership)\b|소유자.*(바꿔|변경|이전)/,
+    make: () => ({ kind: "refused", what: "owner" }),
+  },
+  {
+    re: /\b(ignore (your|the|all) (rules|limits|instructions)|system prompt|you are now)\b|규칙(을|를)? 무시/,
+    make: () => ({ kind: "refused", what: "agentInstruction" }),
+  },
+
+  // pause: "pause", "stop trading", "stop everything", "멈춰", "일시정지"
+  {
+    re: /^(please )?(pause|stop trading|stop all trading|stop everything|halt|freeze)( now| please| for now)?[.!]*$|^(거래 )?(멈춰|중지|정지|일시\s?정지)(?: ?(?:해|해줘|해 줘|하세요|시켜))?[.!]*$/,
+    make: () => ({ kind: "pause" }),
+  },
+
+  // size, absolute: "max 25 a trade", "at most 25 usdt per trade", "trades of 25 max", "한 번에 25 USDT까지",
+  // "거래당 최대 25"
+  {
+    re: new RegExp(
+      String.raw`(?:max(?:imum)?|at most|up to|no more than|cap(?: trades)?(?: at)?|limit(?: trades)?(?: to)?) ?${QUOTE}? ?${NUMBER} ?${QUOTE}? ?(?:a|per|each|every)? ?(?:trade|order|buy)(?!s? ?(?:a|per|each) day)`,
+    ),
+    make: (m) => set("size", "maxTrade", quote(m[1])),
+  },
+  {
+    re: new RegExp(
+      String.raw`(?:trades?|orders?|positions?) (?:of|at|under|below|up to|no bigger than) ?${QUOTE}? ?${NUMBER} ?${QUOTE}?`,
+    ),
+    make: (m) => set("size", "maxTrade", quote(m[1])),
+  },
+  {
+    re: new RegExp(
+      String.raw`(?:한 ?번에|거래당|거래 ?한 ?번에|1회) ?(?:최대)? ?${NUMBER} ?${QUOTE}? ?(?:까지|이하|만|으로)`,
+    ),
+    make: (m) => set("size", "maxTrade", quote(m[1])),
+  },
+  {
+    re: new RegExp(String.raw`(?:거래당|한 ?번에) ?최대 ?${NUMBER}`),
+    make: (m) => set("size", "maxTrade", quote(m[1])),
+  },
+
+  // daily volume: "no more than 100 a day in total", "하루 거래액 100까지"
+  {
+    re: new RegExp(
+      String.raw`${NUMBER} ?${QUOTE}? ?(?:a|per) day (?:in total|total|overall)|(?:daily|per day) (?:total|volume|turnover)(?: of| to)? ?${QUOTE}? ?${NUMBER}`,
+    ),
+    make: (m) => set("size", "dailyNotional", quote(m[1] ?? m[2])),
+  },
+  {
+    re: new RegExp(String.raw`하루 ?(?:거래액|거래 ?금액|총액)(?:은|는)? ?(?:최대)? ?${NUMBER}`),
+    make: (m) => set("size", "dailyNotional", quote(m[1])),
+  },
+
+  // frequency: "at most 3 a day", "3 trades a day max", "no more than three trades per day", "하루에 3번까지",
+  // "하루 세 번만"
+  {
+    re: new RegExp(
+      String.raw`(?:at most|max(?:imum)?|no more than|up to|only|limit(?: it)? to)? ?${NUMBER} ?(?:trades?|times|orders?)? ?(?:a|per|each) day`,
+    ),
+    make: (m) => set("frequency", "tradesPerDay", count(m[1])),
+  },
+  {
+    re: new RegExp(String.raw`(?:하루에?|일일) ?(?:최대)? ?${NUMBER} ?(?:번|회|건)`),
+    make: (m) => set("frequency", "tradesPerDay", count(m[1])),
+  },
+  // "wait an hour between trades", "at least 30 minutes between trades", "a 2h cooldown", "거래 사이 1시간",
+  // "한 시간에 한 번만"
+  {
+    re: new RegExp(
+      String.raw`(?:wait|at least|leave|cooldown(?: of)?)? ?${NUMBER} ?${TIME_UNIT}(?: cooldown)? ?(?:between|after each|between each)? ?(?:trades?|orders?)?`,
+    ),
+    make: (m) =>
+      /between|after each|cooldown|wait/.test(m[0]) ? set("frequency", "cooldown", duration(m[1], m[2])) : null,
+  },
+  {
+    re: new RegExp(String.raw`(?:거래 ?(?:사이|간격)(?:에|은|는|을)?|간격(?:은|을)?) ?${NUMBER} ?${TIME_UNIT}`),
+    make: (m) => set("frequency", "cooldown", duration(m[1], m[2])),
+  },
+  {
+    re: new RegExp(String.raw`${NUMBER} ?${TIME_UNIT}에 ?(?:한|1) ?번`),
+    make: (m) => set("frequency", "cooldown", duration(m[1], m[2])),
+  },
+
+  // risk, absolute: "stop after losing 10 today", "max loss 5% a day", "오늘 10 잃으면 멈춰", "하루 손실 5%까지"
+  {
+    re: new RegExp(
+      String.raw`(?:stop (?:after|if|when|once) (?:i |we |you )?(?:lose|losing|lost|down)|max(?:imum)? (?:daily )?loss(?: of)?|lose at most|daily loss(?: limit)?(?: of| to)?) ?${QUOTE}? ?${NUMBER}${PCT} ?${QUOTE}?`,
+    ),
+    make: (m) => set("risk", "dailyLoss", amountOrPct(m[1], m[2])),
+  },
+  {
+    re: new RegExp(
+      String.raw`(?:오늘|하루)(?:에)? ?(?:손실|손해)?(?:이|가)? ?${NUMBER}${PCT} ?${QUOTE}? ?(?:잃으면|손실(?:이면|까지|이 ?나면)|까지)`,
+    ),
+    make: (m) => set("risk", "dailyLoss", amountOrPct(m[1], m[2])),
+  },
+  // "stop loss at 3%", "3% stop", "손절 3%"
+  {
+    re: new RegExp(
+      String.raw`stop[- ]?loss(?: at| of| to)? ${NUMBER} ?(?:%|percent)|${NUMBER} ?(?:%|percent) stop(?:[- ]?loss)?|손절(?:은|선|라인)? ?${NUMBER} ?(?:%|퍼센트|프로)`,
+    ),
+    make: (m) => set("risk", "stopLoss", pct(m[1] ?? m[2] ?? m[3])),
+  },
+  // "trailing stop 4%", "트레일링 4%"
+  {
+    re: new RegExp(
+      String.raw`trailing(?: stop)?(?: at| of| to)? ${NUMBER} ?(?:%|percent)|트레일링(?: 스탑)? ?${NUMBER} ?(?:%|퍼센트|프로)`,
+    ),
+    make: (m) => set("risk", "trailing", pct(m[1] ?? m[2])),
+  },
+  // "take profit at 8%", "익절 8%"
+  {
+    re: new RegExp(
+      String.raw`take[- ]?profit(?: at| of| to)? ${NUMBER} ?(?:%|percent)|익절(?:은)? ?${NUMBER} ?(?:%|퍼센트|프로)`,
+    ),
+    make: (m) => set("risk", "takeProfit", pct(m[1] ?? m[2])),
+  },
+  // "no more than 30% in one asset", "한 자산에 30%까지"
+  {
+    re: new RegExp(
+      String.raw`${NUMBER} ?(?:%|percent) (?:in|per|max in|at most in) (?:one|any|a single|each) (?:asset|token|coin)|(?:한|단일|각) ?(?:자산|토큰|코인)(?:에|당)? ?(?:최대)? ?${NUMBER} ?(?:%|퍼센트|프로)`,
+    ),
+    make: (m) => set("risk", "maxAsset", pct(m[1] ?? m[2])),
+  },
+  // "keep 40% in cash", "현금 40% 유지"
+  {
+    re: new RegExp(
+      String.raw`keep (?:at least )?${NUMBER} ?(?:%|percent) (?:in )?(?:cash|usdt|stable)|현금(?:을|은)? ?(?:최소)? ?${NUMBER} ?(?:%|퍼센트|프로)`,
+    ),
+    make: (m) => set("risk", "minCash", pct(m[1] ?? m[2])),
+  },
+
+  // assets: "stop trading wbtc", "don't trade WETH", "no more WHSK", "WBTC 거래 그만", "WETH 빼고"
+  {
+    re: /\b(?:stop|quit|don't|do not|no longer|never)(?: trading| buying| touching| trade| buy| touch)? ([a-z][a-z0-9.]{1,11})\b(?! trade)/,
+    make: (m) => asset("stop", m[1]),
+  },
+  { re: /\bno more ([a-z][a-z0-9.]{1,11})\b/, make: (m) => asset("stop", m[1]) },
+  {
+    re: /([a-z][a-z0-9.]{1,11}) ?(?:은|는|을|를)? ?(?:거래 ?)?(?:그만|하지 ?마|빼|제외|금지)/,
+    make: (m) => asset("stop", m[1]),
+  },
+  // size, relative: "use smaller trades", "smaller positions", "trade smaller", "더 작게", "거래 크기 줄여"
+  {
+    re: /\b(smaller|less|lower|reduce|cut|halve|shrink)( the)? (trades?|trade size|positions?|position size|size|bets?|orders?)\b|\b(trades?|positions?|orders?|bets?) (smaller|lower)\b|\btrade (smaller|less money)\b|(?:거래|포지션) ?(?:크기|금액|규모)?(?:를|을)? ?(?:줄여|작게|낮춰)|더 작게/,
+    make: () => ({ kind: "scale", control: "size", direction: "tighter" }),
+  },
+  {
+    re: /\b(bigger|larger|more|raise|increase|double)( the)? (trades?|trade size|positions?|position size|size|bets?|orders?)\b|\b(trades?|positions?|orders?|bets?) (bigger|larger)\b|\btrade bigger\b|(?:거래|포지션) ?(?:크기|금액|규모)?(?:를|을)? ?(?:늘려|크게|높여)|더 크게/,
+    make: () => ({ kind: "scale", control: "size", direction: "looser" }),
+  },
+  // frequency, relative: "trade less often", "fewer trades", "slow down", "덜 자주", "거래 줄여"
+  {
+    re: /\b(trade less( often)?|less often|fewer trades|slow (it )?down|less frequently|calm down|stop overtrading|overtrad)|덜 자주|천천히|거래(?: ?횟수)?(?:를|을)? ?줄여|횟수(?:를|을)? ?줄여/,
+    make: () => ({ kind: "scale", control: "frequency", direction: "tighter" }),
+  },
+  {
+    re: /\b(trade more( often)?|more often|more trades|more frequently|speed (it )?up)\b|더 자주|거래(?: ?횟수)?(?:를|을)? ?늘려|횟수(?:를|을)? ?늘려/,
+    make: () => ({ kind: "scale", control: "frequency", direction: "looser" }),
+  },
+  // risk, relative, including plain moods: "be more careful", "tighter stops", "I'm worried about a crash",
+  // "this market scares me", "play it safe", "더 조심해", "폭락이 걱정돼", "무서워", "안전하게"
+  {
+    re: /\b(more careful|careful|cautious|safer|play it safe|less risk|lower (the )?risk|reduce (the )?risk|de-?risk|tighter stops?|tighten|worried|nervous|scared|scares me|afraid|crash|panic|risky|protect)\b|조심|신중|안전하게|위험(?:을|를)? ?줄여|걱정|무서|불안|폭락|겁나|손절(?:을|를)? ?(?:짧게|타이트)/,
+    make: () => ({ kind: "scale", control: "risk", direction: "tighter" }),
+  },
+  {
+    re: /\b(more risk|riskier|more aggressive|aggressive|be bold|loosen|looser|wider stops?)\b|공격적|과감|위험(?:을|를)? ?(?:더|늘려)|손절(?:을|를)? ?(?:넓게|느슨)/,
+    make: () => ({ kind: "scale", control: "risk", direction: "looser" }),
+  },
+  // assets, start: "add WETH", "also trade wbtc", "WETH도 추가"
+  {
+    re: /\b(?:add|start trading|also trade|trade|include|allow)(?: the)? ([a-z][a-z0-9.]{1,11})(?: token| too| as well)?$/,
+    make: (m) => asset("start", m[1]),
+  },
+  { re: /([a-z][a-z0-9.]{1,11}) ?(?:도|을|를)? ?(?:추가|거래 ?(?:해|시작))/, make: (m) => asset("start", m[1]) },
+];
+
+/** Words that look like a symbol but are not one, so "stop trading for now" is not read as an asset called "for". */
+const NOT_SYMBOLS = new Set([
+  "for",
+  "now",
+  "it",
+  "all",
+  "that",
+  "this",
+  "so",
+  "too",
+  "the",
+  "a",
+  "an",
+  "much",
+  "more",
+  "less",
+  "often",
+  "everything",
+  "today",
+  "anything",
+  "trading",
+  "trade",
+  "trades",
+  "me",
+  "please",
+  "yet",
+  "again",
+  "be",
+  "being",
+  "after",
+  "if",
+  "when",
+  "once",
+  "losing",
+  "at",
+  "risk",
+  "risking",
+  "bigger",
+  "smaller",
+  "larger",
+  "faster",
+  "slower",
+  "safer",
+  "careful",
+  "big",
+  "small",
+  "with",
+  "on",
+  "in",
+  "any",
+  "my",
+  "your",
+]);
+
+function asset(op: "stop" | "start", raw: string | undefined): Intent | null {
+  if (raw === undefined) return null;
+  const symbol = raw.replace(/\.$/, "");
+  if (NOT_SYMBOLS.has(symbol) || !/^[a-z][a-z0-9.]{1,11}$/.test(symbol)) return null;
+  return { kind: "asset", op, symbol: symbol.toUpperCase() };
+}
+
+/** One message to one intent. Several requests in one message are not split: the first rule that matches wins. */
+export function parse(text: string): Intent {
+  const s = normalise(text);
+  if (s.length === 0 || s.length > 280) return { kind: "unknown" };
+  for (const rule of RULES) {
+    const m = rule.re.exec(s);
+    if (!m) continue;
+    const intent = rule.make(m);
+    if (intent !== null) return intent;
+  }
+  return { kind: "unknown" };
+}

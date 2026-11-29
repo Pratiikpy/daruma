@@ -1,0 +1,53 @@
+// A setting in plain words to a proposal card (PRD C5, C5'): parsed with no model, proposed against the vault as read at
+// the latest block. Nothing changes here; the owner's wallet makes the change.
+import { NextRequest } from "next/server";
+import { parse } from "../../../../lib/controls/parse";
+import { propose } from "../../../../lib/controls/proposal";
+import { walletCall } from "../../../../lib/controls/calls";
+import { toJson } from "../../../../lib/controls/wire";
+import { readControlFacts } from "../../../../server/controls";
+import { MAX_SIGNATURE_LIFE_S } from "../../../../server/relay";
+import { live } from "../../../../server/live";
+
+export const dynamic = "force-dynamic";
+
+const reply = (v: unknown, status = 200): Response =>
+  new Response(toJson(v), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+
+/** A signature asked for now stays valid for this long: time to read the card and sign on a phone. */
+const SIGN_WINDOW_S = 15 * 60;
+
+export async function POST(req: NextRequest): Promise<Response> {
+  const body = (await req.json().catch(() => null)) as { text?: unknown } | null;
+  const text = body?.text;
+  if (typeof text !== "string" || text.length === 0 || text.length > 280) {
+    return reply({ error: { code: "INVALID_PARAMS", message: "send { text } of 1 to 280 characters" } }, 400);
+  }
+  const l = live();
+  const f = await readControlFacts(l.client, l.config.vault).catch((e: unknown) => e as Error);
+  if (f instanceof Error)
+    return reply({ error: { code: "CHAIN_UNAVAILABLE", message: f.message.split("\n")[0] } }, 503);
+  const lang = /[가-힣]/.test(text) ? "ko" : "en";
+  const intent = parse(text);
+  const proposal = propose(intent, f);
+  const deadline = BigInt(f.blockTime + Math.min(SIGN_WINDOW_S, MAX_SIGNATURE_LIFE_S));
+  return reply({
+    lang,
+    intent,
+    proposal,
+    call: proposal.ok ? walletCall(proposal.route, f.vault) : null,
+    sign: { chainId: f.chainId, vault: f.vault, nonce: f.sigNonce, deadline },
+    owner: f.owner,
+    block: f.block,
+    state: {
+      mandate: f.mandate,
+      nav: f.nav,
+      quoteDecimals: f.quoteDecimals,
+      quoteSymbol: f.quoteSymbol,
+      assets: f.assets,
+      loosenDelay: f.loosenDelay,
+      queued: f.queued,
+      entriesPaused: f.entriesPaused,
+    },
+  });
+}

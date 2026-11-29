@@ -75,6 +75,16 @@ export type Terms =
   | { readonly kind: "anchor"; readonly root: Hex; readonly fromRecord: bigint; readonly toRecord: bigint }
   | { readonly kind: "pauseEntries"; readonly reason: Hex }
   | { readonly kind: "tighten"; readonly mandate: MandateTerms }
+  /**
+   * The owner's EIP-712 signature over a new mandate, relayed so the owner pays no gas (PRD C5'). The vault checks the
+   * signature itself; the keeper only carries it, and the preflight refuses one the vault would refuse.
+   */
+  | {
+      readonly kind: "mandateWithSig";
+      readonly mandate: MandateTerms;
+      readonly deadline: bigint;
+      readonly signature: Hex;
+    }
   | { readonly kind: "cancel" };
 
 export interface Wiring {
@@ -110,8 +120,12 @@ export const KEEPER_KINDS: ReadonlySet<string> = new Set([
   "stopOut",
   "checkpoint",
   "reconcile",
+  "mandateWithSig",
   "cancel",
 ]);
+
+/** Calls whose authority is the owner's own signature, checked by the vault, rather than the risk kernel's approval. */
+export const OWNER_SIGNED_KINDS: ReadonlySet<string> = new Set(["mandateWithSig"]);
 
 export interface BuiltCall {
   readonly to: Address;
@@ -205,6 +219,16 @@ export function buildCall(w: Wiring, t: Terms): BuiltCall {
         to: w.vault,
         value: 0n,
         data: encodeFunctionData({ abi: mandateVaultAbi, functionName: "tighten", args: [t.mandate] }),
+      };
+    case "mandateWithSig":
+      return {
+        to: w.vault,
+        value: 0n,
+        data: encodeFunctionData({
+          abi: mandateVaultAbi,
+          functionName: "setMandateWithSig",
+          args: [t.mandate, t.deadline, t.signature],
+        }),
       };
     case "cancel":
       return { to: w.agent, value: 0n, data: "0x" };

@@ -59,7 +59,7 @@ export class Live {
 
   constructor(
     readonly config: LiveConfig,
-    private readonly client: PublicClient = clientFor(config),
+    readonly client: PublicClient = clientFor(config),
   ) {}
 
   /** Read the card at one block and publish it if the block is new. Exposed for tests. */

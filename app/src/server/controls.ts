@@ -1,0 +1,72 @@
+/**
+ * The vault's settings as the controls need them, read from the chain at one block: the mandate, a queued loosening,
+ * the listed pools, the owner and the signature nonce. A proposal is always made against this, never against a cache.
+ */
+import "server-only";
+import { mandateVaultAbi } from "@daruma/abi";
+import { erc20Abi, getAddress, type Address, type PublicClient } from "viem";
+import type { Mandate } from "../lib/controls/mandate";
+import type { AssetState, VaultState } from "../lib/controls/proposal";
+
+export interface ControlFacts extends VaultState {
+  readonly chainId: number;
+  readonly vault: Address;
+  readonly owner: Address;
+  readonly sigNonce: bigint;
+  readonly block: bigint;
+  readonly blockTime: number;
+}
+
+export async function readControlFacts(client: PublicClient, vault: Address, block?: bigint): Promise<ControlFacts> {
+  const blockNumber = block ?? (await client.getBlockNumber());
+  const v = { address: getAddress(vault), abi: mandateVaultAbi, blockNumber } as const;
+  const [header, chainId, quote, poolCount, nav, entriesPaused, mandate, queued, owner, sigNonce, loosenDelay] =
+    await Promise.all([
+      client.getBlock({ blockNumber }),
+      client.getChainId(),
+      client.readContract({ ...v, functionName: "QUOTE" }),
+      client.readContract({ ...v, functionName: "poolCount" }),
+      client.readContract({ ...v, functionName: "nav" }),
+      client.readContract({ ...v, functionName: "entriesPaused" }),
+      client.readContract({ ...v, functionName: "currentMandate" }),
+      client.readContract({ ...v, functionName: "queuedMandate" }),
+      client.readContract({ ...v, functionName: "owner" }),
+      client.readContract({ ...v, functionName: "sigNonce" }),
+      client.readContract({ ...v, functionName: "LOOSEN_DELAY" }),
+    ]);
+  const erc = (address: Address) => ({ address, abi: erc20Abi, blockNumber }) as const;
+  const [quoteSymbol, quoteDecimals] = await Promise.all([
+    client.readContract({ ...erc(quote), functionName: "symbol" }),
+    client.readContract({ ...erc(quote), functionName: "decimals" }),
+  ]);
+  const assets: AssetState[] = [];
+  for (let i = 0n; i < poolCount; i++) {
+    const pool = await client.readContract({ ...v, functionName: "poolList", args: [i] });
+    const cfg = await client.readContract({ ...v, functionName: "pools", args: [pool] });
+    const symbol = await client.readContract({ ...erc(cfg.asset), functionName: "symbol" });
+    assets.push({
+      symbol,
+      pool: getAddress(pool),
+      enabled: cfg.enabled,
+      sellOnly: cfg.sellOnly,
+      minLiquidity: cfg.minLiquidity,
+    });
+  }
+  const [pending, loosenAt] = queued;
+  return {
+    chainId,
+    vault: v.address,
+    owner: getAddress(owner),
+    sigNonce,
+    block: blockNumber,
+    blockTime: Number(header.timestamp),
+    mandate: mandate as Mandate,
+    nav,
+    quoteDecimals,
+    quoteSymbol,
+    assets,
+    loosenDelay: Number(loosenDelay),
+    queued: loosenAt === 0n ? null : { version: pending.version, at: Number(loosenAt) },
+    entriesPaused,
+  };
+}
