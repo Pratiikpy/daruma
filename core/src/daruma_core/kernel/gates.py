@@ -438,7 +438,8 @@ def g10_protections(p: Proposal, f: Facts) -> GateVerdict:
         return _refuse_buy(10, "protections", p, f"entries are paused on chain: {f.vault.entries_paused_reason}")
     if f.breaker is Activation.REDUCE_ONLY:
         return _refuse_buy(10, "protections", p, "the circuit breaker is REDUCE_ONLY")
-    active = [x for x in f.protections if x.until > f.now]
+    asset = f.pool.config.asset.lower()
+    active = [x for x in f.protections if x.until > f.now and (x.asset is None or x.asset.lower() == asset)]
     if active:
         first = min(active, key=lambda x: x.until)
         return _refuse_buy(10, "protections", p, f"{first.name}: {first.reason}", first.until)

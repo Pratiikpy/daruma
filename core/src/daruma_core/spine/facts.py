@@ -3,8 +3,9 @@ quote from HSKSwap's QuoterV2, the vault's own ``checkTrade`` once a decision ex
 the gateway, and the risk state from the vault's figures and the record.
 
 Every read is pinned to one block by its hash (EIP-1898), so the facts are one instant even across a reorg. What no
-source supplies yet is named where it is set: protections (ARGUS's cooldown guards) have no producer, so none are in
-force; the planner's leash baseline and the claim's payoff are the proposer's, recorded with the proposal.
+source supplies yet is named where it is set: the planner's leash baseline and the claim's payoff are the proposer's,
+recorded with the proposal. Protections come from the vault's closed trades on chain and its loss ladder
+(``protect/protections.py``).
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from daruma_core.chain.reader import Rpc, call_view, read_pool, read_vault, simu
 from daruma_core.chain.vault import Trade
 from daruma_core.kernel.types import Facts, Leash, Policy, Proposal, QuoteFacts, Simulation, SimulationStage
 from daruma_core.ledger.chain import Ledger
+from daruma_core.protect.protections import current_locks
 from daruma_core.risk.calibration import Prediction
 from daruma_core.risk.circuit import BookState, assess
 
@@ -142,7 +144,19 @@ def build(
         breaker=breaker,
         drawdown=state.total_drawdown,
         engine_halted=engine_halted,
-        protections=(),
+        protections=tuple(
+            current_locks(
+                rpc,
+                vault,
+                vf.quote_token,
+                [cfg.asset],
+                number,
+                now,
+                ladder_step=vf.ladder_step,
+                ladder_until=vf.ladder_until,
+                starting_balance=vf.hwm_nav,
+            )
+        ),
         consecutive_rejections=consecutive_rejections(ledger),
         leash=Leash(baseline_asset_bps=proposer.baseline_asset_bps, tilt_bps=proposer.tilt_bps, downtrend=False),
         predictions=predictions(ledger),

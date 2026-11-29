@@ -406,3 +406,16 @@ def test_protective_mirrors_the_vaults_other_exit_rules(changes: dict[str, Any],
     f = facts(proposal(buy=False), vault=v, pool=pool(spot_tick=TICK - 5, spot_sqrt=sqrt_price_at_tick(TICK - 5)))
     e = protective(f)
     assert (e.reason if e else StopReason.NONE) is reason
+
+
+def test_a_protection_on_another_asset_does_not_block_this_one() -> None:
+    """PRD P6: freqtrade's per-pair locks hold back their own asset only; a global lock holds back every buy."""
+    asset = facts().pool.config.asset
+    elsewhere = Protection("CooldownPeriod", "Cooldown period for 30 minutes.", NOW + 900, "0x" + "ab" * 20)
+    here = Protection("CooldownPeriod", "Cooldown period for 30 minutes.", NOW + 900, asset.upper().replace("0X", "0x"))
+    everywhere = Protection("StoplossGuard", "2 stoplosses in 1440 min, locking for 720 minutes.", NOW + 900, None)
+    assert rule(proposal(), dataclasses.replace(facts(), protections=(elsewhere,))).binding_gate is None
+    for lock in (here, everywhere):
+        r = rule(proposal(), dataclasses.replace(facts(), protections=(lock,)))
+        assert r.binding_gate == 10 and r.approved_amount_in == 0
+        assert lock.reason in (r.binding_reason or "")

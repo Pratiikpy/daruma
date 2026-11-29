@@ -46,6 +46,8 @@ HSK Chain Horizon Hackathon 서울의 AI 에이전트 트레이딩 트랙 출품
   `FullMath` 라이브러리(그리고 이들이 가져오는 두 보조 파일)만 금고의 가격 계산에 씁니다.
 - HSKSwap의 공식 SDK 패키지를 수정 없이 게이트웨이의 의존성으로 씁니다. `@hskswap/sdk-core`(MIT)와
   `@hskswap/smart-order-router`(GPL)이며, 후자는 모든 견적의 두 번째 의견입니다.
+- 보호 장치(쿨다운, 손절 감시, 최대 손실폭, 저수익 잠금)는 freqtrade(GPL 라이선스)에서 시험 시나리오와 함께 옮겨 와
+  금고의 종료된 거래에 맞게 고쳤습니다.
 - 게이트웨이의 HTTP 계층은 Hummingbot Gateway(Apache-2.0 라이선스)의 방식을 따릅니다. TypeBox 스키마를 쓰는 Fastify
   라우트, 재시도하는 RPC 프록시, 정해진 오류 코드 집합입니다. viem(MIT 라이선스) 위에 만들었습니다.
 - 토큰 안전 검사의 포크 관리자와 매수 후 매도 시험은 같은 저자의 이전 프로젝트 Aletheia에서 가져와 HSKSwap과

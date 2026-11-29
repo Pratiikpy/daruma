@@ -218,6 +218,7 @@ def read_vault(rpc: Rpc, vault: str, pool: str, chain_id: int, block: Block) -> 
         hwm_nav=risk[6],
         loss_day=risk[7],
         ladder_step=risk[8],
+        ladder_until=risk[9],
         last_heartbeat=risk[10],
         nav=view(rpc, vault, "nav", block)[0],
         quote_balance=quote_balance,

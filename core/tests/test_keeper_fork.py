@@ -15,7 +15,9 @@ from daruma_core.keeper.duties import KeeperState, Target, day_duty, reference_d
 from daruma_core.kernel.approval import Approval, approve_swap, derive_trade
 from daruma_core.kernel.kernel import rule
 from daruma_core.kernel.types import Proposal, SimulationStage
-from fork import ACCOUNTS, POOL, Fork, calldata, start
+from daruma_core.protect.protections import active, build
+from daruma_core.protect.trades import closed_trades
+from fork import ACCOUNTS, POOL, USDT, Fork, calldata, start
 from test_reader import KEY, USD, _decide, _facts
 
 DECISION = "(bytes32,bytes32,uint64,uint64,uint8,bool,bool,bool,bool,bool,(address,bool,int24,uint16,uint32,bool),int24,int24,int24,uint32)"  # noqa: E501
@@ -119,7 +121,9 @@ def test_a_silent_agents_position_is_closed_out_by_the_keeper(fork: Fork) -> Non
                                             ((t["pool"], t["buy"], t["amountIn"], t["minOut"], t["deadline"],
                                               t["decisionId"]),)))  # fmt: skip
     head, _ = fork.head()
-    held = read_vault(fork.rpc, fork.vault, POOL, 177, head)[0].position.qty
+    first_block = head
+    before = read_vault(fork.rpc, fork.vault, POOL, 177, head)[0].position
+    held = before.qty
     assert held > 0
     # the agent goes silent past the mandate's two-hour heartbeat timeout
     fork.warp(7_300)
@@ -133,6 +137,19 @@ def test_a_silent_agents_position_is_closed_out_by_the_keeper(fork: Fork) -> Non
     head, _ = fork.head()
     left = read_vault(fork.rpc, fork.vault, POOL, 177, head)[0].position.qty
     assert left < held, "the keeper, a third address, closed the silent agent's position out"
+    # PRD P6: the close rebuilt from the chain with the vault's own accounting, and what the protections make of it
+    end, now2 = fork.head()
+    closes = closed_trades(fork.rpc, fork.vault, USDT, first_block, end)
+    assert [c.exit_reason for c in closes] == ["dead_man"]
+    c = closes[0]
+    assert c.qty == held - left
+    assert c.cost == (before.cost_quote if left == 0 else before.cost_quote * c.qty // held)
+    assert c.proceeds > 0 and c.closed_at <= now2
+    after = read_vault(fork.rpc, fork.vault, POOL, 177, end)[0].position
+    assert after.cost_quote == before.cost_quote - c.cost, "the replay leaves the position exactly where the vault does"
+    (lock,) = active(build([{"method": "CooldownPeriod", "lookback_period": 30, "stop_duration": 30}]), closes,
+                     [c.asset], now2, 0)  # fmt: skip
+    assert lock.asset == c.asset and lock.until == c.closed_at + 1_800
     assert ACCOUNTS["keeper"] != ACCOUNTS["agent"] and ACCOUNTS["keeper"] != ACCOUNTS["owner"]
 
 

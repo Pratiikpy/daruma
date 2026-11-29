@@ -87,6 +87,7 @@ def vault(**changes: Any) -> VaultFacts:
         hwm_nav=200 * USD,
         loss_day=0,
         ladder_step=0,
+        ladder_until=0,
         last_heartbeat=NOW - 60,
         nav=200 * USD,
         quote_balance=200 * USD,

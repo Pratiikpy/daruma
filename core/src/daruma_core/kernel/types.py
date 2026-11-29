@@ -66,6 +66,8 @@ class VaultFacts:
     hwm_nav: int
     loss_day: int
     ladder_step: int
+    ladder_until: int
+    """When the ladder's current step lifts, seconds (``riskState`` ``stepUntil``)."""
     last_heartbeat: int
     nav: int
     quote_balance: int
@@ -136,6 +138,8 @@ class Protection:
     name: str
     reason: str
     until: int
+    asset: str | None = None
+    """The asset it holds back; None for every asset (freqtrade's global stop)."""
 
 
 @dataclass(frozen=True)
