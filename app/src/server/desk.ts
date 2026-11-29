@@ -11,6 +11,7 @@
  * - the decisions in the signed record.
  */
 import "server-only";
+import { birthBlock } from "./birth";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { decisionBookAbi, mandateVaultAbi, referenceFeedAbi } from "@daruma/abi";
@@ -100,18 +101,6 @@ interface Store {
   readonly scans: Map<string, Scan>;
 }
 const store: Store = ((globalThis as unknown as { __darumaDesk?: Store }).__darumaDesk ??= { scans: new Map() });
-
-async function birthBlock(client: PublicClient, vault: Address, head: bigint): Promise<bigint> {
-  let lo = 0n;
-  let hi = head;
-  while (lo < hi) {
-    const mid = (lo + hi) / 2n;
-    const code = await client.getCode({ address: vault, blockNumber: mid }).catch(() => undefined);
-    if (code !== undefined && code !== "0x") hi = mid;
-    else lo = mid + 1n;
-  }
-  return lo;
-}
 
 /** Value a token amount in quote units at the pool's price at that block; the quote token is itself. */
 async function flowValue(

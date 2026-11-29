@@ -11,6 +11,7 @@ import { buildCard, type LiveCard } from "../lib/card";
 import { EventBus } from "./bus";
 import { warmDesk } from "./desk";
 import { warmLimits } from "./limits";
+import { warmProof } from "./proof";
 import { readCardFacts } from "./read";
 
 const RPC: Readonly<Record<number, string>> = { 133: "https://testnet.hsk.xyz", 177: "https://mainnet.hsk.xyz" };
@@ -123,6 +124,7 @@ export function live(): Live {
     // the Limits screen's history scan is the slowest read; it starts with the server, not with the first visitor
     warmLimits(g.__darumaLive.client, g.__darumaLive.config.vault);
     warmDesk(g.__darumaLive.client, g.__darumaLive.config.vault);
+    warmProof(g.__darumaLive.client, g.__darumaLive.config.vault);
   }
   return g.__darumaLive;
 }

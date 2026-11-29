@@ -5,6 +5,7 @@
  * history of every mandate version from the vault's events.
  */
 import "server-only";
+import { birthBlock } from "./birth";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { mandateVaultAbi } from "@daruma/abi";
@@ -278,19 +279,6 @@ interface Store {
 }
 const store: Store = ((globalThis as unknown as { __darumaLimits?: Store }).__darumaLimits ??= { scans: new Map() });
 const { scans } = store;
-
-/** The block the vault's code first exists at: a binary search over historical state, which both RPCs serve. */
-async function birthBlock(client: PublicClient, vault: Address, head: bigint): Promise<bigint> {
-  let lo = 0n;
-  let hi = head;
-  while (lo < hi) {
-    const mid = (lo + hi) / 2n;
-    const code = await client.getCode({ address: vault, blockNumber: mid }).catch(() => undefined);
-    if (code !== undefined && code !== "0x") hi = mid;
-    else lo = mid + 1n;
-  }
-  return lo;
-}
 
 async function readHistory(client: PublicClient, vault: Address, head: bigint): Promise<HistoryRow[]> {
   const key = `${await client.getChainId()}:${vault}`;

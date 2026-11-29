@@ -1,0 +1,73 @@
+/* Proof (PRODUCT 4.7). It shares the Limits and desk rules; these are its own. Documents stay calm (DESIGN 2.7): the
+   doc radius, the mascot small, the figures plain. */
+
+.proof-tiles {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.proof .card p {
+  margin: 0;
+  line-height: var(--dm-leading-body);
+}
+.proof-decisions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0;
+}
+.proof-decision {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: var(--dm-space-4);
+  padding: var(--dm-space-4) 0;
+  border-top: 1px solid var(--dm-line);
+}
+.proof-decision:first-child {
+  border-top: 0;
+}
+.decision-eyes {
+  width: 40px;
+  height: 40px;
+}
+.decision-body {
+  display: grid;
+  gap: var(--dm-space-2);
+}
+.proof-decision-head {
+  display: flex;
+  gap: var(--dm-space-2);
+  align-items: baseline;
+}
+.said {
+  margin: 0;
+  padding: var(--dm-space-2) var(--dm-space-3);
+  border-left: 3px solid var(--dm-ornament);
+  background: var(--dm-sunk);
+  border-radius: 0 var(--dm-radius-control) var(--dm-radius-control) 0;
+}
+.outcome {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.proof .card a {
+  color: var(--dm-ink);
+}
+.proof code {
+  font-family: var(--dm-font-figure);
+  font-size: var(--dm-text-sm);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1023px) {
+  .proof-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 759px) {
+  .proof-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,7 +1,7 @@
 "use client";
 /**
  * The way between screens (docs/DESIGN.md 8): a rail on the left on a desktop, a bar along the bottom on a phone, the
- * current screen marked. Only screens that exist are listed; Proof and More join when they are built.
+ * current screen marked. Only screens that exist are listed; More joins when it is built.
  */
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -17,6 +17,7 @@ export const SCREENS: readonly NavItem[] = [
   { href: "/chat", name: { en: "Chat", ko: "대화" }, glyph: "◎" },
   { href: "/desk", name: { en: "Desk", ko: "데스크" }, glyph: "▦" },
   { href: "/limits", name: { en: "Limits", ko: "한도" }, glyph: "◫" },
+  { href: "/proof", name: { en: "Proof", ko: "증명" }, glyph: "◈" },
 ];
 
 export function Nav({ lang, items = SCREENS }: { lang: Lang; items?: readonly NavItem[] }) {
