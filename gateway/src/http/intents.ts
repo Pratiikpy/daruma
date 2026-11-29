@@ -92,6 +92,31 @@ const TermsSchema = Type.Union([
     },
     { additionalProperties: false },
   ),
+  Type.Object(
+    {
+      kind: Type.Literal("arb"),
+      arb: Type.Object(
+        {
+          asset: Address,
+          buy: Type.Object(
+            { kind: Type.Union([Type.Literal(0), Type.Literal(1), Type.Literal(2)]), pool: Address },
+            { additionalProperties: false },
+          ),
+          buyFactory: Address,
+          sell: Type.Object(
+            { kind: Type.Union([Type.Literal(0), Type.Literal(1), Type.Literal(2)]), pool: Address },
+            { additionalProperties: false },
+          ),
+          sellFactory: Address,
+          amountIn: Uint,
+          minProfit: Uint,
+          deadline: Uint,
+        },
+        { additionalProperties: false },
+      ),
+    },
+    { additionalProperties: false },
+  ),
   Type.Object({ kind: Type.Literal("heartbeat") }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("stopOut"), asset: Address, maxSliceIn: Uint }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("checkpoint") }, { additionalProperties: false }),
@@ -161,6 +186,23 @@ export function termsFromRequest(t: Static<typeof TermsSchema>): Terms {
           decisionId: BigInt(t.trade.decisionId),
         },
       };
+    case "arb": {
+      const a = t.arb;
+      const addr = (x: string) => getAddress(x.toLowerCase());
+      return {
+        kind: "arb",
+        arb: {
+          asset: addr(a.asset),
+          buy: { kind: a.buy.kind, pool: addr(a.buy.pool) },
+          buyFactory: addr(a.buyFactory),
+          sell: { kind: a.sell.kind, pool: addr(a.sell.pool) },
+          sellFactory: addr(a.sellFactory),
+          amountIn: BigInt(a.amountIn),
+          minProfit: BigInt(a.minProfit),
+          deadline: BigInt(a.deadline),
+        },
+      };
+    }
     case "heartbeat":
       return { kind: "heartbeat" };
     case "stopOut":

@@ -10,6 +10,7 @@ const CONTRACTS = [
   { file: "MandateVault.sol/MandateVault.json", name: "mandateVaultAbi" },
   { file: "DecisionBook.sol/DecisionBook.json", name: "decisionBookAbi" },
   { file: "ReferenceFeed.sol/ReferenceFeed.json", name: "referenceFeedAbi" },
+  { file: "ArbExecutor.sol/ArbExecutor.json", name: "arbExecutorAbi" },
 ] as const;
 
 const check = process.argv.includes("--check");

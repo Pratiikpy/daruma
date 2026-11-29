@@ -12,6 +12,7 @@
 //                     transaction engine on. The key is read from the file, held in memory, and never logged.
 //   GATEWAY_APPROVAL_KEY_FILE  a file holding APPROVAL_KEY=<64 hex>: the key the risk kernel signs approvals with;
 //                     required with the engine. GATEWAY_TOKEN is required with the engine too.
+//   GATEWAY_ARB       the vault's ArbExecutor, when one is deployed: the agent may then send arbitrages to it
 //   GATEWAY_JOURNAL   the engine's journal (default data/journal-<chain id>.sqlite beside the gateway)
 //   GATEWAY_KEEPER_KEY_FILE  a file holding KEEPER_PRIVATE_KEY=0x...; with GATEWAY_FEED (and the vault and book) it
 //                     turns on the keeper's own engine, under /v1/keeper. It needs GATEWAY_KEEPER_APPROVAL_KEY_FILE
@@ -45,7 +46,11 @@ function engineOptions(env: NodeJS.ProcessEnv, chainId: number) {
   const approvalKey = Buffer.from(secretFrom(approvalFile, "APPROVAL_KEY", /^[0-9a-fA-F]{64}$/), "hex");
   return {
     signer: privateKeyToAccount(key as Hex),
-    wiring: { vault: getAddress(env.GATEWAY_VAULT.toLowerCase()), book: getAddress(env.GATEWAY_BOOK.toLowerCase()) },
+    wiring: {
+      vault: getAddress(env.GATEWAY_VAULT.toLowerCase()),
+      book: getAddress(env.GATEWAY_BOOK.toLowerCase()),
+      ...(env.GATEWAY_ARB === undefined ? {} : { arb: getAddress(env.GATEWAY_ARB.toLowerCase()) }),
+    },
     journalPath: env.GATEWAY_JOURNAL ?? fileURLToPath(new URL(`../data/journal-${chainId}.sqlite`, import.meta.url)),
     // each process its own owner id: a second gateway on the same host cannot take a live lease
     owner: `${hostname()}:${process.pid}:${randomUUID()}`,

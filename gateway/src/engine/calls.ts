@@ -1,8 +1,9 @@
 // Every call the agent key may make, built from approved terms, and the check that what is about to be signed is
-// exactly what was approved (invariant I4 of research/harvest/CHAIN_LAYER_SPEC.md). The agent key can reach two
-// contracts, the vault and the decision book, plus a zero-value transfer to itself to retire a nonce (I10).
+// exactly what was approved (invariant I4 of research/harvest/CHAIN_LAYER_SPEC.md). The agent key can reach three
+// contracts, the vault, the decision book and the arbitrage executor, plus a zero-value transfer to itself to retire a
+// nonce (I10).
 import { decodeFunctionData, encodeFunctionData, getAddress, type Address, type Hex } from "viem";
-import { decisionBookAbi, mandateVaultAbi, referenceFeedAbi } from "@daruma/abi";
+import { arbExecutorAbi, decisionBookAbi, mandateVaultAbi, referenceFeedAbi } from "@daruma/abi";
 
 export interface TradeTerms {
   readonly pool: Address;
@@ -20,6 +21,24 @@ export interface NoteTerms {
   readonly probBps: number;
   readonly horizon: number;
   readonly trade: boolean;
+}
+
+/** One leg of an arbitrage: how the venue is reached (`ArbExecutor.Kind`: 0 V3, 1 Uniswap V2, 2 Solidly) and where. */
+export interface ArbLeg {
+  readonly kind: 0 | 1 | 2;
+  readonly pool: Address;
+}
+
+/** `ArbExecutor.arb`'s arguments (AR4): sized exactly by the core, the floor at the expected profit. */
+export interface ArbTerms {
+  readonly asset: Address;
+  readonly buy: ArbLeg;
+  readonly buyFactory: Address;
+  readonly sell: ArbLeg;
+  readonly sellFactory: Address;
+  readonly amountIn: bigint;
+  readonly minProfit: bigint;
+  readonly deadline: bigint;
 }
 
 /** The vault's mandate, field for field (contracts/src/MandateVault.sol `Mandate`). */
@@ -64,6 +83,8 @@ export type Terms =
   /** Write the world reference for a pool (the keeper alone may, within the feed's bounds). */
   | { readonly kind: "refUpdate"; readonly pool: Address; readonly tick: number }
   | { readonly kind: "swap"; readonly trade: TradeTerms }
+  /** An atomic arbitrage through `ArbExecutor`: it never spends the vault's money and reverts unless it profits. */
+  | { readonly kind: "arb"; readonly arb: ArbTerms }
   | { readonly kind: "heartbeat" }
   /** Sell up to `maxSliceIn` of a position whose exit rule has fired, at the vault's exit band (anyone may). */
   | { readonly kind: "stopOut"; readonly asset: Address; readonly maxSliceIn: bigint }
@@ -95,6 +116,8 @@ export interface Wiring {
   readonly book: Address;
   /** The reference feed, which only the keeper writes. */
   readonly feed?: Address;
+  /** The arbitrage executor serving this vault, when one is deployed. */
+  readonly arb?: Address;
 }
 
 /** The calls the agent's key may make. */
@@ -103,6 +126,7 @@ export const AGENT_KINDS: ReadonlySet<string> = new Set([
   "reveal",
   "settle",
   "swap",
+  "arb",
   "heartbeat",
   "pauseEntries",
   "tighten",
@@ -182,6 +206,19 @@ export function buildCall(w: Wiring, t: Terms): BuiltCall {
         value: 0n,
         data: encodeFunctionData({ abi: mandateVaultAbi, functionName: "swap", args: [t.trade] }),
       };
+    case "arb": {
+      if (w.arb === undefined) throw new Error("this engine has no arbitrage executor");
+      const a = t.arb;
+      return {
+        to: w.arb,
+        value: 0n,
+        data: encodeFunctionData({
+          abi: arbExecutorAbi,
+          functionName: "arb",
+          args: [a.asset, a.buy, a.buyFactory, a.sell, a.sellFactory, a.amountIn, a.minProfit, a.deadline],
+        }),
+      };
+    }
     case "heartbeat":
       return { to: w.vault, value: 0n, data: encodeFunctionData({ abi: mandateVaultAbi, functionName: "heartbeat" }) };
     case "stopOut":
@@ -292,7 +329,9 @@ export function verifyBeforeSigning(w: Wiring, t: Terms, req: SignRequest, feeCe
     ? mandateVaultAbi
     : w.feed !== undefined && eq(expected.to, w.feed)
       ? referenceFeedAbi
-      : decisionBookAbi;
+      : w.arb !== undefined && eq(expected.to, w.arb)
+        ? arbExecutorAbi
+        : decisionBookAbi;
   let decoded: { functionName: string; args?: readonly unknown[] };
   try {
     decoded = decodeFunctionData({ abi, data: req.data }) as { functionName: string; args?: readonly unknown[] };
@@ -305,6 +344,8 @@ export function verifyBeforeSigning(w: Wiring, t: Terms, req: SignRequest, feeCe
   if (!sameArgs(decoded.args ?? [], want.args ?? []))
     throw new TermsMismatchError(`the arguments of ${want.functionName} differ from the approval`);
   if (t.kind === "swap" && t.trade.minOut === 0n) throw new TermsMismatchError("a swap needs a minimum out");
+  if (t.kind === "arb" && (t.arb.minProfit === 0n || t.arb.amountIn === 0n))
+    throw new TermsMismatchError("an arbitrage needs a size and a floor above zero");
   if (t.kind === "stopOut" && t.maxSliceIn === 0n) throw new TermsMismatchError("a stop sells a positive slice");
 }
 

@@ -158,6 +158,7 @@ export class Gateway {
         vault: e.wiring.vault,
         book: e.wiring.book,
         ...(e.wiring.feed === undefined ? {} : { feed: e.wiring.feed }),
+        ...(e.wiring.arb === undefined ? {} : { arb: e.wiring.arb }),
       },
       signer: e.signer,
       kinds,
