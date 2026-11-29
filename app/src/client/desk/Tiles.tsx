@@ -9,6 +9,7 @@ import { toUnits } from "../../lib/controls/proposal";
 import type { Lang } from "../../lib/i18n";
 import { useLive } from "../LiveProvider";
 import { bi, dateUtc, pctBps, type Facts } from "./shared";
+import { readTag } from "../../lib/mode";
 
 const T = {
   equity: bi("Equity", "평가액"),
@@ -18,7 +19,6 @@ const T = {
   costs: bi("Fees and gas", "수수료와 가스"),
   decisions: bi("Decisions", "결정"),
   computed: bi("computed", "계산"),
-  live: bi("live", "실시간"),
   record: bi("signed record", "서명 기록"),
   notYet: bi("not enough readings yet", "아직 읽은 값이 부족함"),
 };
@@ -105,7 +105,7 @@ export function Tiles({ f, lang }: { f: Facts; lang: Lang }) {
       <Tile
         name={T.equity[lang]}
         value={equity}
-        caption={`${T.live[lang]} · block ${Number(card.block).toLocaleString("en-US")}`}
+        caption={`${readTag(card.mode, lang)} · block ${Number(card.block).toLocaleString("en-US")}`}
       />
       <Tile name={T.since[lang]} value={since.value} caption={since.caption} />
       <Tile name={T.today[lang]} value={today.value} caption={today.caption} />

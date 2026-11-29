@@ -1,0 +1,335 @@
+"""Paper mode's launcher (PRD Q1, F1; `research/harvest/paper-mode.md`): the whole product on an anvil fork of HSK
+Chain mainnet, deployed and configured by the same tools as live.
+
+``start`` forks mainnet some hours back, so the deploy's real waits (each pool's listing delay and the agent's
+appointment delay) can be served on the fork's clock and the clock still end at the wall clock's time. It then
+deploys with the deploy tool (``--local``), appoints and funds through the owner commands, and starts the gateway,
+the recorder, the sync trader, the agent's loop and the app. One function writes every service's configuration from
+the endpoint and the deployment manifest, the same function a live run uses, so paper and live differ only in the
+endpoint and the deployment it points at. ``stop`` stops every process ``start`` recorded, by its PID.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import re
+import secrets
+import signal
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from daruma_core.chain.reader import Rpc, call_view
+from daruma_core.chain.v2 import pairs_for
+from daruma_core.deploy.__main__ import main as deploy
+from daruma_core.deploy.owner import main as owner
+from daruma_core.deploy.tool import Manifest
+from daruma_core.paper.sync import base_fee, hold_base_fee
+
+HERE = Path(__file__).resolve()
+REPO = HERE.parents[4]
+MAINNET_RPC = "https://mainnet.hsk.xyz"
+SETUP_BACK_S = 6 * 3_600
+"""How far back the fork starts: the deploy waits out three listing delays and the appointment's (an hour each),
+which must fit before the clock is brought to the wall clock's time."""
+BLOCK_S = 2
+FUND_HSK = "12500"
+"""The paper vault's starting balance, in HSK sold for USDT by the owner's own ``fund`` command: about 1,000 USDT."""
+PORTS = {"node": 18_745, "gateway": 15_890, "app": 3_100}
+
+
+NPX = "npx.cmd" if sys.platform == "win32" else "npx"
+ANVIL_MIN = (1, 10, 1)
+"""Anvil before 1.10.1 can deadlock in fork mode when fork reads and ``eth_getLogs`` run together, and then never
+answers again (foundry-rs/foundry#17596, fixed by #17598): the app's scans and the agent's reads do exactly that."""
+
+
+def anvil_binary() -> str:
+    """The node paper mode runs on (``DARUMA_ANVIL``, else ``anvil`` on the path), refused when it is too old."""
+    exe = os.environ.get("DARUMA_ANVIL", "anvil")
+    try:
+        out = subprocess.run([exe, "--version"], capture_output=True, text=True, check=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError) as error:
+        raise LaunchError(f"no anvil at {exe!r}: {error}") from error
+    found = re.search(r"Version: (\d+)\.(\d+)\.(\d+)", out)
+    version = tuple(int(x) for x in found.groups()) if found else (0, 0, 0)
+    if version < ANVIL_MIN:
+        need = ".".join(map(str, ANVIL_MIN))
+        have = ".".join(map(str, version))
+        raise LaunchError(f"anvil {have} at {exe!r} can deadlock in fork mode (foundry-rs/foundry#17596): "
+                          f"paper mode needs {need} or later; set DARUMA_ANVIL to it")  # fmt: skip
+    return exe
+
+
+class LaunchError(RuntimeError):
+    pass
+
+
+def _key() -> tuple[str, str]:
+    """A throwaway key for the paper chain only: it holds nothing anywhere else."""
+    out = subprocess.run(["cast", "wallet", "new", "--json"], capture_output=True, text=True, check=True).stdout
+    w = json.loads(out)[0]
+    return str(w["address"]), str(w["private_key"])
+
+
+def _env_file(path: Path, **values: str) -> Path:
+    path.write_text("".join(f"{k}={v}\n" for k, v in values.items()), encoding="utf-8")
+    return path
+
+
+@dataclass(frozen=True)
+class Files:
+    """Where one run's keys and state live: outside the repository, never committed."""
+
+    root: Path
+
+    def __getattr__(self, name: str) -> Path:
+        return self.root / {"deployer": "deployer.env", "agent": "agent.env", "keeper": "keeper.env",
+                            "kernel": "kernel.env", "keeper_approval": "keeper-approval.env", "token": "token.env",
+                            "seed": "seed.env", "manifest": "177.json", "record": "record",
+                            "evidence": "evidence", "state": "paper.json", "logs": "logs"}[name]  # fmt: skip
+
+
+def configs(endpoint: str, manifest: dict[str, Any], f: Files, secrets_: dict[str, str]) -> dict[str, dict[str, str]]:
+    """Every service's configuration for one deployment reached at ``endpoint``. Live and paper call this alike."""
+    c = manifest["contracts"]
+    gateway = {"GATEWAY_CHAIN_ID": str(manifest["chainId"]), "GATEWAY_RPC_URL": endpoint,
+               "GATEWAY_PORT": str(PORTS["gateway"]), "GATEWAY_TOKEN": secrets_["token"],
+               "GATEWAY_RELAY_TOKEN": secrets_["relay"], "GATEWAY_VAULT": c["vault"], "GATEWAY_BOOK": c["book"],
+               "GATEWAY_FEED": c["feed"], "GATEWAY_AGENT_KEY_FILE": str(f.agent),
+               "GATEWAY_APPROVAL_KEY_FILE": str(f.kernel), "GATEWAY_KEEPER_KEY_FILE": str(f.keeper),
+               "GATEWAY_KEEPER_APPROVAL_KEY_FILE": str(f.keeper_approval),
+               "GATEWAY_JOURNAL": str(f.root / "journal.sqlite"),
+               "GATEWAY_KEEPER_JOURNAL": str(f.root / "keeper.sqlite")}  # fmt: skip
+    if "arb" in c:
+        gateway["GATEWAY_ARB"] = c["arb"]
+    app = {"DARUMA_CHAIN_ID": str(manifest["chainId"]), "DARUMA_RPC_URL": endpoint, "DARUMA_VAULT": c["vault"],
+           "DARUMA_RECORD_DIR": str(f.record), "DARUMA_EVIDENCE_DIR": str(f.evidence),
+           "DARUMA_GATEWAY_URL": f"http://127.0.0.1:{PORTS['gateway']}",
+           "DARUMA_GATEWAY_RELAY_TOKEN": secrets_["relay"],
+           "DARUMA_FROM_BLOCK": str(min(int(x["block"]) for x in manifest["transactions"]))}  # fmt: skip
+    if "arb" in c:
+        app["DARUMA_ARB"] = c["arb"]
+    agent = {"--manifest": str(f.manifest), "--rpc": endpoint, "--gateway": f"http://127.0.0.1:{PORTS['gateway']}",
+             "--token-file": str(f.token), "--approval-key-file": str(f.kernel),
+             "--keeper-approval-key-file": str(f.keeper_approval), "--ledger-seed-file": str(f.seed),
+             "--record": str(f.record), "--spread-view": str(f.evidence / "view" / "spread.json")}  # fmt: skip
+    return {"gateway": gateway, "app": app, "agent": agent}
+
+
+# ------------------------------------------------------------------------------------------------ processes
+
+
+SPECS: dict[str, dict[str, Any]] = {}
+"""Every service started in this process, as it was started: ``restart`` starts one again exactly the same way."""
+
+
+def _spawn(name: str, cmd: list[str], cwd: Path, env: dict[str, str], logs: Path) -> int:
+    SPECS[name] = {"cmd": cmd, "cwd": str(cwd), "env": env, "logs": str(logs)}
+    logs.mkdir(parents=True, exist_ok=True)
+    out = (logs / f"{name}.log").open("ab")
+    # a log written as it happens, so a service's state can be read while it runs
+    full = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONUTF8": "1", **env}
+    if sys.platform == "win32":
+        # its own group, so the launcher can stop it with its children and the launcher's exit does not
+        proc = subprocess.Popen(cmd, cwd=cwd, env=full, stdout=out, stderr=subprocess.STDOUT,
+                                creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)  # fmt: skip
+    else:
+        proc = subprocess.Popen(cmd, cwd=cwd, env=full, stdout=out, stderr=subprocess.STDOUT,
+                                start_new_session=True)  # fmt: skip
+    return proc.pid
+
+
+def stop_pid(pid: int) -> None:
+    """Stop one process this launcher started, with its children."""
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, check=False)
+    else:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(os.getpgid(pid), signal.SIGTERM)
+
+
+def _wait_rpc(url: str, seconds: int = 120) -> Rpc:
+    rpc = Rpc(url, timeout_s=30)
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        try:
+            rpc.request("eth_chainId", [])
+            return rpc
+        except Exception:
+            time.sleep(1)
+    raise LaunchError(f"the paper node at {url} did not answer within {seconds} s")
+
+
+def _wait_http(url: str, headers: dict[str, str] | None = None, seconds: int = 300) -> None:
+    import urllib.request
+
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers or {}), timeout=5) as res:
+                if res.status < 500:
+                    return
+        except OSError:
+            pass
+        time.sleep(2)
+    raise LaunchError(f"{url} did not answer within {seconds} s")
+
+
+def _warp_past(rpc: Rpc, until: int) -> None:
+    rpc.request("evm_setNextBlockTimestamp", [hex(until + 1)])
+    rpc.request("evm_mine", [])
+
+
+# ------------------------------------------------------------------------------------------------ start
+
+
+def start(root: Path, mainnet: str = MAINNET_RPC, with_app: bool = True) -> dict[str, Any]:
+    f = Files(root)
+    if f.state.exists():
+        raise LaunchError(f"paper mode is already running from {root}: stop or reset it first")
+    root.mkdir(parents=True, exist_ok=True)
+    main = Rpc(mainnet, timeout_s=30)
+    head = int(main.request("eth_blockNumber", []), 16)
+    fork_block = head - SETUP_BACK_S // BLOCK_S
+    url = f"http://127.0.0.1:{PORTS['node']}"
+    pids: dict[str, int] = {}
+    node = anvil_binary()
+    pids["node"] = _spawn("node", [node, "--fork-url", mainnet, "--fork-block-number", str(fork_block), "--port",
+                                   str(PORTS["node"]), "--chain-id", "177", "--block-time", str(BLOCK_S),
+                                   # an upstream request that hangs is given up, never left to wedge the node
+                                   "--timeout", "20000", "--retries", "3",
+                                   # mainnet's base fee from the first block, and no tip of anvil's own: paper pays
+                                   # mainnet's gas (the sync loop then holds the base fee every block)
+                                   "--base-fee", str(base_fee(main)), "--disable-min-priority-fee"],
+                          REPO, {}, f.logs)  # fmt: skip
+    state: dict[str, Any] = {"root": str(root), "pids": pids, "endpoint": url, "forkBlock": fork_block}
+    f.state.write_text(json.dumps(state, indent=2), encoding="utf-8")
+    rpc = _wait_rpc(url)
+
+    keys = {name: _key() for name in ("deployer", "agent", "keeper", "guardian")}
+    for addr, _ in keys.values():
+        rpc.request("anvil_setBalance", [addr, hex(10**25)])
+    _env_file(f.deployer, KEY=keys["deployer"][1], ADDRESS=keys["deployer"][0])
+    _env_file(f.agent, AGENT_PRIVATE_KEY=keys["agent"][1])
+    _env_file(f.keeper, KEEPER_PRIVATE_KEY=keys["keeper"][1])
+    _env_file(f.kernel, APPROVAL_KEY=secrets.token_hex(32))
+    _env_file(f.keeper_approval, APPROVAL_KEY=secrets.token_hex(32))
+    token, relay = secrets.token_hex(32), secrets.token_hex(32)
+    _env_file(f.token, GATEWAY_TOKEN=token)
+    _env_file(f.seed, LEDGER_SEED=secrets.token_hex(32))
+
+    args = ["mainnet", "--key-file", str(f.deployer), "--key-var", "KEY", "--address-var", "ADDRESS", "--guardian",
+            keys["guardian"][0], "--keeper", keys["keeper"][0], "--rpc", url, "--local", "--manifest",
+            str(f.manifest)]  # fmt: skip
+    for _ in range(12):
+        if deploy(args) != 0:
+            raise LaunchError("the deploy tool stopped: see its output above")
+        listing = str(Manifest.load(f.manifest).data.get("listing", ""))
+        if listing == "listed" and "arb" in Manifest.load(f.manifest).data["contracts"]:
+            break
+        if not listing.startswith("waiting until"):
+            raise LaunchError(f"the deploy ended in {listing!r}")
+        _warp_past(rpc, int(listing.rsplit(" ", 1)[1]))
+    else:
+        raise LaunchError("the deploy did not finish listing")
+    base = ["--manifest", str(f.manifest), "--key-file", str(f.deployer), "--key-var", "KEY", "--address-var",
+            "ADDRESS", "--rpc", url]  # fmt: skip
+    if owner([*base, "appoint", keys["agent"][0], "--days", "30", "--budget", "100"]) != 0:
+        raise LaunchError("appointing the agent failed")
+    now_fork = int(rpc.request("eth_getBlockByNumber", ["latest", False])["timestamp"], 16)
+    _warp_past(rpc, now_fork + 3_600)
+    if owner([*base, "apply-agent"]) != 0 or owner([*base, "fund", FUND_HSK]) != 0:
+        raise LaunchError("applying the agent or funding the vault failed")
+    # the setup's waits are served; from here the fork's clock is the wall clock's
+    fork_now = int(rpc.request("eth_getBlockByNumber", ["latest", False])["timestamp"], 16)
+    wall = int(time.time())
+    if fork_now > wall:
+        raise LaunchError(f"the setup ran {fork_now - wall} s past the wall clock: start the fork further back")
+    _warp_past(rpc, wall)
+    # the setup's empty blocks lowered the base fee: mainnet's again before any service prices gas
+    hold_base_fee(rpc, base_fee(main))
+    rpc.request("evm_mine", [])
+
+    m = Manifest.load(f.manifest).data
+    # everything a service reads from the state is written before the first service starts
+    state.update({"contracts": m["contracts"], "tracked": tracked(main, rpc, m), "startedAt": wall})
+    f.state.write_text(json.dumps(state, indent=2), encoding="utf-8")
+    cfg = configs(url, m, f, {"token": token, "relay": relay})
+    (root / "config.json").write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+    py = sys.executable
+    pids["gateway"] = _spawn("gateway", ["node", "--import", "tsx", "src/main.ts"], REPO / "gateway", cfg["gateway"],
+                             f.logs)  # fmt: skip
+    _wait_http(f"http://127.0.0.1:{PORTS['gateway']}/v1/ready", {"authorization": f"Bearer {token}"})
+    pids["recorder"] = _spawn("recorder", [py, "-m", "daruma_core.evidence", "run", "--out", str(f.evidence / "raw"),
+                                           "--rpc", mainnet], REPO / "core", {}, f.logs)  # fmt: skip
+    pids["sync"] = _spawn("sync", [py, "-m", "daruma_core.paper", "sync", "--root", str(root), "--mainnet", mainnet],
+                          REPO / "core", {}, f.logs)  # fmt: skip
+    agent_args = [x for kv in cfg["agent"].items() for x in kv]
+    pids["agent"] = _spawn("agent", [py, "-m", "daruma_core.agent", *agent_args], REPO / "core", {}, f.logs)
+    if with_app:
+        app = REPO / "app"
+        # built every start: a build left from older source would show something other than this code
+        subprocess.run([NPX, "next", "build"], cwd=app, check=True, capture_output=True)
+        pids["app"] = _spawn("app", [NPX, "next", "start", "-p", str(PORTS["app"])], app, cfg["app"], f.logs)
+        _wait_http(f"http://127.0.0.1:{PORTS['app']}/")
+    state.update({"pids": pids, "services": SPECS, "app": f"http://127.0.0.1:{PORTS['app']}" if with_app else None})
+    f.state.write_text(json.dumps(state, indent=2), encoding="utf-8")
+    return state
+
+
+def tracked(main: Rpc, fork: Rpc, m: dict[str, Any]) -> dict[str, Any]:
+    """The pools the sync trader keeps on mainnet's prices: the vault's listed HSKSwap pools (read from the paper
+    vault) and every V2 pair for their assets (found on mainnet, where they trade)."""
+    vault = m["contracts"]["vault"]
+    (quote,) = call_view(fork, vault, "QUOTE", (), ("address",), (), "latest")
+    (count,) = call_view(fork, vault, "poolCount", (), ("uint256",), (), "latest")
+    pools = [str(call_view(fork, vault, "poolList", ("uint256",), ("address",), (i,), "latest")[0])
+             for i in range(int(count))]  # fmt: skip
+    v2: list[list[str]] = []
+    for pool in pools:
+        (t0,) = call_view(main, pool, "token0", (), ("address",), (), "latest")
+        (t1,) = call_view(main, pool, "token1", (), ("address",), (), "latest")
+        asset = str(t1) if str(t0).lower() == str(quote).lower() else str(t0)
+        for p in pairs_for(main, 177, asset, str(quote), "latest"):
+            if not isinstance(p, tuple):
+                v2.append([p.venue.name, p.pair])
+    return {"v3": pools, "v2": v2, "quote": str(quote)}
+
+
+def restart(root: Path, name: str) -> int:
+    """One service stopped and started again as it was first started (the app rebuilt first, from the source now)."""
+    f = Files(root)
+    if not f.state.exists():
+        raise LaunchError("paper mode is not running")
+    state = json.loads(f.state.read_text(encoding="utf-8"))
+    spec = state.get("services", {}).get(name)
+    if spec is None or name == "node":
+        raise LaunchError(f"{name!r} cannot be restarted on its own (the node holds the paper chain: use reset)")
+    stop_pid(int(state["pids"][name]))
+    if name == "app":
+        subprocess.run([NPX, "next", "build"], cwd=spec["cwd"], check=True, capture_output=True)
+    pid = _spawn(name, spec["cmd"], Path(spec["cwd"]), spec["env"], Path(spec["logs"]))
+    state["pids"][name] = pid
+    f.state.write_text(json.dumps(state, indent=2), encoding="utf-8")
+    if name == "app":
+        _wait_http(f"http://127.0.0.1:{PORTS['app']}/")
+    return pid
+
+
+def stop(root: Path) -> list[str]:
+    f = Files(root)
+    if not f.state.exists():
+        return []
+    state = json.loads(f.state.read_text(encoding="utf-8"))
+    stopped = []
+    for name, pid in reversed(list(state.get("pids", {}).items())):
+        stop_pid(int(pid))
+        stopped.append(f"{name} ({pid})")
+    f.state.unlink()
+    return stopped

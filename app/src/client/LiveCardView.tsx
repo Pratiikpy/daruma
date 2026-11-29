@@ -16,7 +16,7 @@ const price = (p: Wire<Price>): Price => ({ num: big(p.num), den: big(p.den) });
 const T = {
   card: { en: "Live card", ko: "실시간 카드" },
   reading: { en: "Reading the vault from HSK Chain…", ko: "HSK Chain에서 금고를 읽는 중…" },
-  live: { en: "live", ko: "실시간" },
+  live: { en: "streaming", ko: "실시간" },
   reconnecting: { en: "reconnecting", ko: "다시 연결 중" },
   connecting: { en: "connecting", ko: "연결 중" },
   chain: { en: "chain", ko: "체인" },

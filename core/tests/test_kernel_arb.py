@@ -63,6 +63,8 @@ def test_a_sound_arbitrage_passes_every_gate() -> None:
         ({"simulated": False, "simulation_note": "reverts"}, "simulation"),
         ({"gas_quote": PLAN.gross}, "edge"),
         ({"plan": dataclasses.replace(PLAN, gross=0)}, "edge"),
+        # a gas price that rounds to nothing is never free gas (found in paper mode, F1)
+        ({"gas_quote": 0}, "edge"),
         ({"last_revert_at": NOW - 599}, "cooldown"),
     ],
 )
@@ -247,3 +249,9 @@ def test_a_tampered_ruling_fails_the_replay(tmp_path: Path) -> None:
     report = replay_directory(tmp_path)
     assert not report.ok
     assert report.differences[0]["why"] == "the arbitrage's ruling made again differs from the one recorded"
+
+
+def test_unpriced_gas_is_refused_by_name() -> None:
+    r = rule_arb(dataclasses.replace(FACTS, gas_quote=0))
+    assert not r.approved
+    assert r.binding == "gate 6 edge: the gas is not priced (a price of zero is never free gas)"

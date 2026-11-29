@@ -11,6 +11,7 @@ import type { Wire } from "../client/useLiveCard";
 import type { LiveCard } from "../lib/card";
 import { live } from "../server/live";
 import { readPrefs } from "../server/prefs";
+import { readPaperSync } from "../server/paperSync";
 
 export const metadata: Metadata = {
   title: "Daruma",
@@ -46,6 +47,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), FIRST_READ_WAIT_MS)),
     ]));
   const now = Math.floor(Date.now() / 1000);
+  const paperSync = card?.mode === "paper" ? await readPaperSync() : null;
   return (
     <html lang={lang} data-theme={theme}>
       <head>
@@ -63,7 +65,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                   <img src="/icon.svg" alt="" width={32} height={32} />
                   <span className="dm-display">Daruma</span>
                 </Link>
-                <StatusStrip lang={lang} serverNow={now} />
+                <StatusStrip lang={lang} serverNow={now} paperSync={paperSync} />
                 <Prefs lang={lang} theme={theme} />
               </div>
               {children}

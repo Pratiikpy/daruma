@@ -1,6 +1,8 @@
 // Daruma's read-only relay to HSK Chain (PRD V5a): one choice among the RPCs the proof screen's verifier can use, for a
-// visitor whose network the public RPC is refusing. It takes a JSON-RPC batch in the query string (a GET: it changes
-// nothing), passes only reading methods, bounds the batch and its size, and is rate limited like every read.
+// visitor whose network the public RPC is refusing, and the default on paper mode's copy. It takes a JSON-RPC batch in
+// the query string (GET) or as a JSON body (POST, for a batch too long for a URL: the attack panel's overrides carry
+// bytecode), passes only reading methods either way, bounds the batch and its size, and is rate limited like every
+// read. Nothing it relays can change anything.
 import type { NextRequest } from "next/server";
 import { limited } from "../../../server/limit";
 import { cappedFetch, configFromEnv } from "../../../server/live";
@@ -12,6 +14,8 @@ export const dynamic = "force-dynamic";
 const READS = new Set(["eth_chainId", "eth_blockNumber", "eth_getBlockByNumber", "eth_call", "eth_getLogs"]);
 const MAX_BATCH = 8;
 const MAX_QUERY = 8_000;
+/** A POST body's limit: eleven attack scenarios with their code overrides fit in well under it. */
+const MAX_BODY = 256_000;
 
 const refuse = (message: string, status = 400): Response =>
   new Response(JSON.stringify({ error: { code: "INVALID_PARAMS", message } }), {
@@ -19,17 +23,8 @@ const refuse = (message: string, status = 400): Response =>
     headers: { "content-type": "application/json", "cache-control": "no-store" },
   });
 
-async function handleGET(req: NextRequest): Promise<Response> {
-  const slow = limited(req);
-  if (slow !== null) return slow;
-  const raw = req.nextUrl.searchParams.get("b");
-  if (raw === null || raw.length === 0 || raw.length > MAX_QUERY) return refuse("send ?b= with a JSON-RPC batch");
-  let batch: unknown;
-  try {
-    batch = JSON.parse(raw);
-  } catch {
-    return refuse("the batch is not JSON");
-  }
+/** The batch checked: 1 to MAX_BATCH JSON-RPC 2.0 calls, each a reading method. A refusal, or null when it passes. */
+function check(batch: unknown): Response | null {
   if (!Array.isArray(batch) || batch.length === 0 || batch.length > MAX_BATCH)
     return refuse(`a batch of 1 to ${MAX_BATCH} calls`);
   for (const c of batch as { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: unknown }[]) {
@@ -44,6 +39,42 @@ async function handleGET(req: NextRequest): Promise<Response> {
     if (typeof c.method !== "string" || !READS.has(c.method))
       return refuse(`only reads are relayed: ${[...READS].join(", ")}`, 403);
   }
+  return null;
+}
+
+function parse(raw: string): unknown {
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+async function handleGET(req: NextRequest): Promise<Response> {
+  const slow = limited(req);
+  if (slow !== null) return slow;
+  const raw = req.nextUrl.searchParams.get("b");
+  if (raw === null || raw.length === 0 || raw.length > MAX_QUERY) return refuse("send ?b= with a JSON-RPC batch");
+  const batch = parse(raw);
+  if (batch === undefined) return refuse("the batch is not JSON");
+  return check(batch) ?? relay(batch);
+}
+
+async function handlePOST(req: NextRequest): Promise<Response> {
+  const slow = limited(req);
+  if (slow !== null) return slow;
+  if (!(req.headers.get("content-type") ?? "").startsWith("application/json"))
+    return refuse("send the batch as application/json");
+  const declared = Number(req.headers.get("content-length") ?? "0");
+  if (declared > MAX_BODY) return refuse(`a body of at most ${MAX_BODY} bytes`, 413);
+  const raw = await req.text();
+  if (raw.length === 0 || raw.length > MAX_BODY) return refuse(`a body of 1 to ${MAX_BODY} bytes`, 413);
+  const batch = parse(raw);
+  if (batch === undefined) return refuse("the batch is not JSON");
+  return check(batch) ?? relay(batch);
+}
+
+async function relay(batch: unknown): Promise<Response> {
   const { rpcUrl } = configFromEnv();
   try {
     const res = await cappedFetch(rpcUrl, {
@@ -67,4 +98,8 @@ async function handleGET(req: NextRequest): Promise<Response> {
 
 export async function GET(...args: Parameters<typeof handleGET>): Promise<Response> {
   return labelled(await handleGET(...args), { body: false });
+}
+
+export async function POST(...args: Parameters<typeof handlePOST>): Promise<Response> {
+  return labelled(await handlePOST(...args), { body: false });
 }

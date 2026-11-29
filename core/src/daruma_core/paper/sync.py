@@ -27,6 +27,8 @@ ROUTER = {177: "0x2c16f75b95Cf1390c328aB70e2CEE7f4b80bD8F3"}
 FUNDS = 10**30
 """What the sync trader holds of each token on the fork: far beyond any pool, so a sync is never short."""
 MAX_SLOT = 64
+SEND_MAX_FEE = 10**14
+"""100,000 gwei: above any base fee HSK Chain has had (mainnet sits at 500 gwei)."""
 EXACT_IN_SINGLE = "(address,address,uint24,address,uint256,uint256,uint160)"
 BPS = 10_000
 SEARCH_STEPS = 256
@@ -57,8 +59,11 @@ class Drift:
 def send(fork: Rpc, sender: str, to: str, data: bytes, value: int = 0) -> dict[str, Any]:
     """Send from an account the fork lets act, and wait for its receipt; a reverted transaction is an error."""
     fork.request("anvil_impersonateAccount", [sender])
+    # fees far above any base fee: the fork's base fee is moved to mainnet's every second, and a fee read a moment
+    # before can fall under it; this account's funds exist only on the fork
     tx = fork.request("eth_sendTransaction", [{"from": sender, "to": to, "data": "0x" + data.hex(), "value": hex(value),
-                                               "gas": hex(3_000_000)}])  # fmt: skip
+                                               "gas": hex(3_000_000), "maxFeePerGas": hex(SEND_MAX_FEE),
+                                               "maxPriorityFeePerGas": "0x0"}])  # fmt: skip
     deadline = time.time() + 60
     while time.time() < deadline:
         receipt = fork.request("eth_getTransactionReceipt", [tx])
@@ -201,6 +206,17 @@ class Tracked:
     """(venue, pair address)."""
 
 
+def base_fee(rpc: Rpc) -> int:
+    head = rpc.request("eth_getBlockByNumber", ["latest", False])
+    return int(head.get("baseFeePerGas", "0x0"), 16)
+
+
+def hold_base_fee(fork: Rpc, fee: int) -> None:
+    """Mainnet's base fee for the fork's next block. An empty block lowers the fork's by an eighth, and the agent
+    prices gas from it, so it is set before every block: a paper trade pays mainnet's gas, not a decayed fork's."""
+    fork.request("anvil_setNextBlockBaseFeePerGas", [hex(fee)])
+
+
 def sync_once(fork: Rpc, mainnet: Rpc, tracked: Tracked, chain_id: int = 177) -> dict[str, Any]:
     """Every tracked pool to mainnet's price at mainnet's latest block; what each stands at afterwards."""
     block = int(mainnet.request("eth_blockNumber", []), 16)
@@ -217,7 +233,8 @@ def sync_once(fork: Rpc, mainnet: Rpc, tracked: Tracked, chain_id: int = 177) ->
         except (ChainError, SyncError, ValueError) as error:
             errors[pair] = f"{type(error).__name__}: {error}"
     view: dict[str, Any] = {"atMs": int(time.time() * 1000), "mainnetBlock": block,
-                            "forkBlock": int(fork.request("eth_blockNumber", []), 16), "pools": out}  # fmt: skip
+                            "forkBlock": int(fork.request("eth_blockNumber", []), 16), "pools": out,
+                            "baseFee": {"mainnet": base_fee(mainnet), "fork": base_fee(fork)}}  # fmt: skip
     if errors:
         view["errors"] = errors
     return view

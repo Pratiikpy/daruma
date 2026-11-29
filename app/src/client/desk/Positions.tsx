@@ -16,6 +16,7 @@ import { useLive } from "../LiveProvider";
 import type { Wire } from "../useLiveCard";
 import { ownerOnly } from "../wallet";
 import { bi, type Facts } from "./shared";
+import { readTag } from "../../lib/mode";
 
 const T = {
   title: bi("Positions", "포지션"),
@@ -119,7 +120,7 @@ export function Positions({ f, lang, onDone }: { f: Facts; lang: Lang; onDone: (
           {T.title[lang]}
         </h2>
         <span className="dm-source">
-          {lang === "en" ? "live" : "실시간"} · block {Number(card.block).toLocaleString("en-US")}
+          {readTag(card.mode, lang)} · block {Number(card.block).toLocaleString("en-US")}
         </span>
         {symbols.length > 1 ? (
           <button type="button" className="halt" onClick={() => setAsking("all")} disabled={busy}>

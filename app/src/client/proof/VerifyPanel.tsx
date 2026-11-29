@@ -10,7 +10,7 @@ import type { Bilingual, Lang } from "../../lib/i18n";
 import { Aborted, PacedRpc, type Wait } from "../../lib/verify/rpc";
 import { locate, tamperPoint, verifyInBrowser, type Outcome } from "../../lib/verify/run";
 import { tamper } from "@daruma/verify";
-import { RpcPicker, rpcUrl as urlOf, type Choice } from "./RpcPicker";
+import { defaultChoice, RpcPicker, rpcUrl as urlOf, type Choice } from "./RpcPicker";
 
 interface Loaded {
   readonly text: string;
@@ -56,6 +56,7 @@ export function VerifyPanel({
   book,
   fromBlock,
   publicRpc,
+  paper = false,
   recordKey,
   published,
 }: {
@@ -64,13 +65,15 @@ export function VerifyPanel({
   book: Address;
   fromBlock: string;
   publicRpc: string;
+  /** Paper mode's copy: the browser reads through this site's relay by default. */
+  paper?: boolean;
   recordKey: string | null;
   /** Whether this site serves the agent's record now; when not, only a file the visitor holds can be verified. */
   published: boolean;
 }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [choice, setChoice] = useState<Choice>("public");
+  const [choice, setChoice] = useState<Choice>(defaultChoice(paper));
   const [own, setOwn] = useState("");
   const [running, setRunning] = useState(false);
   const [requests, setRequests] = useState(0);
@@ -133,7 +136,7 @@ export function VerifyPanel({
     rpcRef.current?.abort();
     lastRef.current = { text, tampered };
     const id = ++runRef.current;
-    const rpc = new PacedRpc(url, c === "relay" ? "get" : "post", (w) => {
+    const rpc = new PacedRpc(url, "post", (w) => {
       if (runRef.current !== id) return;
       setWait(w === null ? null : { w, until: Date.now() + w.seconds * 1_000 });
       setRequests(rpc.progress.requests);
@@ -218,6 +221,7 @@ export function VerifyPanel({
         name="rpc"
         legend={T.step2[lang]}
         publicRpc={publicRpc}
+        paper={paper}
         choice={choice}
         own={own}
         onChoice={switchTo}

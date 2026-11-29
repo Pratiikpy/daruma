@@ -15,8 +15,10 @@ export const MODE_HEADER = "x-daruma-mode";
  */
 export async function labelled(res: Response, { body: edit = true }: { body?: boolean } = {}): Promise<Response> {
   // "unread" only before the first card read: such an answer carries no figure to label
+  // the live service's card carries the mode read with it: the service is shared across the process, while a module's
+  // own cache is not (Next.js bundles each route separately)
   const l = liveIfStarted();
-  const mode = (l === null ? null : knownMode(l.client)) ?? "unread";
+  const mode = l?.card?.mode ?? (l === null ? null : knownMode(l.client)) ?? "unread";
   const headers = new Headers(res.headers);
   headers.set(MODE_HEADER, mode);
   if (!edit || !(headers.get("content-type") ?? "").startsWith("application/json") || res.body === null)

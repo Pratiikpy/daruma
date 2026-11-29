@@ -72,6 +72,13 @@ describe("every API answer carries the mode", () => {
     expect(await r.json()).toEqual({ mode: "unread", error: { code: "UNAUTHORISED" } });
   });
 
+  it("reads the mode from the live card, which every route bundle shares", async () => {
+    (globalThis as { __darumaLive?: unknown }).__darumaLive = { client: { request: vi.fn() }, card: { mode: "paper" } };
+    const { labelled } = await import("../../src/server/mode");
+    const r = await labelled(json({ ok: true }));
+    expect(r.headers.get("x-daruma-mode")).toBe("paper");
+  });
+
   it("asks the node again after it did not answer, rather than keeping a guess", async () => {
     const r = await label(json({}), null);
     expect(r.headers.get("x-daruma-mode")).toBe("unread");

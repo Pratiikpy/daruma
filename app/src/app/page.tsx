@@ -23,6 +23,8 @@ import {
 import { readLanding, readLandingLimits } from "../server/landing";
 import type { Lang } from "../lib/i18n";
 import { readPrefs } from "../server/prefs";
+import { readTag, runsOn } from "../lib/mode";
+import { live } from "../server/live";
 
 export const dynamic = "force-dynamic";
 
@@ -71,10 +73,6 @@ const T = {
   },
   source: { en: "source", ko: "소스" },
   library: { en: "library", ko: "라이브러리" },
-  testnet: {
-    en: "Running on HSK Chain testnet (chain 133) with test funds.",
-    ko: "HSK Chain 테스트넷(체인 133)에서 테스트 자금으로 운영 중입니다.",
-  },
 } as const;
 
 const short = (a: string): string => `${a.slice(0, 6)}…${a.slice(-4)}`;
@@ -212,7 +210,7 @@ export default async function Landing() {
             );
           })}
         </ul>
-        <p className="dm-source">{T.testnet[lang]}</p>
+        <p className="dm-source">{runsOn(r.chainId, live().card?.mode, lang)}</p>
       </section>
     </main>
   );
@@ -259,7 +257,7 @@ async function RulesPlate({ lang }: { lang: Lang }) {
         ))}
       </ul>
       <p className="dm-source">
-        {lang === "en" ? "live · block" : "실시간 · 블록"} {facts.block.toLocaleString("en-US")} ·{" "}
+        {readTag(live().card?.mode, lang)} · {lang === "en" ? "block" : "블록"} {facts.block.toLocaleString("en-US")} ·{" "}
         {lang === "en" ? "version" : "버전"} {facts.mandate.version.toString()} ·{" "}
         <Link href="/limits" prefetch={false}>
           {T.allRules[lang]}

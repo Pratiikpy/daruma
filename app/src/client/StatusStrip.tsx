@@ -13,7 +13,7 @@ import { mandateVaultAbi } from "@daruma/abi";
 import type { Bilingual, Lang } from "../lib/i18n";
 import { ago, banner as bannerOf, heartbeat, heartbeatText, limitsLine } from "../lib/strip";
 import { STRIP_EVENT } from "../lib/chat/commands";
-import { MODE_TEXT } from "../lib/mode";
+import { MODE_TEXT, syncLine, type PaperSync } from "../lib/mode";
 import { useLive } from "./LiveProvider";
 import { connect, failure, ownerOnly, ownerOrGuardian, send, type Connected } from "./wallet";
 
@@ -68,7 +68,15 @@ const RESULT_SHOWN_MS = 8_000;
 /** HSK Chain makes a block about every 2 s; a reading older than this is shown as stale, with its age. */
 const STALE_AFTER_S = 30;
 
-export function StatusStrip({ lang, serverNow }: { lang: Lang; serverNow: number }) {
+export function StatusStrip({
+  lang,
+  serverNow,
+  paperSync = null,
+}: {
+  lang: Lang;
+  serverNow: number;
+  paperSync?: PaperSync | null;
+}) {
   const { card, status, error } = useLive();
   const [now, setNow] = useState(serverNow);
   const [asking, setAsking] = useState<Act | null>(null);
@@ -220,6 +228,7 @@ export function StatusStrip({ lang, serverNow }: { lang: Lang; serverNow: number
         // never in the banner slot: the slot shows one message at a time, and paper must never be hidden by another
         <p className="paper-note" role="note">
           {MODE_TEXT.paper.note?.[lang]}
+          {paperSync === null ? null : <> {syncLine(paperSync, now, lang)}</>}
         </p>
       )}
       <p className="limits-line dm-source">{limits}</p>

@@ -19,7 +19,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { decisionBookAbi } from "@daruma/abi";
 import { parse, tamper } from "@daruma/verify";
 import { GET as recordRoute } from "../../src/app/api/record/route";
-import { GET as rpcRoute } from "../../src/app/api/rpc/route";
+import { GET as rpcRoute, POST as rpcPost } from "../../src/app/api/rpc/route";
 import { Aborted, BATCH, PacedRpc, RpcFailed, type RpcDeps, type Wait } from "../../src/lib/verify/rpc";
 import { genesis, locate, tamperPoint, verifyInBrowser } from "../../src/lib/verify/run";
 
@@ -222,6 +222,52 @@ describe("the relay and the record route", () => {
     expect(big.status).toBe(400);
     const junk = await rpcRoute(new NextRequest("http://localhost/api/rpc?b=not-json"));
     expect(junk.status).toBe(400);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  const post = (b: unknown, type = "application/json") =>
+    rpcPost(
+      new NextRequest("http://localhost/api/rpc", {
+        method: "POST",
+        headers: { "content-type": type },
+        body: typeof b === "string" ? b : JSON.stringify(b),
+      }),
+    );
+
+  it("takes a batch too long for a URL as a POST, under the same rules (the attack panel's overrides)", async () => {
+    // a call carrying a contract's code as an override: far past the query string's limit
+    const code = "0x" + "60".repeat(7_000);
+    const long = [
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "eth_call",
+        params: [{ to: "0x" + "11".repeat(20) }, "latest", { ["0x" + "22".repeat(20)]: { code } }],
+      },
+    ];
+    expect((await ask(long)).status).toBe(400);
+    const relayed = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response('[{"jsonrpc":"2.0","id":1,"result":"0x"}]'));
+    const ok = await post(long);
+    expect(ok.status).toBe(200);
+    expect(relayed).toHaveBeenCalledTimes(1);
+    relayed.mockRestore();
+  });
+
+  it("refuses by POST what it refuses by GET, before anything is sent", async () => {
+    const spy = vi.spyOn(globalThis, "fetch");
+    expect((await post([{ jsonrpc: "2.0", id: 1, method: "eth_sendRawTransaction", params: ["0x00"] }])).status).toBe(
+      403,
+    );
+    expect(
+      (await post(Array.from({ length: 9 }, (_, i) => ({ jsonrpc: "2.0", id: i, method: "eth_chainId", params: [] }))))
+        .status,
+    ).toBe(400);
+    expect((await post("not-json")).status).toBe(400);
+    expect((await post([{ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }], "text/plain")).status).toBe(400);
+    expect((await post("x".repeat(256_001))).status).toBe(413);
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
   });

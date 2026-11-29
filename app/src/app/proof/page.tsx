@@ -28,9 +28,11 @@ import {
   UNREVEALED,
 } from "../../lib/proof";
 import { live } from "../../server/live";
+import { readMode } from "../../server/nodeMode";
 import { readPrefs } from "../../server/prefs";
 import { readProof, type DecisionFacts, type ProofFacts } from "../../server/proof";
 import { recordPublished } from "../../server/record";
+import { readTag, type Mode } from "../../lib/mode";
 
 export const dynamic = "force-dynamic";
 
@@ -94,7 +96,11 @@ const FACE: Readonly<Record<DecisionFacts["status"], MascotState>> = {
 export default async function ProofPage() {
   const { lang, theme } = await readPrefs();
   const l = live();
-  const [r, twin] = await Promise.all([readProof(l.client, l.config.vault), readTwin(evidenceDir())]);
+  const [r, twin, mode] = await Promise.all([
+    readProof(l.client, l.config.vault),
+    readTwin(evidenceDir()),
+    readMode(l.client),
+  ]);
   const facts = r.ok ? r.facts : r.last;
   const executor = l.config.arb;
   const arb =
@@ -118,6 +124,13 @@ export default async function ProofPage() {
           <p className="lead">{T.lead[lang]}</p>
         </div>
       </header>
+      {mode === "paper" ? (
+        <p className="paper-note" role="note" data-testid="proof-paper">
+          {lang === "en"
+            ? "This record is paper: every decision, ruling and transaction below happened on a copy of HSK Chain mainnet, not on mainnet. It verifies the same way, and proves the same code; it proves nothing about real money."
+            : "이 기록은 모의입니다: 아래의 모든 결정, 판정, 거래는 HSK Chain 메인넷이 아닌 복사본에서 일어났습니다. 같은 방법으로 검증되고 같은 코드를 증명하지만, 실제 돈에 대해서는 아무것도 증명하지 않습니다."}
+        </p>
+      ) : null}
       {r.ok ? null : (
         <p className="banner refuse" role="alert">
           {facts === null ? T.none[lang] : T.failed[lang].replace("{block}", facts.block.toLocaleString("en-US"))}{" "}
@@ -127,7 +140,7 @@ export default async function ProofPage() {
           </Link>
         </p>
       )}
-      {facts === null ? null : <Record facts={facts} lang={lang} theme={theme} now={facts.blockTime} />}
+      {facts === null ? null : <Record facts={facts} lang={lang} theme={theme} now={facts.blockTime} mode={mode} />}
       {facts === null ? null : (
         <ArbSection
           chainId={facts.chainId}
@@ -144,7 +157,19 @@ export default async function ProofPage() {
   );
 }
 
-function Record({ facts, lang, theme, now }: { facts: ProofFacts; lang: Lang; theme: Theme; now: number }) {
+function Record({
+  facts,
+  lang,
+  theme,
+  now,
+  mode,
+}: {
+  facts: ProofFacts;
+  lang: Lang;
+  theme: Theme;
+  now: number;
+  mode: Mode;
+}) {
   const { right, called } = rightCount(facts.decisions);
   const [beat, open] = livenessLines(facts, now, lang);
   const bookAt = explorerAddress(facts.chainId, facts.book);
@@ -207,6 +232,7 @@ function Record({ facts, lang, theme, now }: { facts: ProofFacts; lang: Lang; th
         book={facts.book}
         fromBlock={facts.fromBlock.toString()}
         publicRpc={CHAINS[facts.chainId]?.rpc ?? ""}
+        paper={mode === "paper"}
         recordKey={process.env.DARUMA_RECORD_KEY ?? null}
         published={recordPublished()}
       />
@@ -216,6 +242,7 @@ function Record({ facts, lang, theme, now }: { facts: ProofFacts; lang: Lang; th
         chainId={facts.chainId}
         vault={facts.vault}
         publicRpc={CHAINS[facts.chainId]?.rpc ?? ""}
+        paper={mode === "paper"}
       />
 
       <SayPanel lang={lang} />
@@ -236,7 +263,7 @@ function Record({ facts, lang, theme, now }: { facts: ProofFacts; lang: Lang; th
                 `${lang === "en" ? "score" : "점수"} ≤ ${(b / 10_000).toFixed(4)} → ${((facts.tierSizeBps[i] ?? 0) / 100).toFixed(0)}%`,
             )
             .join(" · ")}{" "}
-          · {lang === "en" ? "live · block" : "실시간 · 블록"} {facts.block.toLocaleString("en-US")}
+          · {readTag(mode, lang)} · {lang === "en" ? "block" : "블록"} {facts.block.toLocaleString("en-US")}
         </p>
       </section>
 

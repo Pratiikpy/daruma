@@ -111,3 +111,17 @@ def test_one_sync_puts_every_pool_back_on_mainnets_price(forks: tuple[Rpc, Rpc])
     assert all(abs(p["priceBps"]) < 1 for p in again["pools"]), again
     assert {p["pool"].lower(): p["traded"] for p in again["pools"]}[POOL.lower()] is False
     assert SYNC_TRADER  # the only address that traded besides the stranger
+
+
+def test_the_fork_pays_mainnets_base_fee(forks: tuple[Rpc, Rpc]) -> None:
+    from daruma_core.paper.sync import base_fee, hold_base_fee
+
+    mainnet, paper = forks
+    for _ in range(6):  # empty blocks lower a fork's base fee by an eighth each
+        paper.request("evm_mine", [])
+    assert base_fee(paper) < base_fee(mainnet)
+    hold_base_fee(paper, base_fee(mainnet))
+    paper.request("evm_mine", [])
+    assert base_fee(paper) == base_fee(mainnet)
+    view = sync_once(paper, mainnet, TRACKED)
+    assert set(view["baseFee"]) == {"mainnet", "fork"}

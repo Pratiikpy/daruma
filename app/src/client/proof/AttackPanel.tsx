@@ -9,7 +9,7 @@ import type { Address } from "viem";
 import { readTarget, runScenarios, SCENARIOS, type Outcome, type Scenario, type Target } from "../../lib/attacks";
 import type { Bilingual, Lang } from "../../lib/i18n";
 import { Aborted, PacedRpc, type Wait } from "../../lib/verify/rpc";
-import { RpcPicker, rpcUrl, type Choice } from "./RpcPicker";
+import { defaultChoice, RpcPicker, rpcUrl, type Choice } from "./RpcPicker";
 
 const bi = (en: string, ko: string): Bilingual => ({ en, ko });
 const T = {
@@ -33,13 +33,16 @@ export function AttackPanel({
   chainId,
   vault,
   publicRpc,
+  paper = false,
 }: {
   lang: Lang;
   chainId: number;
   vault: Address;
   publicRpc: string;
+  /** Paper mode's copy: the browser reads through this site's relay by default. */
+  paper?: boolean;
 }) {
-  const [choice, setChoice] = useState<Choice>("public");
+  const [choice, setChoice] = useState<Choice>(defaultChoice(paper));
   const [own, setOwn] = useState("");
   const [rows, setRows] = useState<Readonly<Record<string, Row>>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -57,7 +60,7 @@ export function AttackPanel({
       return;
     }
     rpcRef.current?.abort();
-    const rpc = new PacedRpc(url, choice === "relay" ? "get" : "post", setWait);
+    const rpc = new PacedRpc(url, "post", setWait);
     rpcRef.current = rpc;
     setBusy(label);
     setFailure(null);
@@ -96,6 +99,7 @@ export function AttackPanel({
         name="rpc-attack"
         legend={T.where[lang]}
         publicRpc={publicRpc}
+        paper={paper}
         choice={choice}
         own={own}
         onChoice={setChoice}

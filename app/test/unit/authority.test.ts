@@ -5,7 +5,7 @@ import { readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MUTATING_ROUTES } from "../../src/server/authority";
+import { MUTATING_ROUTES, READ_ONLY_POSTS } from "../../src/server/authority";
 
 const API = join(__dirname, "..", "..", "src", "app", "api");
 const CHANGING = ["POST", "PUT", "PATCH", "DELETE"] as const;
@@ -30,6 +30,8 @@ async function changingRoutes(): Promise<Array<{ url: string; method: string; ha
   for (const file of routeFiles(API)) {
     const mod = (await import(file)) as Record<string, unknown>;
     for (const method of CHANGING) {
+      // a declared read-only POST is proven below to change nothing, so it is not a changing route
+      if (method === "POST" && urlOf(file) in READ_ONLY_POSTS) continue;
       if (typeof mod[method] === "function") out.push({ url: urlOf(file), method, handler: mod[method] as Handler });
     }
   }
@@ -66,6 +68,29 @@ describe("every route that can change anything requires the owner's signature (C
         .map(([url, a]) => `${a.method} ${url}`)
         .sort();
       expect(found).toEqual(listed);
+    },
+    IMPORT_ALL_MS,
+  );
+
+  it(
+    "proves each declared read-only POST refuses every write, before anything is sent",
+    async () => {
+      expect(Object.keys(READ_ONLY_POSTS).length).toBeGreaterThan(0);
+      for (const url of Object.keys(READ_ONLY_POSTS)) {
+        const file = routeFiles(API).find((f) => urlOf(f) === url);
+        expect(file, url).toBeDefined();
+        const mod = (await import(file as string)) as Record<string, Handler>;
+        for (const method of ["eth_sendRawTransaction", "eth_sendTransaction", "anvil_setBalance", "personal_sign"]) {
+          const req = new NextRequest(`http://127.0.0.1${url}`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify([{ jsonrpc: "2.0", id: 1, method, params: [] }]),
+          });
+          const res = await (mod.POST as Handler)(req);
+          expect(res.status, `${url} with ${method}`).toBe(403);
+        }
+      }
+      expect(reached).toEqual([]);
     },
     IMPORT_ALL_MS,
   );

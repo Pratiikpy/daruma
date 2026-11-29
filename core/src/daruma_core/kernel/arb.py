@@ -146,8 +146,9 @@ def rule_arb(f: ArbFacts, policy: ArbPolicy | None = None) -> ArbRuling:
                    "the asset is not one the vault listed" if not f.asset_listed
                    else "no executor" if f.executor == "" else "two distinct venues for a listed asset"),
         ArbVerdict(5, "simulation", f.simulated, f.simulation_note),
-        ArbVerdict(6, "edge", plan.gross > need and plan.gross > 0,
-                   f"profit {plan.gross} against gas {f.gas_quote} with a {p.gas_margin_bps} bps margin ({need})"),
+        ArbVerdict(6, "edge", plan.gross > need and plan.gross > 0 and f.gas_quote > 0,
+                   "the gas is not priced (a price of zero is never free gas)" if f.gas_quote <= 0
+                   else f"profit {plan.gross} against gas {f.gas_quote} with a {p.gas_margin_bps} bps margin ({need})"),
         ArbVerdict(7, "cooldown", f.last_revert_at == 0 or f.now - f.last_revert_at >= p.revert_cooldown_s,
                    "no arbitrage has failed" if f.last_revert_at == 0
                    else f"the last failed {f.now - f.last_revert_at} s ago, at least {p.revert_cooldown_s} s"),

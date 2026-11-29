@@ -15,6 +15,8 @@ import type { Bilingual } from "../lib/controls/proposal";
 import { Checklist } from "./Checklist";
 import { Controls } from "./Controls";
 import { LineChart } from "./LineChart";
+import { readTag, type Mode } from "../lib/mode";
+import { useLive } from "./LiveProvider";
 
 type Lang = "en" | "ko";
 
@@ -46,9 +48,10 @@ const TAG: Readonly<Record<WireTag["kind"], Bilingual>> = {
   missing: { en: "not read", ko: "읽지 못함" },
 };
 
-function tagText(t: WireTag, lang: Lang): string {
+function tagText(t: WireTag, lang: Lang, mode: Mode | undefined): string {
   if (t.kind === "live" && t.block)
-    return `${TAG.live[lang]} · ${lang === "en" ? "block" : "블록"} ${Number(t.block).toLocaleString("en-US")}`;
+    return `${readTag(mode, lang)} · ${lang === "en" ? "block" : "블록"} ${Number(t.block).toLocaleString("en-US")}`;
+  if (t.kind === "live") return readTag(mode, lang);
   if (t.kind === "record" && t.entry !== undefined) return `${TAG.record[lang]} #${t.entry}`;
   return TAG[t.kind][lang];
 }
@@ -86,6 +89,7 @@ const NEAR_BOTTOM_PX = 240;
  * place to type follows what is being typed.
  */
 export function Chat({ pageLang = "en", initial = "" }: { pageLang?: Lang; initial?: string } = {}) {
+  const mode = useLive().card?.mode;
   // a question chosen elsewhere arrives in the composer, to be read and sent by the visitor
   const [text, setText] = useState(initial);
   const [turns, setTurns] = useState<readonly Turn[]>([]);
@@ -275,7 +279,7 @@ export function Chat({ pageLang = "en", initial = "" }: { pageLang?: Lang; initi
                   {t.lines.map((l, k) => (
                     <li key={k}>
                       <span>{l.text[t.lang]}</span>{" "}
-                      <span className={`tag ${l.tag.kind}`}>{tagText(l.tag, t.lang)}</span>
+                      <span className={`tag ${l.tag.kind}`}>{tagText(l.tag, t.lang, mode)}</span>
                     </li>
                   ))}
                 </ul>

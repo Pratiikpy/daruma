@@ -81,9 +81,10 @@ def wei_in_quote(rpc: Rpc, chain_id: int, whsk_pool: str, wei: int, block: Block
     if {p.token0.lower(), p.token1.lower()} != {WHSK[chain_id].lower(), quote.lower()}:
         raise ValueError(f"{whsk_pool} does not pair WHSK with the quote token")
     sq = p.sqrt_price * p.sqrt_price
+    # rounded up: gas is a cost, and a cost rounded down to nothing would let the kernel call any profit worth it
     if p.token0.lower() == WHSK[chain_id].lower():
-        return wei * sq >> 192
-    return (wei << 192) // sq
+        return -(-(wei * sq) >> 192)
+    return -(-(wei << 192) // sq)
 
 
 def build_facts(rpc: Rpc, chain_id: int, vault: str, executor: str, agent: str, plan: ArbPlan, block: int,
