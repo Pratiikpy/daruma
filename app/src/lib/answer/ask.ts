@@ -162,7 +162,9 @@ export function answer(text: string, t: Turn): Answer {
       if (c.today === null)
         say(
           `Today: unknown. ${c.todayNote ?? ""}`.trim(),
-          "오늘: 알 수 없음. 금고가 아직 오늘을 시작하지 않았습니다(첫 거래나 체크포인트에서 시작).",
+          c.todayNote?.startsWith("the vault cannot value") === true
+            ? "오늘: 알 수 없음. 지금 금고가 시간가중 가격으로 자기 가치를 계산할 수 없습니다(풀의 가격 기록 없음)."
+            : "오늘: 알 수 없음. 금고가 아직 오늘을 시작하지 않았습니다(첫 거래나 체크포인트에서 시작).",
           { kind: "missing" },
         );
       else {
@@ -271,7 +273,9 @@ export function answer(text: string, t: Turn): Answer {
           ? bi("trading inside its limits", "한도 안에서 거래 중")
           : st === "paused"
             ? bi("paused by the owner", "소유자가 멈춤")
-            : bi("new entries paused; exits still work", "신규 진입 멈춤, 청산은 작동");
+            : st === "limits expired"
+              ? bi("not trading: your limits have expired", "거래 안 함: 한도 기간이 끝났습니다")
+              : bi("new entries paused; exits still work", "신규 진입 멈춤, 청산은 작동");
       say(`State: ${word.en}.`, `상태: ${word.ko}.`);
       if (t.built.lastHeartbeat > 0) {
         const ago = f.count(Math.max(0, t.card.blockTime - t.built.lastHeartbeat));

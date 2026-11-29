@@ -22,7 +22,8 @@ export async function readCardFacts(client: PublicClient, vault: Address, block?
     client.readContract({ ...v, functionName: "QUOTE" }),
     client.readContract({ ...v, functionName: "REFERENCE" }),
     client.readContract({ ...v, functionName: "poolCount" }),
-    client.readContract({ ...v, functionName: "nav" }),
+    // the vault's valuation reverts while a held asset's TWAP is unavailable; the card shows the rest without it
+    client.readContract({ ...v, functionName: "nav" }).catch(() => null),
     client.readContract({ ...v, functionName: "paused" }),
     client.readContract({ ...v, functionName: "entriesPaused" }),
     client.readContract({ ...v, functionName: "currentMandate" }),

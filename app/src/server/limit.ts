@@ -3,9 +3,12 @@
  * testnet RPC answers 429 under load), so a flood from one caller must not spend everyone's allowance. A token bucket per
  * caller and one shared bucket for the whole process; a refused request costs nothing.
  *
- * The caller is the first `X-Forwarded-For` hop only when `DARUMA_TRUST_PROXY=1` says a proxy in front sets it;
- * otherwise callers cannot be told apart (a header the client writes itself proves nothing) and only the overall bucket
- * applies.
+ * The caller is the last `X-Forwarded-For` hop only when `DARUMA_TRUST_PROXY=1` says one proxy in front appends it:
+ * that hop is the address the proxy itself saw, while every hop before it is whatever the client wrote. Without a
+ * trusted proxy callers cannot be told apart and only the overall bucket applies.
+ *
+ * Two classes of route have separate overall buckets, so a flood of questions cannot lock the owner out of relaying a
+ * signed change: "read" (questions, proposals, queued changes) and "relay" (a signed change and its status).
  */
 import "server-only";
 
@@ -48,18 +51,18 @@ export class RateLimiter {
   }
 
   /** Seconds to wait, or 0 when this request may go ahead. */
-  check(caller: string | null): number {
-    if (caller !== null && !this.take(`caller:${caller}`, this.perCaller))
+  check(caller: string | null, cls = "read"): number {
+    if (caller !== null && !this.take(`caller:${cls}:${caller}`, this.perCaller))
       return Math.ceil(1 / this.perCaller.perSecond);
-    if (!this.take("overall", this.overall)) return Math.ceil(1 / this.overall.perSecond);
+    if (!this.take(`overall:${cls}`, this.overall)) return Math.ceil(1 / this.overall.perSecond);
     return 0;
   }
 }
 
 export function callerOf(req: Request, env: Readonly<Record<string, string | undefined>> = process.env): string | null {
   if (env.DARUMA_TRUST_PROXY !== "1") return null;
-  const first = (req.headers.get("x-forwarded-for") ?? "").split(",")[0]?.trim() ?? "";
-  return /^[0-9a-fA-F.:]{3,45}$/.test(first) ? first : null;
+  const last = (req.headers.get("x-forwarded-for") ?? "").split(",").at(-1)?.trim() ?? "";
+  return /^[0-9a-fA-F.:]{3,45}$/.test(last) ? last : null;
 }
 
 const g = globalThis as { __darumaLimiter?: RateLimiter };
@@ -74,8 +77,8 @@ export function limiter(): RateLimiter {
 }
 
 /** A 429 for a refused request, with the wait in `Retry-After`, or null when it may go ahead. */
-export function limited(req: Request): Response | null {
-  const wait = limiter().check(callerOf(req));
+export function limited(req: Request, cls: "read" | "relay" = "read"): Response | null {
+  const wait = limiter().check(callerOf(req), cls);
   if (wait === 0) return null;
   return new Response(
     JSON.stringify({ error: { code: "RATE_LIMITED", message: `too many requests; try again in ${wait} s` } }),

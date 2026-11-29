@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { getAddress, type Address, type Hex } from "viem";
 import { sentence } from "../lib/controls/errors";
-import { connect, failure, NO_WALLET, provider, send } from "./wallet";
+import { connect, failure, NO_WALLET, ownerOnly, ownerOrGuardian, provider, send } from "./wallet";
 import { QueuedChanges } from "./QueuedChanges";
 import { LABEL, read, show } from "../lib/controls/fields";
 import { typedData, type Field, type Mandate, type SignTarget } from "../lib/controls/mandate";
@@ -24,12 +24,15 @@ interface Proposed {
   readonly state: VaultState;
   readonly sign: SignTarget;
   readonly owner: Address;
+  readonly guardian: Address | null;
 }
 
 type Phase =
   | { readonly kind: "idle" }
   | { readonly kind: "working"; readonly what: Bilingual }
   | { readonly kind: "done"; readonly what: Bilingual; readonly tx: Hex | null }
+  /** Sent, and its outcome not yet known: never reported as done or as failed. */
+  | { readonly kind: "pending"; readonly what: Bilingual; readonly tx: Hex | null }
   | { readonly kind: "failed"; readonly what: Bilingual };
 
 const T = {
@@ -56,6 +59,16 @@ const T = {
 } as const;
 
 const bi = (en: string, ko: string): Bilingual => ({ en, ko });
+
+/** The gateway's states (gateway `journal.ts`): included on chain, or settled without the change. */
+const APPLIED: ReadonlySet<string> = new Set(["INCLUDED", "SAFE", "FINAL"]);
+const NOT_APPLIED: ReadonlySet<string> = new Set([
+  "REJECTED",
+  "INCLUDED_REVERTED",
+  "FINAL_REVERTED",
+  "EXPIRED_UNSENT",
+  "CANCELLED",
+]);
 
 /**
  * `request`, when given, is a setting the conversation read in the owner's words: the panel proposes it at once.
@@ -99,7 +112,8 @@ export function Controls({
       got.state,
       patch as Partial<Mandate>,
       p.title,
-      p.notes.filter((n) => !n.en.startsWith("This loosens")),
+      // only the notes that do not depend on the numbers carry over; the rest are rebuilt for the edited ones
+      p.notes.filter((n) => n.en.startsWith("These are suggested")),
     );
   }, [got, edits]);
 
@@ -136,6 +150,7 @@ export function Controls({
         state: stateFromWire(j.state as Record<string, unknown>),
         sign: { chainId: s.chainId, vault: getAddress(s.vault), nonce: BigInt(s.nonce), deadline: BigInt(s.deadline) },
         owner: getAddress(j.owner as string),
+        guardian: typeof j.guardian === "string" ? getAddress(j.guardian) : null,
       });
     } catch (err) {
       setGot(null);
@@ -157,7 +172,12 @@ export function Controls({
     const ctx = { quoteDecimals: got.state.quoteDecimals, quoteSymbol: got.state.quoteSymbol };
     try {
       setPhase({ kind: "working", what: bi("Asking your wallet…", "지갑에 요청하는 중…") });
-      const c = await connect(got.sign.chainId, got.owner);
+      // the vault lets the guardian pause and stop an asset too; every other change is the owner's alone
+      const who =
+        current.route.kind === "pauseEntries" || current.route.kind === "disablePool"
+          ? ownerOrGuardian(got.owner, got.guardian)
+          : ownerOnly(got.owner);
+      const c = await connect(got.sign.chainId, who);
       if ("en" in c) return setPhase({ kind: "failed", what: c });
       if (current.route.kind === "sign") {
         const signature = await c.wallet.signTypedData({
@@ -187,6 +207,7 @@ export function Controls({
       const out = await send(c, call, ctx, () =>
         setPhase({ kind: "working", what: bi("Sent. Waiting for the block…", "보냈습니다. 블록을 기다리는 중…") }),
       );
+      if (out.ok === "pending") return setPhase({ kind: "pending", what: out.why, tx: out.tx });
       if (!out.ok) return setPhase({ kind: "failed", what: out.why });
       setPhase({ kind: "done", what: doneText(current, got.state), tx: out.tx });
       setChanged((n) => n + 1);
@@ -196,12 +217,13 @@ export function Controls({
   }
 
   async function follow(intentId: Hex, ctx: { quoteDecimals: number; quoteSymbol: string }) {
+    let missing = 0;
     for (let i = 0; i < 90; i++) {
       await new Promise((r) => setTimeout(r, 2_000));
-      const res = await fetch(`/api/controls/relay/${intentId}`);
+      const res = await fetch(`/api/controls/relay/${intentId}`, { cache: "no-store" });
       if (!res.ok) continue;
       const s = (await res.json()) as { state: string; reason: string | null; txHash: Hex | null };
-      if (["INCLUDED", "SAFE", "FINAL"].includes(s.state)) {
+      if (APPLIED.has(s.state)) {
         setChanged((n) => n + 1);
         return setPhase({
           kind: "done",
@@ -209,25 +231,37 @@ export function Controls({
           tx: s.txHash,
         });
       }
-      if (["REJECTED", "INCLUDED_REVERTED", "EXPIRED", "CANCELLED", "CONFLICT"].includes(s.state)) {
+      if (NOT_APPLIED.has(s.state)) {
         const said = reasonSentence(s.reason ?? "", ctx);
         return setPhase({
           kind: "failed",
           what:
             said ??
             bi(
-              `It was not applied (${s.state.toLowerCase()}). Nothing changed.`,
-              `적용되지 않았습니다(${s.state.toLowerCase()}). 바뀐 것은 없습니다.`,
+              `It was not applied (${s.state.toLowerCase().replace(/_/g, " ")}). Nothing changed.`,
+              `적용되지 않았습니다(${s.state.toLowerCase().replace(/_/g, " ")}). 바뀐 것은 없습니다.`,
             ),
+        });
+      }
+      // the relay may have timed out before the gateway recorded the call: if the gateway still has no such intent
+      // after ten seconds, it never received it
+      if (s.state === "NOT_FOUND" && ++missing >= 5) {
+        return setPhase({
+          kind: "failed",
+          what: bi(
+            "The gateway never received the signed change, so nothing was sent. Propose again to retry.",
+            "게이트웨이가 서명된 변경을 받지 못해 아무것도 보내지 않았습니다. 다시 제안해 주세요.",
+          ),
         });
       }
     }
     setPhase({
-      kind: "failed",
+      kind: "pending",
       what: bi(
-        "Still not included after three minutes; the live card shows when it is.",
-        "3분이 지나도 포함되지 않았습니다. 포함되면 라이브 카드에 나타납니다.",
+        "Not on chain after three minutes. It may still land: the live card shows the limits the vault holds.",
+        "3분이 지나도 체인에 없습니다. 아직 반영될 수 있으니 라이브 카드에서 금고의 한도를 확인하세요.",
       ),
+      tx: null,
     });
   }
 
@@ -311,7 +345,12 @@ export function Controls({
             ))}
           </ul>
           <div className="actions">
-            <button type="button" className="primary" onClick={onApprove} disabled={phase.kind === "working"}>
+            <button
+              type="button"
+              className="primary"
+              onClick={onApprove}
+              disabled={phase.kind === "working" || phase.kind === "done" || phase.kind === "pending"}
+            >
               {T.approve[lang]}
             </button>
             <button type="button" onClick={() => (setGot(null), setPhase({ kind: "idle" }))}>

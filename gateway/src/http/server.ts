@@ -14,6 +14,7 @@ import { quote } from "../quote/service.js";
 import type { Gateway } from "../service.js";
 import { errorEnvelope, statusOf, toJson } from "./errors.js";
 import { registerIntentRoutes } from "./intents.js";
+import { markRelay, relayMayCall } from "./scope.js";
 
 const AddressString = Type.String({ pattern: "^0x[0-9a-fA-F]{40}$" });
 const UintString = Type.String({ pattern: "^[0-9]{1,78}$" });
@@ -56,6 +57,11 @@ export interface ServerOptions {
   /** Required on every route but `health` when set. */
   readonly token?: string;
   /**
+   * A second, narrower token for the web-facing app: it opens only relaying an owner-signed mandate to the keeper and
+   * reading where a relayed intent stands (`scope.ts`). Never the same as `token`.
+   */
+  readonly relayToken?: string;
+  /**
    * Host names a request may name in its Host header. A page in a browser can rebind its own domain to 127.0.0.1;
    * its requests then carry that domain as Host, and are refused. Default: the loopback names.
    */
@@ -94,7 +100,19 @@ export function buildServer(gw: Gateway, options: ServerOptions = {}): FastifyIn
       return reply.code(403).send(errorEnvelope("FORBIDDEN", "this host name is not served", chainId, `r${requests}`));
     }
     if (options.token === undefined || req.url === "/v1/health") return;
-    if (!sameSecret(req.headers.authorization ?? "", `Bearer ${options.token}`)) {
+    const presented = req.headers.authorization ?? "";
+    if (options.relayToken !== undefined && sameSecret(presented, `Bearer ${options.relayToken}`)) {
+      if (!relayMayCall(req.method, req.url)) {
+        return reply
+          .code(403)
+          .send(
+            errorEnvelope("FORBIDDEN", "the relay token opens only the owner-signed relay", chainId, `r${requests}`),
+          );
+      }
+      markRelay(req);
+      return;
+    }
+    if (!sameSecret(presented, `Bearer ${options.token}`)) {
       return reply.code(401).send(errorEnvelope("UNAUTHORIZED", "a bearer token is required", chainId, `r${requests}`));
     }
   });

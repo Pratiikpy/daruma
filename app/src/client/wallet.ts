@@ -24,7 +24,11 @@ export const NO_WALLET = bi(
   "이 브라우저에서 지갑을 찾지 못했습니다. 지갑 브라우저에서 열거나 지갑을 설치하세요. 아무것도 보내지 않았습니다.",
 );
 
-export type Outcome = { readonly ok: true; readonly tx: Hex | null } | { readonly ok: false; readonly why: Bilingual };
+export type Outcome =
+  | { readonly ok: true; readonly tx: Hex | null }
+  | { readonly ok: false; readonly why: Bilingual }
+  /** Sent, but its receipt could not be read: the outcome is not known, and is never reported as a failure. */
+  | { readonly ok: "pending"; readonly tx: Hex; readonly why: Bilingual };
 
 export function provider(): EIP1193Provider | null {
   return (globalThis as { ethereum?: EIP1193Provider }).ethereum ?? null;
@@ -70,9 +74,38 @@ export interface Connected {
 }
 
 /** Connect, and switch to the vault's chain; with `owner`, refuse any other account. */
-export async function connect(chainId: number, owner: Address | null): Promise<Connected | Bilingual> {
+/** HSK Chain as a wallet adds it: the public RPC and the explorer, each checked against the other (HSK_FACTS.md). */
+const CHAINS: Readonly<Record<number, { name: string; rpc: string; explorer: string }>> = {
+  133: {
+    name: "HashKey Chain Testnet",
+    rpc: "https://testnet.hsk.xyz",
+    explorer: "https://testnet-explorer.hskchain.net",
+  },
+  177: { name: "HashKey Chain", rpc: "https://mainnet.hsk.xyz", explorer: "https://hsk.blockscout.com" },
+};
+
+/** Whose wallet may make a call: the owner alone, the owner or the guardian, or anyone (a ready change). */
+export interface Who {
+  readonly allowed: readonly Address[] | null;
+  /** How the allowed accounts are named in a refusal. */
+  readonly named: Bilingual;
+}
+
+/**
+ * Connect, and switch to the vault's chain, adding it to the wallet when the wallet does not know it; with `who`,
+ * refuse any account it does not allow.
+ */
+export async function connect(chainId: number, who: Who | null): Promise<Connected | Bilingual> {
   const p = provider();
   if (p === null) return NO_WALLET;
+  const known = CHAINS[chainId];
+  const chain = defineChain({
+    id: chainId,
+    name: known?.name ?? `HSK Chain ${chainId}`,
+    nativeCurrency: { name: "HSK", symbol: "HSK", decimals: 18 },
+    rpcUrls: { default: { http: known ? [known.rpc] : [] } },
+    ...(known ? { blockExplorers: { default: { name: "Explorer", url: known.explorer } } } : {}),
+  });
   const wallet = createWalletClient({ transport: custom(p) });
   const [account] = await wallet.requestAddresses();
   if (account === undefined)
@@ -80,21 +113,37 @@ export async function connect(chainId: number, owner: Address | null): Promise<C
       "Your wallet shared no account. Nothing was sent.",
       "지갑이 계정을 알려 주지 않았습니다. 아무것도 보내지 않았습니다.",
     );
-  if (owner !== null && getAddress(account) !== owner) {
+  if (who !== null && who.allowed !== null && !who.allowed.includes(getAddress(account))) {
     return bi(
-      `The connected wallet ${account} is not this vault's owner (${owner}). Nothing was sent.`,
-      `연결된 지갑 ${account}은 이 금고의 소유자(${owner})가 아닙니다. 아무것도 보내지 않았습니다.`,
+      `The connected wallet ${account} is not ${who.named.en}. Nothing was sent.`,
+      `연결된 지갑 ${account}은 ${who.named.ko}가 아닙니다. 아무것도 보내지 않았습니다.`,
     );
   }
-  if ((await wallet.getChainId()) !== chainId) await wallet.switchChain({ id: chainId });
-  const chain = defineChain({
-    id: chainId,
-    name: `HSK Chain ${chainId}`,
-    nativeCurrency: { name: "HSK", symbol: "HSK", decimals: 18 },
-    rpcUrls: { default: { http: [] } },
-  });
+  if ((await wallet.getChainId()) !== chainId) {
+    try {
+      await wallet.switchChain({ id: chainId });
+    } catch (e) {
+      // EIP-3326: 4902 is a chain the wallet does not know; offer to add it, then it is selected
+      if ((e as { code?: number }).code !== 4902 && !/4902|Unrecognized chain/i.test(String(e))) throw e;
+      if (!known) return bi(`Your wallet does not know chain ${chainId}.`, `지갑이 체인 ${chainId}를 모릅니다.`);
+      await wallet.addChain({ chain });
+      await wallet.switchChain({ id: chainId });
+    }
+  }
   return { account: getAddress(account), wallet, pub: createPublicClient({ transport: custom(p) }), chain };
 }
+
+/** The owner alone. */
+export const ownerOnly = (owner: Address): Who => ({
+  allowed: [owner],
+  named: { en: `this vault's owner (${owner})`, ko: `이 금고의 소유자(${owner})` },
+});
+
+/** The owner or the guardian: the vault lets either pause, stop an asset or cancel a queued change. */
+export const ownerOrGuardian = (owner: Address, guardian: Address | null): Who => ({
+  allowed: guardian === null ? [owner] : [owner, guardian],
+  named: { en: `this vault's owner (${owner}) or guardian`, ko: `이 금고의 소유자(${owner})나 가디언` },
+});
 
 /** Ask the vault, send, wait for the block. `onSent` is told once the transaction is out. */
 export async function send(
@@ -111,13 +160,22 @@ export async function send(
       ok: false,
       why: d
         ? explainRevert(d, ctx)
-        : bi("The vault would refuse this. Nothing was sent.", "금고가 거부합니다. 아무것도 보내지 않았습니다."),
+        : // no answer from the vault is not a refusal by it: the network failed before it could say
+          bi(
+            "I could not ask the vault just now (the network did not answer). Nothing was sent; try again.",
+            "지금 금고에 물어보지 못했습니다(네트워크 응답 없음). 아무것도 보내지 않았습니다. 다시 시도하세요.",
+          ),
     };
   }
+  let hash: Hex;
   try {
-    const hash = await c.wallet.sendTransaction({ account: c.account, chain: c.chain, to: call.to, data: call.data });
-    onSent();
-    const r = await c.pub.waitForTransactionReceipt({ hash });
+    hash = await c.wallet.sendTransaction({ account: c.account, chain: c.chain, to: call.to, data: call.data });
+  } catch (e) {
+    return { ok: false, why: failure(e, ctx) };
+  }
+  onSent();
+  try {
+    const r = await c.pub.waitForTransactionReceipt({ hash, timeout: 180_000 });
     if (r.status !== "success") {
       return {
         ok: false,
@@ -128,7 +186,15 @@ export async function send(
       };
     }
     return { ok: true, tx: hash };
-  } catch (e) {
-    return { ok: false, why: failure(e, ctx) };
+  } catch {
+    // the transaction left the wallet; only reading its receipt failed
+    return {
+      ok: "pending",
+      tx: hash,
+      why: bi(
+        `Sent as ${hash.slice(0, 10)}…, but its receipt could not be read yet. It may still land: the live card shows what the vault holds.`,
+        `${hash.slice(0, 10)}…로 보냈지만 아직 영수증을 읽지 못했습니다. 반영될 수 있으니 라이브 카드에서 확인하세요.`,
+      ),
+    };
   }
 }

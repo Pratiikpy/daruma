@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { keccak256, parseAbi, type Hex } from "viem";
 import { mandateVaultAbi } from "@daruma/abi";
-import { AGENT_KINDS, KEEPER_KINDS, type Terms, type Wiring } from "../../src/engine/calls.js";
+import { AGENT_KINDS, buildCall, KEEPER_KINDS, type Terms, type Wiring } from "../../src/engine/calls.js";
 import { approvalIdFor, Engine } from "../../src/engine/engine.js";
 import { Journal, type IntentState } from "../../src/engine/journal.js";
 import { ACCOUNTS, approvalId, Chain, POOL, tempJournalPath, WHSK } from "./harness.js";
@@ -166,19 +166,20 @@ describe("the keeper's engine", () => {
       primaryType: "Mandate" as const,
       message: { ...m, nonce, deadline },
     });
-    const relay = (label: string, signature: Hex, m: typeof next) =>
-      keeper.engine.submit({
-        approvalId: keccak256(signature),
-        terms: { kind: "mandateWithSig", mandate: m, deadline, signature },
-        feeCeilingWei: CEILING,
-        deadlineUnix: FAR,
-      }).intent_id;
+    const wiring = { ...chain.wiring(), agent: ACCOUNTS.keeper.address, feed: chain.feed };
+    // the id of a relayed call is the hash of its call data: the mandate, the deadline and the signature together
+    const idOf = (t: Terms) => keccak256(buildCall(wiring, t).data);
+    const relay = (_label: string, signature: Hex, m: typeof next) => {
+      const terms: Terms = { kind: "mandateWithSig", mandate: m, deadline, signature };
+      return keeper.engine.submit({ approvalId: idOf(terms), terms, feeCeilingWei: CEILING, deadlineUnix: FAR })
+        .intent_id;
+    };
     // a stranger's signature: the vault would refuse it, so the preflight does, before a nonce
     const forged = await ACCOUNTS.stranger.signTypedData(typed(next));
     const bad = relay("forged-sig", forged, next);
     expect(await run(keeper, bad)).toBe("REJECTED");
     expect(keeper.journal.intent(bad)?.state_reason).toMatch(/BadSignature/);
-    // an id that is not the signature's hash is refused at once
+    // an id that is not the hash of the call is refused at once
     expect(() =>
       keeper.engine.submit({
         approvalId: approvalId("not-the-hash"),
@@ -186,9 +187,13 @@ describe("the keeper's engine", () => {
         feeCeilingWei: CEILING,
         deadlineUnix: FAR,
       }),
-    ).toThrow(/hash of the owner's signature/);
-    // the owner's: applied at once, and the nonce moves so the same signature can never be used again
+    ).toThrow(/hash of its call data/);
+    // the owner's signature sent first with a junk body cannot take the real call's place (independent review): the
+    // junk has its own id, and the vault refuses it in preflight
     const signed = await ACCOUNTS.owner.signTypedData(typed(next));
+    const junk = relay("junk-body", signed, { ...next, maxTradeQuote: next.maxTradeQuote / 2n });
+    expect(await run(keeper, junk)).toBe("REJECTED");
+    // the owner's: applied at once, and the nonce moves so the same signature can never be used again
     const id = relay("owner-sig", signed, next);
     expect(DONE).toContain(await run(keeper, id));
     expect((await read("currentMandate")).maxTradeQuote).toBe(next.maxTradeQuote);

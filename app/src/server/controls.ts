@@ -13,6 +13,8 @@ export interface ControlFacts extends VaultState {
   readonly chainId: number;
   readonly vault: Address;
   readonly owner: Address;
+  /** The guardian, who may pause, stop an asset and cancel a queued change; null when none is set. */
+  readonly guardian: Address | null;
   readonly sigNonce: bigint;
   readonly block: bigint;
   readonly blockTime: number;
@@ -23,21 +25,37 @@ export interface ControlFacts extends VaultState {
 export async function readControlFacts(client: PublicClient, vault: Address, block?: bigint): Promise<ControlFacts> {
   const blockNumber = block ?? (await client.getBlockNumber());
   const v = { address: getAddress(vault), abi: mandateVaultAbi, blockNumber } as const;
-  const [header, chainId, quote, poolCount, nav, entriesPaused, mandate, queued, owner, sigNonce, loosenDelay, pool] =
-    await Promise.all([
-      client.getBlock({ blockNumber }),
-      client.getChainId(),
-      client.readContract({ ...v, functionName: "QUOTE" }),
-      client.readContract({ ...v, functionName: "poolCount" }),
-      client.readContract({ ...v, functionName: "nav" }),
-      client.readContract({ ...v, functionName: "entriesPaused" }),
-      client.readContract({ ...v, functionName: "currentMandate" }),
-      client.readContract({ ...v, functionName: "queuedMandate" }),
-      client.readContract({ ...v, functionName: "owner" }),
-      client.readContract({ ...v, functionName: "sigNonce" }),
-      client.readContract({ ...v, functionName: "LOOSEN_DELAY" }),
-      client.readContract({ ...v, functionName: "pendingPoolState" }),
-    ]);
+  const [
+    header,
+    chainId,
+    quote,
+    poolCount,
+    nav,
+    entriesPaused,
+    mandate,
+    queued,
+    owner,
+    sigNonce,
+    loosenDelay,
+    pool,
+    guardian,
+  ] = await Promise.all([
+    client.getBlock({ blockNumber }),
+    client.getChainId(),
+    client.readContract({ ...v, functionName: "QUOTE" }),
+    client.readContract({ ...v, functionName: "poolCount" }),
+    // only an amount-based loss limit needs the vault's valuation, which reverts while a TWAP is unavailable: a
+    // pause or a stop must still work then
+    client.readContract({ ...v, functionName: "nav" }).catch(() => null),
+    client.readContract({ ...v, functionName: "entriesPaused" }),
+    client.readContract({ ...v, functionName: "currentMandate" }),
+    client.readContract({ ...v, functionName: "queuedMandate" }),
+    client.readContract({ ...v, functionName: "owner" }),
+    client.readContract({ ...v, functionName: "sigNonce" }),
+    client.readContract({ ...v, functionName: "LOOSEN_DELAY" }),
+    client.readContract({ ...v, functionName: "pendingPoolState" }),
+    client.readContract({ ...v, functionName: "guardian" }),
+  ]);
   const erc = (address: Address) => ({ address, abi: erc20Abi, blockNumber }) as const;
   const [quoteSymbol, quoteDecimals] = await Promise.all([
     client.readContract({ ...erc(quote), functionName: "symbol" }),
@@ -63,6 +81,7 @@ export async function readControlFacts(client: PublicClient, vault: Address, blo
     chainId,
     vault: v.address,
     owner: getAddress(owner),
+    guardian: /^0x0{40}$/i.test(guardian) ? null : getAddress(guardian),
     sigNonce,
     block: blockNumber,
     blockTime: Number(header.timestamp),

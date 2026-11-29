@@ -9,6 +9,7 @@ import type { Terms } from "../engine/calls.js";
 import type { Engine } from "../engine/engine.js";
 import type { IntentState } from "../engine/journal.js";
 import { toJson } from "./errors.js";
+import { isRelay } from "./scope.js";
 
 const Address = Type.String({ pattern: "^0x[0-9a-fA-F]{40}$" });
 const Bytes32 = Type.String({ pattern: "^0x[0-9a-fA-F]{64}$" });
@@ -242,6 +243,10 @@ export function registerIntentRoutes(
   };
 
   typed.post(`${prefix}/intents`, { schema: { body: SubmitSchema } }, async (req, reply) => {
+    // the relay token's limit comes first, before anything about the engine is said
+    if (isRelay(req) && req.body.terms.kind !== "mandateWithSig") {
+      throw new Error("FORBIDDEN: the relay token relays only an owner-signed mandate");
+    }
     const e = need();
     const key = req.headers["idempotency-key"];
     if (key !== req.body.approvalId)

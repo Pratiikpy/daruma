@@ -4,6 +4,9 @@
 //   GATEWAY_PORT      default 15888
 //   GATEWAY_HOST      default 127.0.0.1; any other host needs GATEWAY_TOKEN
 //   GATEWAY_TOKEN     bearer token required on every route but /v1/health, when set
+//   GATEWAY_RELAY_TOKEN  a second token, for the web-facing app only: it opens relaying an owner-signed mandate to
+//                     the keeper and reading relayed intents, nothing else (http/scope.ts); at least 32 characters
+//                     and never equal to GATEWAY_TOKEN
 //   GATEWAY_SOR       "0" to run without HSKSwap's router as a second opinion
 //   GATEWAY_AGENT_KEY_FILE  a file holding AGENT_PRIVATE_KEY=0x...; with GATEWAY_VAULT and GATEWAY_BOOK it turns the
 //                     transaction engine on. The key is read from the file, held in memory, and never logged.
@@ -121,7 +124,16 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<void> 
   });
   const readiness = await gw.start();
   log("ready", { chainId: net.chainId, ready: readiness.ready, checks: readiness.checks });
-  const app = buildServer(gw, token === undefined ? {} : { token });
+  const relayToken = env.GATEWAY_RELAY_TOKEN;
+  if (relayToken !== undefined && (relayToken.length < 32 || relayToken === token || token === undefined)) {
+    throw new Error(
+      "GATEWAY_RELAY_TOKEN needs at least 32 characters, GATEWAY_TOKEN beside it, and must differ from it",
+    );
+  }
+  const app = buildServer(gw, {
+    ...(token === undefined ? {} : { token }),
+    ...(relayToken === undefined ? {} : { relayToken }),
+  });
   await app.listen({ host, port });
   log("listening", { host, port, chainId: net.chainId });
   // follow new pools: the scan resumes from the saved index every minute

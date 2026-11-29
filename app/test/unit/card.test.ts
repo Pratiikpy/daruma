@@ -93,6 +93,32 @@ describe("the card", () => {
     expect(c.marksLine).toMatch(/^HSKSwap values these holdings 0\.\d\d USDT below the world price/);
     expect(c.today).toBe(-2_000_000n);
   });
+  it("shows today's use as nothing yet while the vault's counters belong to an earlier day (independent review)", () => {
+    const base = facts();
+    const c = buildCard(facts({ risk: { ...base.risk, day: base.risk.day - 1 } }));
+    expect(c.meters.map((m) => [m.label, m.used])).toEqual([
+      ["trades today", 0n],
+      ["traded today", 0n],
+      ["cost today", 0n],
+    ]);
+  });
+
+  it("keeps the card when the vault cannot value itself, and says why today is unknown", () => {
+    const c = buildCard(facts({ navAtTwap: null }));
+    expect(c.today).toBeNull();
+    expect(c.todayNote).toContain("cannot value itself");
+    expect(c.meters.map((m) => m.label)).not.toContain("loss today");
+    expect(c.equityAtPool).toBe(buildCard(facts()).equityAtPool);
+  });
+
+  it("says the limits have expired rather than trading inside them", () => {
+    const base = facts();
+    expect(buildCard(facts({ mandate: { ...base.mandate, expiry: base.blockTime } })).state).toBe("limits expired");
+    expect(buildCard(facts({ paused: true, mandate: { ...base.mandate, expiry: base.blockTime } })).state).toBe(
+      "paused",
+    );
+  });
+
   it("does not call the whole balance today's gain before the vault has opened the day", () => {
     const base = facts();
     for (const risk of [

@@ -82,7 +82,7 @@ export function stateFromWire(w: Record<string, unknown>): VaultState {
   const q = w.queued as { version: string; at: number } | null;
   return {
     mandate: mandateFromWire(w.mandate as Record<string, unknown>),
-    nav: big(w.nav, "nav"),
+    nav: w.nav === null ? null : big(w.nav, "nav"),
     quoteDecimals: Number(w.quoteDecimals),
     quoteSymbol: String(w.quoteSymbol),
     assets,

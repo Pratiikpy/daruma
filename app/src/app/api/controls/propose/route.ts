@@ -41,6 +41,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     call: proposal.ok ? walletCall(proposal.route, f.vault) : null,
     sign: { chainId: f.chainId, vault: f.vault, nonce: f.sigNonce, deadline },
     owner: f.owner,
+    guardian: f.guardian,
     block: f.block,
     state: {
       mandate: f.mandate,

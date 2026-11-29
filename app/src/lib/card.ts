@@ -51,8 +51,11 @@ export interface CardFacts {
   readonly quoteSymbol: string;
   readonly quoteDecimals: number;
   readonly cash: bigint;
-  /** The vault's own value at each pool's TWAP (`MandateVault.nav`), the figure its daily loss rule uses. */
-  readonly navAtTwap: bigint;
+  /**
+   * The vault's own value at each pool's TWAP (`MandateVault.nav`), the figure its daily loss rule uses; null when the
+   * vault cannot value itself (a held asset's TWAP is unavailable), which must not take the rest of the card down.
+   */
+  readonly navAtTwap: bigint | null;
   readonly paused: boolean;
   readonly entriesPaused: boolean;
   readonly positions: readonly PositionFacts[];
@@ -145,7 +148,7 @@ export interface LiveCard {
   readonly cash: bigint;
   readonly equityAtPool: bigint;
   readonly equityAtWorld: bigint | null;
-  readonly navAtTwap: bigint;
+  readonly navAtTwap: bigint | null;
   /** Today at the vault's own TWAP valuation, against the day's opening value; null until the vault opens the day. */
   readonly today: bigint | null;
   /** Why `today` is null, when it is. */
@@ -154,7 +157,7 @@ export interface LiveCard {
   readonly openPnlAtWorld: bigint | null;
   readonly positions: readonly PositionLine[];
   readonly meters: readonly Meter[];
-  readonly state: "trading" | "paused" | "entries paused";
+  readonly state: "trading" | "paused" | "entries paused" | "limits expired";
   readonly ladderStep: number;
   readonly lastHeartbeat: number;
   /** One sentence on why the two marks differ, or why there is only one; null with no positions. */
@@ -189,9 +192,18 @@ export function buildCard(f: CardFacts): LiveCard {
   const openPnlAtWorld = allWorld ? sum(lines.map((l) => (l.atWorld as Mark).pnl)) : null;
   // the vault opens a day (its opening value) at its first trade or checkpoint of that UTC day; before that there is no
   // baseline, and "today" is unknown rather than the whole balance
-  const dayOpen = f.risk.dayStartNav > 0n && f.risk.day === Math.floor(f.blockTime / 86_400);
+  const isToday = f.risk.day === Math.floor(f.blockTime / 86_400);
+  const nav = f.navAtTwap;
+  const dayOpen = isToday && f.risk.dayStartNav > 0n;
   const lossLimit = dayOpen ? (f.risk.dayStartNav * BigInt(f.mandate.dailyLossBps)) / 10_000n : null;
-  const lossToday = dayOpen && f.risk.dayStartNav > f.navAtTwap ? f.risk.dayStartNav - f.navAtTwap : 0n;
+  const lossToday = dayOpen && nav !== null && f.risk.dayStartNav > nav ? f.risk.dayStartNav - nav : 0n;
+  // the vault keeps its counters for the day it last rolled to: until it rolls to today, today's use is nothing yet
+  const used = (v: bigint): bigint => (isToday ? v : 0n);
+  const todayNote = !dayOpen
+    ? "the vault has not opened today yet: it does at its first trade or checkpoint"
+    : nav === null
+      ? "the vault cannot value itself at its TWAP just now (a pool's price history is not available)"
+      : null;
   return {
     chainId: f.chainId,
     vault: f.vault,
@@ -202,19 +214,25 @@ export function buildCard(f: CardFacts): LiveCard {
     cash: f.cash,
     equityAtPool,
     equityAtWorld,
-    navAtTwap: f.navAtTwap,
-    today: dayOpen ? f.navAtTwap - f.risk.dayStartNav : null,
-    todayNote: dayOpen ? null : "the vault has not opened today yet: it does at its first trade or checkpoint",
+    navAtTwap: nav,
+    today: dayOpen && nav !== null ? nav - f.risk.dayStartNav : null,
+    todayNote,
     openPnlAtPool,
     openPnlAtWorld,
     positions: lines,
     meters: [
-      { label: "trades today", used: BigInt(f.risk.dayTrades), limit: BigInt(f.mandate.maxTradesPerDay) },
-      { label: "traded today", used: f.risk.dayNotional, limit: f.mandate.dailyNotionalQuote },
-      { label: "cost today", used: f.risk.dayCost, limit: f.mandate.dailyCostQuote },
-      ...(lossLimit === null ? [] : [{ label: "loss today", used: lossToday, limit: lossLimit }]),
+      { label: "trades today", used: used(BigInt(f.risk.dayTrades)), limit: BigInt(f.mandate.maxTradesPerDay) },
+      { label: "traded today", used: used(f.risk.dayNotional), limit: f.mandate.dailyNotionalQuote },
+      { label: "cost today", used: used(f.risk.dayCost), limit: f.mandate.dailyCostQuote },
+      ...(lossLimit === null || nav === null ? [] : [{ label: "loss today", used: lossToday, limit: lossLimit }]),
     ],
-    state: f.paused ? "paused" : f.entriesPaused ? "entries paused" : "trading",
+    state: f.paused
+      ? "paused"
+      : f.mandate.expiry <= f.blockTime
+        ? "limits expired"
+        : f.entriesPaused
+          ? "entries paused"
+          : "trading",
     ladderStep: f.risk.ladderStep,
     lastHeartbeat: f.risk.lastHeartbeat,
     marksLine: marksLine(lines, openPnlAtPool, openPnlAtWorld, f.quoteDecimals, f.quoteSymbol),

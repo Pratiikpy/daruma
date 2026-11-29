@@ -21,6 +21,12 @@ describe("rate limits", () => {
     expect(l.check("b")).toBe(1);
   });
 
+  it("keeps relaying apart from reading, so a flood of questions cannot block a signed change", () => {
+    const l = new RateLimiter({ burst: 100, perSecond: 100 }, { burst: 2, perSecond: 1 }, 10, () => 0);
+    expect([l.check(null), l.check(null), l.check(null)]).toEqual([0, 0, 1]);
+    expect(l.check(null, "relay")).toBe(0);
+  });
+
   it("keeps at most the configured number of callers, dropping the oldest", () => {
     const l = new RateLimiter({ burst: 1, perSecond: 0.001 }, { burst: 1000, perSecond: 1000 }, 2, () => 0);
     expect(l.check("a")).toBe(0);
@@ -33,7 +39,8 @@ describe("rate limits", () => {
   it("trusts X-Forwarded-For only behind a proxy that says so", () => {
     const req = new Request("http://x/", { headers: { "x-forwarded-for": "203.0.113.7, 10.0.0.1" } });
     expect(callerOf(req, {})).toBeNull();
-    expect(callerOf(req, { DARUMA_TRUST_PROXY: "1" })).toBe("203.0.113.7");
+    // the last hop is the one the trusted proxy appended; the first is whatever the client wrote
+    expect(callerOf(req, { DARUMA_TRUST_PROXY: "1" })).toBe("10.0.0.1");
     expect(
       callerOf(new Request("http://x/", { headers: { "x-forwarded-for": "<script>" } }), { DARUMA_TRUST_PROXY: "1" }),
     ).toBeNull();

@@ -77,7 +77,7 @@ const WORD_NUMBERS: Readonly<Record<string, string>> = {
   삼십: "30",
 };
 
-const NUMBER = String.raw`(?<![a-z0-9])(\d+(?:[.,]\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|an?|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|이십|삼십|십|일|이|삼|사|오)`;
+const NUMBER = String.raw`(?<![a-z0-9])(\d+(?:[.,]\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|이십|삼십|십|일|이|삼|사|오)`;
 
 /** A written number to a plain decimal string ("1,000" and "1.5" both read; "an" is one). */
 export function readNumber(raw: string): string | null {
@@ -110,6 +110,16 @@ function normalise(text: string): string {
   return text.normalize("NFKC").toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
 }
 
+/** A number that may also be "a" or "an": only before a unit of time, where "an hour" means one. */
+const DNUM = NUMBER.replace("|한|", "|an?|한|");
+
+/** A number that is an amount of the quote token: never one written as a percentage ("under 10%"). */
+// never part of a longer number either, so "10%" is not read as its "1"
+const QNUM = String.raw`${NUMBER}(?!\d|[.,]\d)(?! ?(?:%|percent|퍼센트|프로))`;
+
+/** A day word shortly after a count of trades: "3 trades a day", "every day", "daily", "today". */
+const DAY = String.raw`(?:(?:a|per|each|every|in a|in one) day|daily|today|a day)`;
+
 const QUOTE = String.raw`(?:usdt|usdc|usd|dollars?|bucks|\$|달러|테더)`;
 // longest first, and never followed by a letter, so "months" is not minutes and "trade" holds no "a d"
 const TIME_UNIT = String.raw`(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|초|분|시간|일|날)(?![a-z])`;
@@ -141,7 +151,7 @@ const duration = (raw: string | undefined, unit: string | undefined): Quantity |
 };
 /** A loss or a limit written either as a percentage or as an amount of the quote token. */
 const amountOrPct = (raw: string | undefined, sign: string | undefined): Quantity | null =>
-  sign !== undefined && /%|퍼센트|percent/.test(sign) ? pct(raw) : quote(raw);
+  sign !== undefined && /%|퍼센트|percent|프로/.test(sign) ? pct(raw) : quote(raw);
 
 const PCT = String.raw`(%| ?percent| ?퍼센트| ?프로)?`;
 
@@ -174,36 +184,36 @@ const RULES: readonly Rule[] = [
   // "거래당 최대 25"
   {
     re: new RegExp(
-      String.raw`(?:max(?:imum)?|at most|up to|no more than|cap(?: trades)?(?: at)?|limit(?: trades)?(?: to)?) ?${QUOTE}? ?${NUMBER} ?${QUOTE}? ?(?:a|per|each|every)? ?(?:trade|order|buy)(?!s? ?(?:a|per|each) day)`,
+      String.raw`(?:max(?:imum)?|at most|up to|no more than|cap(?: trades)?(?: at)?|limit(?: trades)?(?: to)?) ?${QUOTE}? ?${QNUM} ?${QUOTE}? ?(?:a|per|each|every)? ?(?:trade|order|buy)(?!s?\b[^.]{0,16}?\b${DAY})`,
     ),
     make: (m) => set("size", "maxTrade", quote(m[1])),
   },
   {
     re: new RegExp(
-      String.raw`(?:trades?|orders?|positions?) (?:of|at|under|below|up to|no bigger than) ?${QUOTE}? ?${NUMBER} ?${QUOTE}?`,
+      String.raw`(?:trades?|orders?|positions?) (?:of|at|under|below|up to|no bigger than) ?${QUOTE}? ?${QNUM} ?${QUOTE}?`,
     ),
     make: (m) => set("size", "maxTrade", quote(m[1])),
   },
   {
     re: new RegExp(
-      String.raw`(?:한 ?번에|거래당|거래 ?한 ?번에|1회) ?(?:최대)? ?${NUMBER} ?${QUOTE}? ?(?:까지|이하|만|으로)`,
+      String.raw`(?:한 ?번에|거래당|거래 ?한 ?번에|1회) ?(?:최대)? ?${QNUM} ?${QUOTE}? ?(?:까지|이하|만|으로)`,
     ),
     make: (m) => set("size", "maxTrade", quote(m[1])),
   },
   {
-    re: new RegExp(String.raw`(?:거래당|한 ?번에) ?최대 ?${NUMBER}`),
+    re: new RegExp(String.raw`(?:거래당|한 ?번에) ?최대 ?${QNUM}`),
     make: (m) => set("size", "maxTrade", quote(m[1])),
   },
 
   // daily volume: "no more than 100 a day in total", "하루 거래액 100까지"
   {
     re: new RegExp(
-      String.raw`${NUMBER} ?${QUOTE}? ?(?:a|per) day (?:in total|total|overall)|(?:daily|per day) (?:total|volume|turnover)(?: of| to)? ?${QUOTE}? ?${NUMBER}`,
+      String.raw`${QNUM} ?${QUOTE}? ?(?:a|per) day (?:in total|total|overall)|(?:daily|per day) (?:total|volume|turnover)(?: of| to)? ?${QUOTE}? ?${QNUM}`,
     ),
     make: (m) => set("size", "dailyNotional", quote(m[1] ?? m[2])),
   },
   {
-    re: new RegExp(String.raw`하루 ?(?:거래액|거래 ?금액|총액)(?:은|는)? ?(?:최대)? ?${NUMBER}`),
+    re: new RegExp(String.raw`하루 ?(?:거래액|거래 ?금액|총액)(?:은|는)? ?(?:최대)? ?${QNUM}`),
     make: (m) => set("size", "dailyNotional", quote(m[1])),
   },
 
@@ -211,7 +221,7 @@ const RULES: readonly Rule[] = [
   // "하루 세 번만"
   {
     re: new RegExp(
-      String.raw`(?:at most|max(?:imum)?|no more than|up to|only|limit(?: it)? to)? ?${NUMBER} ?(?:trades?|times|orders?)? ?(?:a|per|each) day`,
+      String.raw`(?:at most|max(?:imum)?|no more than|up to|only|limit(?: it)? to)? ?${NUMBER} ?(?:(?:trades?|times|orders?)? ?(?:a|per|each) day|(?:trades?|times|orders?) ?${DAY})`,
     ),
     make: (m) => set("frequency", "tradesPerDay", count(m[1])),
   },
@@ -223,13 +233,12 @@ const RULES: readonly Rule[] = [
   // "한 시간에 한 번만"
   {
     re: new RegExp(
-      String.raw`(?:wait|at least|leave|cooldown(?: of)?)? ?${NUMBER} ?${TIME_UNIT}(?: cooldown)? ?(?:between|after each|between each)? ?(?:trades?|orders?)?`,
+      String.raw`(?:wait|at least|leave|cooldown(?: of)?)? ?${DNUM} ?${TIME_UNIT}(?: cooldown)? ?(?:between|after each|between each)? ?(?:trades?|orders?)?`,
     ),
-    make: (m) =>
-      /between|after each|cooldown|wait/.test(m[0]) ? set("frequency", "cooldown", duration(m[1], m[2])) : null,
+    make: (m) => (/between|after each|cooldown/.test(m[0]) ? set("frequency", "cooldown", duration(m[1], m[2])) : null),
   },
   {
-    re: new RegExp(String.raw`(?:거래 ?(?:사이|간격)(?:에|은|는|을)?|간격(?:은|을)?) ?${NUMBER} ?${TIME_UNIT}`),
+    re: new RegExp(String.raw`(?:거래 ?(?:사이|간격)(?:에|은|는|을)?|간격(?:은|을)?) ?${DNUM} ?${TIME_UNIT}`),
     make: (m) => set("frequency", "cooldown", duration(m[1], m[2])),
   },
   {
@@ -311,13 +320,13 @@ const RULES: readonly Rule[] = [
     make: () => ({ kind: "scale", control: "frequency", direction: "tighter" }),
   },
   {
-    re: /\b(trade more( often)?|more often|more trades|more frequently|speed (it )?up)\b|더 자주|거래(?: ?횟수)?(?:를|을)? ?늘려|횟수(?:를|을)? ?늘려/,
+    re: /\b(trade more often|more often|more trades|more frequently|speed (it )?up)\b|더 자주|거래(?: ?횟수)?(?:를|을)? ?늘려|횟수(?:를|을)? ?늘려/,
     make: () => ({ kind: "scale", control: "frequency", direction: "looser" }),
   },
   // risk, relative, including plain moods: "be more careful", "tighter stops", "I'm worried about a crash",
   // "this market scares me", "play it safe", "더 조심해", "폭락이 걱정돼", "무서워", "안전하게"
   {
-    re: /\b(more careful|careful|cautious|safer|play it safe|less risk|lower (the )?risk|reduce (the )?risk|de-?risk|tighter stops?|tighten|worried|nervous|scared|scares me|afraid|crash|panic|risky|protect)\b|조심|신중|안전하게|위험(?:을|를)? ?줄여|걱정|무서|불안|폭락|겁나|손절(?:을|를)? ?(?:짧게|타이트)/,
+    re: /\b(more careful|careful(ly)?|cautious(ly)?|safer|safely|play it safe|less risk|lower (the )?risk|reduce (the )?risk|de-?risk|tighter stops?|tighten|worried|nervous|scared|scares me|afraid|crash|panic|risky|protect)\b|조심|신중|안전하게|위험(?:을|를)? ?줄여|걱정|무서|불안|폭락|겁나|손절(?:을|를)? ?(?:짧게|타이트)/,
     make: () => ({ kind: "scale", control: "risk", direction: "tighter" }),
   },
   {
@@ -384,24 +393,82 @@ const NOT_SYMBOLS = new Set([
   "any",
   "my",
   "your",
+  "want",
+  "need",
+  "like",
+  "think",
+  "know",
+  "care",
+  "feel",
+  "worry",
+  "do",
+  "something",
+  "about",
+  "it's",
+  "its",
+  "anymore",
+  "here",
+  "there",
+  "very",
+  "really",
+  "just",
+  "even",
 ]);
 
 function asset(op: "stop" | "start", raw: string | undefined): Intent | null {
   if (raw === undefined) return null;
   const symbol = raw.replace(/\.$/, "");
-  if (NOT_SYMBOLS.has(symbol) || !/^[a-z][a-z0-9.]{1,11}$/.test(symbol)) return null;
+  // a word ending in -ing is a verb ("stop buying"), not a ticker
+  if (NOT_SYMBOLS.has(symbol) || /ing$/.test(symbol) || !/^[a-z][a-z0-9.]{1,11}$/.test(symbol)) return null;
   return { kind: "asset", op, symbol: symbol.toUpperCase() };
 }
 
 /** One message to one intent. Several requests in one message are not split: the first rule that matches wins. */
 export function parse(text: string): Intent {
-  const s = normalise(text);
+  const s = expandScales(normalise(text));
   if (s.length === 0 || s.length > 280) return { kind: "unknown" };
   for (const rule of RULES) {
     const m = rule.re.exec(s);
     if (!m) continue;
     const intent = rule.make(m);
-    if (intent !== null) return intent;
+    if (intent === null) continue;
+    return intent.kind === "scale" ? negated(intent, s) : intent;
   }
   return { kind: "unknown" };
+}
+
+/** "Less", "too" and 덜 turn a request for more of something into a request for less of it. */
+const FLIPS = /\b(less|too|fewer)\b|덜/;
+/** A request not to do something ("don't trade bigger", "no more risk", "공격적으로 하지 마") names no change to make. */
+const NEGATES = /\b(don'?t|do not|never|not|no more|stop being|without)\b|하지 ?마|하지마|말고|않|안 돼|금지/;
+
+/**
+ * A relative request read with its negation: "be less aggressive" and "you are too aggressive" ask for more care;
+ * "don't trade bigger" asks for nothing to change, so it is not read as a change at all.
+ */
+function negated(intent: Extract<Intent, { kind: "scale" }>, s: string): Intent {
+  if (NEGATES.test(s)) return { kind: "unknown" };
+  if (intent.direction === "looser" && FLIPS.test(s)) return { ...intent, direction: "tighter" };
+  if (intent.direction === "tighter" && /\btoo (careful|cautious|safe|slow)\b|너무 (조심|신중|소극)/.test(s)) {
+    return { kind: "unknown" }; // "you are too careful" is a complaint, not a setting
+  }
+  return intent;
+}
+
+const SCALE_DIGITS: Readonly<Record<string, number>> = { k: 3, 천: 3, 만: 4, 억: 8 };
+
+/**
+ * "5k", "3만", "1.5억" written out in full, exactly ("5k" is 5000, "3만" is 30000), so an amount is read at its size.
+ * "m" is not expanded: it is minutes as often as millions.
+ */
+function expandScales(s: string): string {
+  return s.replace(
+    /(?<![a-z0-9.])(\d+)(?:\.(\d+))?\s?(k|천|만|억)(?![a-z])/g,
+    (_m, whole: string, frac: string | undefined, unit: string) => {
+      const digits = SCALE_DIGITS[unit] ?? 0;
+      const f = frac ?? "";
+      if (f.length > digits) return _m; // finer than the scale: leave as written, and no rule will read it
+      return (whole + f.padEnd(digits, "0")).replace(/^0+(?=\d)/, "");
+    },
+  );
 }

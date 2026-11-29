@@ -150,7 +150,11 @@ export function LiveCardView({
         })}
       </ul>
       <footer className="dm-source">
-        {card.state === "trading" ? "trading inside its limits" : card.state}
+        {card.state === "trading"
+          ? "trading inside its limits"
+          : card.state === "limits expired"
+            ? "not trading: your limits have expired; renew them to trade again"
+            : card.state}
         {card.ladderStep > 0 ? ` · loss ladder at step ${card.ladderStep}` : ""} · read from the vault{" "}
         {card.vault.slice(0, 6)}…{card.vault.slice(-4)}
       </footer>

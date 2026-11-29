@@ -108,4 +108,51 @@ describe("the gateway refuses every caller without the token (C11)", () => {
       expect(res.json().error.code, url).toMatch(/NOT_READY|INVALID_PARAMS/);
     }
   });
+
+  it("the relay token opens only the owner-signed relay and its reads; every other route is refused", async () => {
+    const RELAY = "r".repeat(48);
+    const scoped = buildServer(
+      { net: { chainId: 133 }, engine: () => null, keeperEngine: () => null } as unknown as Gateway,
+      { token: TOKEN, relayToken: RELAY },
+    );
+    await scoped.ready();
+    const auth = { authorization: `Bearer ${RELAY}` };
+    const open = ["POST /v1/keeper/intents", `GET /v1/keeper/intents/0x${"2".repeat(64)}`, "GET /v1/intents"];
+    for (const r of await routes()) {
+      const key = `${r.method} ${r.url}`;
+      const res = await scoped.inject({
+        method: r.method as "GET",
+        url: r.url,
+        headers: auth,
+        payload: r.method === "GET" ? undefined : {},
+      });
+      if (r.url === "/v1/health") continue;
+      if (open.includes(key)) expect(res.statusCode, key).not.toBe(403);
+      else {
+        expect(res.statusCode, key).toBe(403);
+        expect(res.json().error.code, key).toBe("FORBIDDEN");
+      }
+    }
+    // through the open door, any kind but an owner-signed mandate is refused
+    const halt = await scoped.inject({
+      method: "POST",
+      url: "/v1/keeper/halt",
+      headers: auth,
+      payload: { reason: "x" },
+    });
+    expect(halt.statusCode).toBe(403);
+    const other = await scoped.inject({
+      method: "POST",
+      url: "/v1/keeper/intents",
+      headers: { ...auth, "idempotency-key": `0x${"3".repeat(64)}` },
+      payload: {
+        approvalId: `0x${"3".repeat(64)}`,
+        terms: { kind: "checkpoint" },
+        feeCeilingWei: "1000",
+        deadlineUnix: 4_000_000_000,
+      },
+    });
+    expect(other.statusCode).toBe(403);
+    expect(other.json().error.code).toBe("FORBIDDEN");
+  });
 });

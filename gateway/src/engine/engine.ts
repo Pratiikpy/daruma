@@ -252,10 +252,11 @@ export class Engine {
     }
     const w = this.d.wiring;
     if (a.terms.kind === "mandateWithSig") {
-      // the owner's signature is the authority, and the vault checks it; the id is its hash, so one signature is one
-      // intent however often it is sent
-      if (!sameId(keccak256(a.terms.signature), a.approvalId)) {
-        throw new Error("TERMS_MISMATCH: an owner-signed call's id is the hash of the owner's signature");
+      // the owner's signature is the authority, and the vault checks it. The id is the hash of the whole call (the
+      // mandate, the deadline and the signature), so the same signed call is one intent however often it is sent, and
+      // a different body sent with the same signature cannot take the real one's place
+      if (!sameId(keccak256(buildCall(w, a.terms).data), a.approvalId)) {
+        throw new Error("TERMS_MISMATCH: an owner-signed call's id is the hash of its call data");
       }
     } else if (this.d.approvalKey !== undefined && !sameId(approvalIdFor(this.d.approvalKey, w, a), a.approvalId)) {
       throw new Error("TERMS_MISMATCH: the approval id is not the risk kernel's signature over these terms");

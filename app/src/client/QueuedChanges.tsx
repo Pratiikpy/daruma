@@ -9,20 +9,21 @@ import { getAddress, type Address, type Hex } from "viem";
 import { LABEL, show } from "../lib/controls/fields";
 import { stateText, type Queued } from "../lib/controls/queued";
 import type { Bilingual } from "../lib/controls/proposal";
-import { connect, failure, send } from "./wallet";
+import { connect, failure, ownerOrGuardian, send } from "./wallet";
 
 type Lang = "en" | "ko";
 
 interface Listing {
   readonly now: number;
   readonly owner: Address;
+  readonly guardian: Address | null;
   readonly chainId: number;
   readonly quoteDecimals: number;
   readonly quoteSymbol: string;
   readonly queued: readonly Queued[];
 }
 
-type Result = { readonly ok: boolean; readonly text: Bilingual; readonly tx?: Hex | null } | null;
+type Result = { readonly ok: boolean | "pending"; readonly text: Bilingual; readonly tx?: Hex | null } | null;
 
 const POLL_MS = 15_000;
 const BIG = new Set(["expiry", "maxTradeQuote", "dailyNotionalQuote", "dailyCostQuote"]);
@@ -50,6 +51,7 @@ export function QueuedChanges({ lang, refresh }: { lang: Lang; refresh: number }
       setList({
         now: Number(j.now),
         owner: getAddress(j.owner as string),
+        guardian: typeof j.guardian === "string" ? getAddress(j.guardian) : null,
         chainId: Number(j.chainId),
         quoteDecimals: Number(j.quoteDecimals),
         quoteSymbol: String(j.quoteSymbol),
@@ -75,10 +77,11 @@ export function QueuedChanges({ lang, refresh }: { lang: Lang; refresh: number }
     setBusy(`${q.kind}:${what}`);
     setResult(null);
     try {
-      // anyone may apply a ready change; only the owner (or the guardian) may cancel one
-      const c = await connect(list.chainId, what === "cancel" ? list.owner : null);
+      // anyone may apply a ready change; only the owner or the guardian may cancel one
+      const c = await connect(list.chainId, what === "cancel" ? ownerOrGuardian(list.owner, list.guardian) : null);
       if ("en" in c) return setResult({ ok: false, text: c });
       const out = await send(c, what === "apply" ? q.apply : q.cancel, ctx);
+      if (out.ok === "pending") return setResult({ ok: "pending", text: out.why, tx: out.tx });
       if (!out.ok) return setResult({ ok: false, text: out.why });
       setResult({
         ok: true,
@@ -141,12 +144,16 @@ export function QueuedChanges({ lang, refresh }: { lang: Lang; refresh: number }
         );
       })}
       {result !== null && (
-        <p className={`phase ${result.ok ? "done" : "failed"}`} role="status" aria-live="polite">
-          <span className={result.ok ? "seal dm-stamp" : "seal"} aria-hidden="true">
-            {result.ok ? "✓" : "✕"}
+        <p
+          className={`phase ${result.ok === "pending" ? "pending" : result.ok ? "done" : "failed"}`}
+          role="status"
+          aria-live="polite"
+        >
+          <span className={result.ok === true ? "seal dm-stamp" : "seal"} aria-hidden="true">
+            {result.ok === "pending" ? "…" : result.ok ? "✓" : "✕"}
           </span>
           {result.text[lang]}
-          {result.ok && result.tx && <span className="dm-source"> · tx {result.tx.slice(0, 10)}…</span>}
+          {result.ok === true && result.tx && <span className="dm-source"> · tx {result.tx.slice(0, 10)}…</span>}
         </p>
       )}
     </section>

@@ -26,7 +26,7 @@ export interface AssetState {
 export interface VaultState {
   readonly mandate: Mandate;
   /** The vault's value now at its TWAP valuation, in quote units: what an amount-based loss limit is a share of. */
-  readonly nav: bigint;
+  readonly nav: bigint | null;
   readonly quoteDecimals: number;
   readonly quoteSymbol: string;
   readonly assets: readonly AssetState[];
@@ -77,7 +77,8 @@ const U32 = 4_294_967_295;
 /** The settings each scale moves, and how; every one of them is listed on the card. */
 type Scale = (m: Mandate) => Partial<Mandate>;
 
-const half = (x: number, floor: number): number => Math.max(floor, Math.floor(x / 2));
+/** Half of `x`, but never below `floor`, and never above `x` itself: a value already under the floor stays. */
+const half = (x: number, floor: number): number => (x <= floor ? x : Math.max(floor, Math.floor(x / 2)));
 
 const SCALES: Readonly<Record<"size" | "frequency" | "risk", { tighter: Scale; looser: Scale }>> = {
   size: {
@@ -178,6 +179,11 @@ function valueFor(
           `${q.amount} ${sym} has more decimal places than ${sym} allows.`,
           `${q.amount} ${sym}는 ${sym}의 소수 자릿수를 넘습니다.`,
         );
+      if (v.nav === null)
+        return bi(
+          "The vault cannot value itself just now (a pool's price history is not available), so a loss in USDT cannot be turned into a share of it. Say it as a percentage.",
+          "지금 금고가 자기 가치를 계산할 수 없어(풀의 가격 기록 없음) 금액을 비율로 바꿀 수 없습니다. 퍼센트로 말해 주세요.",
+        );
       if (v.nav === 0n)
         return bi(
           "The vault holds nothing yet, so a loss in USDT cannot be turned into a share of it. Say it as a percentage.",
@@ -241,20 +247,44 @@ export function mandateProposal(
     .map((f) => ({ field: f, from: cur[f], to: next[f], looser: loose.has(f) }));
   if (changes.length === 0)
     return fail("That is already the setting; nothing would change.", "이미 그 설정입니다. 바뀌는 것이 없습니다.");
-  const notes = [...extra];
-  if (v.queued !== null) {
-    notes.push(
-      bi(
-        `A change you queued earlier (version ${v.queued.version}) can no longer be applied once this one is.`,
-        `이 변경이 적용되면 앞서 예약한 변경(버전 ${v.queued.version})은 더 이상 적용할 수 없습니다.`,
-      ),
-    );
+  // the same note twice would read badly and give the card a duplicate key
+  const notes: Bilingual[] = [];
+  const note = (n: Bilingual) => {
+    if (!notes.some((x) => x.en === n.en)) notes.push(n);
+  };
+  extra.forEach(note);
+  if (loose.size === 0) {
+    if (v.queued !== null) {
+      // a tightening applies at once and moves the version past the queued change, which the vault then refuses
+      note(
+        bi(
+          `A change you queued earlier (version ${v.queued.version}) can no longer be applied once this one is.`,
+          `이 변경이 적용되면 앞서 예약한 변경(버전 ${v.queued.version})은 더 이상 적용할 수 없습니다.`,
+        ),
+      );
+    }
+    return { ok: true, title, changes, route: { kind: "sign", mandate: next }, notes };
   }
-  if (loose.size === 0) return { ok: true, title, changes, route: { kind: "sign", mandate: next }, notes };
-  notes.push(
+  note(
     bi(
       `This loosens a limit, so the vault waits ${waitText(v.loosenDelay).en} before it can be applied, and you can cancel it until then.`,
       `한도를 느슨하게 하므로 금고는 ${waitText(v.loosenDelay).ko} 뒤에 적용할 수 있게 하며, 그전까지 취소할 수 있습니다.`,
+    ),
+  );
+  if (v.queued !== null) {
+    // setMandate replaces the queued change and starts the wait again
+    note(
+      bi(
+        `This replaces the change you queued earlier (version ${v.queued.version}), and its wait starts again.`,
+        `앞서 예약한 변경(버전 ${v.queued.version})을 대신하며, 대기 시간이 처음부터 다시 시작됩니다.`,
+      ),
+    );
+  }
+  // VaultAdmin.tighten: while a loosening is queued, and for its seven days to be applied, the agent cannot narrow limits
+  note(
+    bi(
+      "While it waits, and for seven days after, the agent cannot narrow your limits on its own; you still can.",
+      "대기 중에는, 그리고 그 뒤 7일 동안 에이전트가 스스로 한도를 좁힐 수 없습니다. 직접은 할 수 있습니다.",
     ),
   );
   return { ok: true, title, changes, route: { kind: "queue", mandate: next, waitSeconds: v.loosenDelay }, notes };
@@ -301,7 +331,26 @@ export function propose(intent: Intent, v: VaultState): Proposal {
       );
     }
     case "scale": {
-      const patch = SCALES[intent.control][intent.direction](v.mandate);
+      // a step in one direction keeps only the fields it moves that way: "more careful" never loosens a limit that is
+      // already tighter than the step (a daily loss of 0.3% is not raised to 0.5%), and "more risk" never tightens one
+      const raw = SCALES[intent.control][intent.direction](v.mandate);
+      const candidate: Mandate = { ...v.mandate, ...raw };
+      const loose = new Set(looserFields(candidate, v.mandate));
+      const patch = Object.fromEntries(
+        (Object.entries(raw) as [Field, unknown][]).filter(([f]) =>
+          intent.direction === "tighter" ? !loose.has(f) : loose.has(f),
+        ),
+      ) as Partial<Mandate>;
+      if (Object.keys(patch).every((f) => patch[f as Field] === v.mandate[f as Field])) {
+        return fail(
+          intent.direction === "tighter"
+            ? "Your limits are already at least as careful as this step would set; say a number to go further."
+            : "Your limits are already at least as loose as this step would set; say a number to go further.",
+          intent.direction === "tighter"
+            ? "한도가 이미 이 단계만큼 신중합니다. 더 하려면 숫자로 말해 주세요."
+            : "한도가 이미 이 단계만큼 느슨합니다. 더 하려면 숫자로 말해 주세요.",
+        );
+      }
       return mandateProposal(v, patch, SCALE_TITLES[intent.control][intent.direction], [
         bi(
           "These are suggested numbers; change any of them before you approve.",

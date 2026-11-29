@@ -61,7 +61,7 @@ export const FIELDS: readonly Field[] = [
 
 const BPS = 10_000;
 const MIN_TWAP_WINDOW = 300;
-const MAX_TWAP_WINDOW = 86_400;
+const MAX_TWAP_WINDOW = 1_800; // MandateRules.MAX_TWAP_WINDOW
 const MAX_EXIT_SLIP_BPS = 500;
 
 /** Larger is looser for these; smaller is looser for the rest, except the exit rules (below). */
@@ -106,7 +106,12 @@ export function looserFields(next: Mandate, cur: Mandate): Field[] {
   return FIELDS.filter((f) => looser(f, next, cur));
 }
 
-/** `MandateRules.validate`: the reason a mandate is out of range, or null. */
+/**
+ * `MandateRules.validate`: the reason a mandate is out of range, or null. The vault also checks, when a mandate is
+ * applied, that every listed pool keeps enough price history for its TWAP window (`VaultAdmin._checkHistory`); that
+ * reads the pools, so it is not repeated here: every route is simulated against the vault before anything is signed
+ * or sent, and a short history comes back as the vault's own refusal.
+ */
 export function invalid(m: Mandate): string | null {
   if (m.maxAssetBps > BPS || m.minCashBps > BPS || m.maxSlippageBps >= BPS || m.maxRefDevBps >= BPS) return "bps";
   if (m.dailyLossBps >= BPS || m.minTradeProbBps > BPS || m.stopLossBps >= BPS || m.trailingBps >= BPS) return "bps";

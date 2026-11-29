@@ -7,7 +7,7 @@ import { limited } from "../../../../../server/limit";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
-  const slow = limited(req);
+  const slow = limited(req, "relay");
   if (slow !== null) return slow;
   const { id } = await ctx.params;
   const headers = { "content-type": "application/json", "cache-control": "no-store" };
@@ -18,7 +18,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     });
   }
   try {
-    return new Response(toJson(await relayStatus(gatewayFromEnv(), id as Hex)), { headers });
+    const s = await relayStatus(gatewayFromEnv(), id as Hex);
+    // not (yet) in the gateway's journal: said as such, so the card can tell "never received" from "still going"
+    return new Response(toJson(s ?? { state: "NOT_FOUND", reason: null, txHash: null }), { headers });
   } catch (e) {
     return new Response(toJson({ error: { code: "RELAY_UNAVAILABLE", message: (e as Error).message } }), {
       status: 503,

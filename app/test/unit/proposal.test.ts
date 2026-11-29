@@ -66,8 +66,21 @@ describe("proposals", () => {
     const p = ok(propose(parse("한 번에 50 USDT까지"), STATE));
     expect(p.route).toMatchObject({ kind: "queue", waitSeconds: 3600 });
     expect(p.changes[0]).toMatchObject({ field: "maxTradeQuote", to: 50n * E18, looser: true });
-    expect(p.notes.at(-1)?.en).toContain("waits 1 hour");
-    expect(p.notes.at(-1)?.ko).toContain("1시간");
+    const wait = p.notes.find((n) => n.en.includes("waits"));
+    expect(wait?.en).toContain("waits 1 hour");
+    expect(wait?.ko).toContain("1시간");
+    // the agent cannot narrow limits while a loosening waits (VaultAdmin.tighten, LooseningPending)
+    expect(p.notes.some((n) => n.en.startsWith("While it waits, and for seven days after"))).toBe(true);
+  });
+
+  it("says what a new change does to one already queued, rightly for each route (independent review)", () => {
+    const queued: VaultState = { ...STATE, queued: { version: 2n, at: 1_795_931_382 } };
+    const tighter = ok(propose(parse("max 10 a trade"), queued));
+    expect(tighter.notes.some((n) => n.en.includes("can no longer be applied"))).toBe(true);
+    const looser = ok(propose(parse("max 50 a trade"), queued));
+    expect(looser.notes.some((n) => n.en.includes("replaces the change you queued earlier"))).toBe(true);
+    expect(looser.notes.some((n) => n.en.includes("can no longer be applied"))).toBe(false);
+    expect(new Set(looser.notes.map((n) => n.en)).size).toBe(looser.notes.length);
   });
 
   it("“be more careful” lists every number it would change, all tighter", () => {
@@ -80,6 +93,26 @@ describe("proposals", () => {
       minCashBps: 4750,
     });
     expect(p.changes.every((c) => !c.looser)).toBe(true);
+  });
+
+  it("a step in one direction never moves a field the other way (independent review, 2026-11-29)", () => {
+    // daily loss 0.3% and a 0.8% stop are already below the step's floors: "more careful" must not raise them
+    const tight: VaultState = { ...STATE, mandate: { ...MANDATE, dailyLossBps: 30, stopLossBps: 80 } };
+    const p = ok(propose(parse("be more careful"), tight));
+    expect(p.route.kind).toBe("sign");
+    expect(p.changes.map((c) => c.field)).not.toContain("dailyLossBps");
+    expect(p.changes.map((c) => c.field)).not.toContain("stopLossBps");
+    expect(p.changes.every((c) => !c.looser)).toBe(true);
+    // a daily loss of 0 is the strictest there is, and stays
+    const zero = ok(propose(parse("be more careful"), { ...STATE, mandate: { ...MANDATE, dailyLossBps: 0 } }));
+    expect(zero.changes.map((c) => c.field)).not.toContain("dailyLossBps");
+    // "more risk" never tightens: a daily loss above the step's cap is left alone
+    const wide = ok(propose(parse("be more aggressive"), { ...STATE, mandate: { ...MANDATE, dailyLossBps: 3000 } }));
+    expect(wide.changes.map((c) => c.field)).not.toContain("dailyLossBps");
+    expect(wide.changes.every((c) => c.looser)).toBe(true);
+    // when nothing would move, it says so instead of proposing nothing
+    const floor: Mandate = { ...MANDATE, dailyLossBps: 0, stopLossBps: 50, maxAssetBps: 0, minCashBps: 10_000 };
+    expect(propose(parse("be more careful"), { ...STATE, mandate: floor }).ok).toBe(false);
   });
 
   it("frequency: fewer trades halves the count and doubles the wait", () => {
@@ -136,6 +169,14 @@ describe("proposals", () => {
       const p = propose(parse(text), STATE);
       if (p.ok && (p.route.kind === "sign" || p.route.kind === "queue")) expect(invalid(p.route.mandate)).toBeNull();
     }
+  });
+
+  it("refuses a TWAP window outside the vault's bounds, 300 to 1,800 seconds (MandateRules.validate)", () => {
+    expect(invalid({ ...MANDATE, twapWindow: 299 })).toBe("twapWindow");
+    expect(invalid({ ...MANDATE, twapWindow: 300 })).toBeNull();
+    expect(invalid({ ...MANDATE, twapWindow: 1_800 })).toBeNull();
+    expect(invalid({ ...MANDATE, twapWindow: 1_801 })).toBe("twapWindow");
+    expect(invalid({ ...MANDATE, twapWindow: 3_600 })).toBe("twapWindow");
   });
 
   it("agrees with the vault's rule on which way each field loosens (MandateRules.looserField)", () => {

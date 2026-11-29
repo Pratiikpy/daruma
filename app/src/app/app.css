@@ -501,3 +501,7 @@ h1 {
     flex-direction: column;
   }
 }
+.phase.pending {
+  background: var(--dm-risk-tint);
+  color: var(--dm-risk);
+}

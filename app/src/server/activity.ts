@@ -22,7 +22,19 @@ const LOG_CHUNK = 5_000n;
 /** How far back the activity window reaches: the last day. */
 const WINDOW_S = 86_400;
 
-const PENDING_STATES = ["PLANNED", "SIGNED", "BROADCAST", "PENDING", "UNKNOWN"] as const;
+/** Every state of an intent that is sent or about to be and not yet settled (gateway `journal.ts`). */
+const PENDING_STATES = [
+  "PLANNED",
+  "VERIFIED",
+  "SIMULATED",
+  "NONCE_ASSIGNED",
+  "SIGNED",
+  "BROADCAST",
+  "PENDING",
+  "UNKNOWN",
+  "CANCELLING",
+  "CONFLICT",
+] as const;
 
 export interface ActivitySources {
   readonly client: PublicClient;

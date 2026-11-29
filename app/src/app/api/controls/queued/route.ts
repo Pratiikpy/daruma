@@ -21,6 +21,7 @@ export async function GET(req: Request): Promise<Response> {
         block: f.block,
         now: f.blockTime,
         owner: f.owner,
+        guardian: f.guardian,
         chainId: f.chainId,
         quoteDecimals: f.quoteDecimals,
         quoteSymbol: f.quoteSymbol,
