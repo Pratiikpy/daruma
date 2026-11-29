@@ -14,7 +14,7 @@ export interface NavItem {
 }
 
 export const SCREENS: readonly NavItem[] = [
-  { href: "/", name: { en: "Chat", ko: "대화" }, glyph: "◎" },
+  { href: "/chat", name: { en: "Chat", ko: "대화" }, glyph: "◎" },
   { href: "/desk", name: { en: "Desk", ko: "데스크" }, glyph: "▦" },
   { href: "/limits", name: { en: "Limits", ko: "한도" }, glyph: "◫" },
 ];
@@ -29,7 +29,7 @@ export function Nav({ lang, items = SCREENS }: { lang: Lang; items?: readonly Na
       </Link>
       <ul>
         {items.map((i) => {
-          const here = i.href === "/" ? path === "/" : path.startsWith(i.href);
+          const here = path.startsWith(i.href);
           return (
             <li key={i.href}>
               <Link

@@ -156,6 +156,10 @@ h1 {
   .meters {
     grid-template-columns: 1fr 1fr;
   }
+  /* the third figure (today) takes the full width rather than a narrow half below the two equity marks */
+  .equity > div:nth-child(3) {
+    grid-column: 1 / -1;
+  }
   .positions thead {
     display: none;
   }

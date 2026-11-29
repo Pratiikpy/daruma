@@ -85,8 +85,9 @@ const NEAR_BOTTOM_PX = 240;
  * `pageLang` is the page's own language: its headings stay in it. Each answer is in the language it was asked in, and the
  * place to type follows what is being typed.
  */
-export function Chat({ pageLang = "en" }: { pageLang?: Lang } = {}) {
-  const [text, setText] = useState("");
+export function Chat({ pageLang = "en", initial = "" }: { pageLang?: Lang; initial?: string } = {}) {
+  // a question chosen elsewhere arrives in the composer, to be read and sent by the visitor
+  const [text, setText] = useState(initial);
   const [turns, setTurns] = useState<readonly Turn[]>([]);
   const [queue, setQueue] = useState<readonly string[]>([]);
   const [running, setRunning] = useState<{ q: string; since: number } | null>(null);

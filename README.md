@@ -30,6 +30,15 @@ the agent and the app are not finished, so this README lists no result. Every cl
 - HSK Chain mainnet (chain id <!--f:chain-mainnet-->177<!--/f-->) and testnet (chain id <!--f:chain-testnet-->133<!--/f-->).
 - HSKSwap, a Uniswap V3 deployment, reached through its own SwapRouter02 and its official SDK packages.
 
+## Who can change a limit
+
+Only the owner's wallet. The chat reads what you mean and drafts a proposal, and neither the language model nor the
+agent can sign it. A tighter limit takes effect when the owner signs it. A looser one is queued in the vault and
+applies only after the vault's own delay, which is fixed when the vault is deployed and can be read on chain; the
+owner can cancel it until then. The agent's key can swap only through the vault's checks, tighten a limit, stop new
+buying and send its heartbeat. It cannot withdraw, loosen a limit, add a pool or change who owns the vault
+(`contracts/src/MandateVault.sol`).
+
 ## How claims are kept honest
 
 Every number in this README is wrapped in a marker and recomputed from its source by `scripts/claims-check.mts`. A

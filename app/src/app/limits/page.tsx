@@ -16,13 +16,19 @@ function wire<T>(v: T): Wire<T> {
 }
 
 export default async function LimitsPage() {
-  const { lang } = await readPrefs();
+  const { lang, theme } = await readPrefs();
   const l = live();
   const r = await readLimits(l.client, l.config.vault);
   const facts: Wire<LimitsFacts> | null = r.ok ? wire(r.facts) : r.last === null ? null : wire(r.last);
   return (
     <main className="shell limits">
-      <LimitsView lang={lang} facts={facts} error={r.ok ? null : r.error} serverNow={Math.floor(Date.now() / 1000)} />
+      <LimitsView
+        lang={lang}
+        theme={theme}
+        facts={facts}
+        error={r.ok ? null : r.error}
+        serverNow={Math.floor(Date.now() / 1000)}
+      />
     </main>
   );
 }

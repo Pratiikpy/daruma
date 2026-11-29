@@ -6,7 +6,7 @@
  */
 import { useRouter } from "next/navigation";
 import { mascotSvg } from "@daruma/brand";
-import type { Lang } from "../../lib/i18n";
+import type { Lang, Theme } from "../../lib/i18n";
 import { Feed } from "./Feed";
 import { Positions } from "./Positions";
 import { Risk } from "./Risk";
@@ -37,12 +37,14 @@ export function DeskView({
   error,
   serverNow,
   spreadStaleMs,
+  theme = "charm",
 }: {
   lang: Lang;
   facts: Facts | null;
   error: string | null;
   serverNow: number;
   spreadStaleMs: number;
+  theme?: Theme;
 }) {
   const router = useRouter();
   const refresh = () => router.refresh();
@@ -61,7 +63,7 @@ export function DeskView({
           className="page-mascot"
           aria-hidden="true"
           // the brand kit draws the mascot as SVG from fixed shapes; nothing in it comes from outside
-          dangerouslySetInnerHTML={{ __html: mascotSvg({ state, size: 64, lang, decorative: true }) }}
+          dangerouslySetInnerHTML={{ __html: mascotSvg({ state, size: 64, lang, theme, decorative: true }) }}
         />
         <div>
           <h1 className="dm-display">{T.title[lang]}</h1>

@@ -16,7 +16,7 @@ function wire<T>(v: T): Wire<T> {
 }
 
 export default async function DeskPage() {
-  const { lang } = await readPrefs();
+  const { lang, theme } = await readPrefs();
   const l = live();
   const r = await readDesk(l.client, l.config.vault);
   const facts: Wire<DeskFacts> | null = r.ok ? wire(r.facts) : r.last === null ? null : wire(r.last);
@@ -24,6 +24,7 @@ export default async function DeskPage() {
     <main className="shell limits desk">
       <DeskView
         lang={lang}
+        theme={theme}
         facts={facts}
         error={r.ok ? null : r.error}
         serverNow={Math.floor(Date.now() / 1000)}

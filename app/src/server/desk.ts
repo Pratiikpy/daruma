@@ -44,6 +44,8 @@ export interface CostTotals {
 }
 
 export interface SpreadView {
+  /** The chain the recorder read (it watches mainnet HSKSwap). */
+  readonly chainId?: number;
   readonly frame: string;
   readonly atMs: number;
   readonly block: number;
