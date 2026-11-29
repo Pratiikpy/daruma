@@ -76,6 +76,39 @@ const facts = (recordWhy: string | null): Facts =>
     pools: {},
   }) as unknown as Facts;
 
+describe("the arbitrage line", () => {
+  const render = (arb: SpreadView["arb"], lang: "en" | "ko" = "en") =>
+    renderToStaticMarkup(
+      <Spread view={{ ...view([]), arb }} why={null} lang={lang} nowMs={1_800_000_010_000} staleMs={180_000} />,
+    );
+  const base = { gasQuote: 11_996, gasUnits: 300_000, directions: 8, missing: [] };
+
+  it("shows the best route against its gas, and stands down when it does not clear the kernel's margin", () => {
+    const html = render({
+      ...base,
+      best: { buy: "HyperIndex", sell: "WoofSwap", asset: "0xB2", amountIn: 78_782, gross: 345 },
+    });
+    expect(html).toContain("best is buy on HyperIndex, sell on WoofSwap, 0.078782 USDT in for 0.000345 USDT back");
+    expect(html).toContain("against gas of 0.011996 USDT");
+    expect(html).toContain("so the agent stands down");
+  });
+
+  it("says the agent takes it only above gas plus half again", () => {
+    const at = (gross: number) => render({ ...base, best: { buy: "A", sell: "B", asset: "0x", amountIn: 1, gross } });
+    expect(at(17_994)).toContain("stands down");
+    expect(at(17_995)).toContain("the agent takes it");
+  });
+
+  it("says plainly when no route returns more than it takes, and when the frame could not price it", () => {
+    expect(render({ ...base, best: null })).toContain("none. No route between the 8 directions");
+    expect(render({ ...base, gasQuote: null, best: null, missing: ["gas"] })).toContain(
+      "not priced in this frame (gas)",
+    );
+    expect(render({ ...base, best: null }, "ko")).toContain("DEX 간 차익거래");
+    expect(render(null)).not.toContain('data-testid="arb"');
+  });
+});
+
 describe("the decisions feed's states", () => {
   it("says it could not load decisions, with Retry, when the record cannot be read or verified", () => {
     const html = renderToStaticMarkup(

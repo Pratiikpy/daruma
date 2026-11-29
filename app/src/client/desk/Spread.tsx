@@ -8,7 +8,7 @@
 import { spreadCommand } from "../../lib/commands";
 import { causeText, stateText } from "../../lib/desk/causes";
 import type { Lang } from "../../lib/i18n";
-import type { SpreadView } from "../../server/desk";
+import type { ArbView, SpreadView } from "../../server/desk";
 import { ASSET_OF, bi, round, timeUtc } from "./shared";
 
 const T = {
@@ -207,6 +207,7 @@ export function Spread({
               {view.skipped.map((x) => `${x.pool.slice(0, 8)}… (${x.why})`).join(", ")}
             </p>
           )}
+          <Arbitrage arb={view.arb ?? null} lang={lang} />
           <p className="dm-source">
             {lang === "en"
               ? "Reproduce any figure, in a copy of Daruma's repository: "
@@ -216,5 +217,45 @@ export function Spread({
         </>
       )}
     </section>
+  );
+}
+
+const GAS_MARGIN_BPS = 5_000;
+const usdt = (units: number): string =>
+  (units / 1e6).toLocaleString("en-US", { minimumFractionDigits: 6, maximumFractionDigits: 6 });
+
+/** The arbitrage the agent would take at this block (PRD T3): the best direction between two venues, against its gas. */
+function Arbitrage({ arb, lang }: { arb: ArbView | null; lang: Lang }) {
+  if (arb === null) return null;
+  const head = lang === "en" ? "Arbitrage across DEXs" : "DEX 간 차익거래";
+  if (arb.gasQuote === null || arb.missing.length > 0) {
+    return (
+      <p className="dm-source" data-testid="arb">
+        {head}: {lang === "en" ? "not priced in this frame" : "이 프레임에서 계산 안 됨"}
+        {arb.missing.length > 0 ? ` (${arb.missing.join(", ")})` : ""}
+      </p>
+    );
+  }
+  const gas = `${usdt(arb.gasQuote)} USDT`;
+  if (arb.best === null) {
+    return (
+      <p className="empty" data-testid="arb">
+        {head}:{" "}
+        {lang === "en"
+          ? `none. No route between the ${arb.directions} directions returns more than it takes; gas would be ${gas}.`
+          : `없음. ${arb.directions}개 방향 중 넣은 것보다 더 돌려주는 경로가 없습니다. 가스 ${gas}.`}
+      </p>
+    );
+  }
+  const b = arb.best;
+  // the kernel's edge gate: the profit must clear the gas by half again (kernel/arb.py, ArbPolicy.gas_margin_bps)
+  const pays = b.gross > arb.gasQuote + Math.floor((arb.gasQuote * GAS_MARGIN_BPS) / 10_000);
+  return (
+    <p className={pays ? "banner" : "empty"} data-testid="arb">
+      {head}:{" "}
+      {lang === "en"
+        ? `best is buy on ${b.buy}, sell on ${b.sell}, ${usdt(b.amountIn)} USDT in for ${usdt(b.gross)} USDT back above it, against gas of ${gas}. ${pays ? "It clears gas with the kernel's 50% margin: the agent takes it." : "It does not clear gas with the kernel's 50% margin, so the agent stands down."}`
+        : `최선은 ${b.buy}에서 매수, ${b.sell}에서 매도, ${usdt(b.amountIn)} USDT 투입에 ${usdt(b.gross)} USDT 이익, 가스 ${gas}. ${pays ? "커널의 50% 여유를 두고 가스를 넘으므로 에이전트가 실행합니다." : "커널의 50% 여유를 두고 가스를 넘지 못해 에이전트는 대기합니다."}`}
+    </p>
   );
 }

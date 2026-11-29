@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, get_args, get_origin, get_type_hints
 
 from daruma_core.hashing import canonical_json, content_hash
+from daruma_core.kernel.arb import ArbFacts, ArbPolicy, rule_arb
 from daruma_core.kernel.kernel import rule
 from daruma_core.kernel.types import Facts, Proposal, Ruling
 from daruma_core.ledger.chain import Entry, read_record
@@ -114,7 +115,17 @@ def replay(entries: list[Entry], since: str = "", until: str = "~", seq: int | N
     by_seq = {e.seq: e for e in entries}
     for e in entries:
         seq = e.seq
-        if e.kind != "ruling" or not (since <= e.at < until) or (only is not None and e.seq != only):
+        if not (since <= e.at < until) or (only is not None and e.seq != only):
+            continue
+        if e.kind == "arbRuling":
+            report.rulings += 1
+            why = _replay_arb(e, by_seq)
+            if why is None:
+                report.reproduced += 1
+            else:
+                report.differences.append({"seq": seq, **why})
+            continue
+        if e.kind != "ruling":
             continue
         report.rulings += 1
         recorded = e.body
@@ -138,6 +149,26 @@ def replay(entries: list[Entry], since: str = "", until: str = "~", seq: int | N
             continue
         report.reproduced += 1
     return report
+
+
+def _replay_arb(e: Entry, by_seq: dict[int, Entry]) -> dict[str, Any] | None:
+    """An arbitrage's ruling made again from the facts it names, under the policy it records; None when it matches."""
+    recorded = e.body
+    facts_entry = by_seq.get(int(recorded["facts"]))
+    if facts_entry is None or facts_entry.kind != "arbFacts":
+        return {"why": f"entry {recorded['facts']} is not an arbitrage's facts"}
+    if content_hash(facts_entry.body["facts"]) != facts_entry.body["factsHash"]:
+        return {"why": f"facts {facts_entry.seq} do not hash to their factsHash"}
+    try:
+        facts = _dataclass(ArbFacts, facts_entry.body["facts"])
+        policy = _dataclass(ArbPolicy, recorded["policy"])
+        again = rule_arb(facts, policy)
+    except (ReplayError, KeyError, TypeError, ValueError) as error:
+        return {"why": f"could not be ruled again: {error}"}
+    if canonical_json({"facts": facts_entry.seq, **again.plain()}) != canonical_json(recorded):
+        return {"why": "the arbitrage's ruling made again differs from the one recorded",
+                "recorded": recorded.get("rulingId"), "again": again.ruling_id}  # fmt: skip
+    return None
 
 
 def replay_directory(directory: Path, since: str = "", until: str = "~", seq: int | None = None) -> Report:

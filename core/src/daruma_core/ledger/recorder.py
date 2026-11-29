@@ -14,6 +14,7 @@ from typing import Any
 
 from daruma_core.hashing import content_hash
 from daruma_core.kernel.approval import Approval
+from daruma_core.kernel.arb import ArbFacts, ArbRuling, arb_facts_hash, arb_facts_plain
 from daruma_core.kernel.kernel import facts_plain
 from daruma_core.kernel.types import Facts, Ruling
 from daruma_core.ledger.anchors import Anchored
@@ -81,8 +82,28 @@ class Recorder:
              "bindingReason": r.binding_reason, "refused": not r.approved},
         )  # fmt: skip
 
+    def arb_facts(self, facts: ArbFacts) -> Entry:
+        """What an arbitrage's ruling read, whole, so it can be ruled again (AR4)."""
+        return self.ledger.append("arbFacts", {"factsHash": arb_facts_hash(facts), "facts": arb_facts_plain(facts)})
+
+    def arb_ruling(self, r: ArbRuling, facts_seq: int) -> Entry:
+        self._expect(facts_seq, "arbFacts", "factsHash", r.facts_hash)
+        return self.ledger.append("arbRuling", {"facts": facts_seq, **r.plain()})
+
+    def arb_result(self, *, intent_id: str, tx_hash: str, block_hash: str, amount_in: int, asset_amount: int,
+                   profit: int, approval_seq: int) -> Entry:  # fmt: skip
+        """An arbitrage as the chain shows it: its ``Arbitraged`` event, read from the receipt."""
+        if self.ledger.kind_of(approval_seq) != "approval":
+            raise RecordError(f"entry {approval_seq} is not an approval")
+        return self.ledger.append(
+            "arbResult",
+            {"intentId": intent_id, "txHash": tx_hash, "blockHash": block_hash, "amountIn": amount_in,
+             "assetAmount": asset_amount, "profit": profit, "approval": approval_seq},
+        )  # fmt: skip
+
     def approval(self, a: Approval, ruling_seq: int) -> Entry:
-        self._expect(ruling_seq, "ruling", "rulingId", a.ruling_id)
+        kind = self.ledger.kind_of(ruling_seq) if 0 <= ruling_seq < self.ledger.count() else ""
+        self._expect(ruling_seq, "arbRuling" if kind == "arbRuling" else "ruling", "rulingId", a.ruling_id)
         return self.ledger.append(
             "approval",
             {"approvalId": a.approval_id, "ruling": ruling_seq, "rulingId": a.ruling_id, "signer": a.signer,

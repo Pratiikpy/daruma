@@ -3,7 +3,9 @@
 For each pool: the price and tick from ``slot0``, the liquidity in range, the average tick over 300 and 450 seconds,
 and HSKSwap's QuoterV2 quotes at the agent's trade size in both directions. For each pool's asset, the other DEXs' pairs
 (``chain/v2.py``, PRD W4): reserves, fee, paused state and the output at the same trade size both ways, by each venue's
-own integer math. For each asset the venues quote: the fused
+own integer math. The arbitrage at that block: every direction between HSKSwap's pool and those pairs, sized exactly
+(``execution/arb.py``), with the gas an arbitrage costs priced in the quote token. For each asset the venues quote: the
+fused
 world price with every venue's raw answer and APRO's check (``reference/snapshot.py``, so a frame's world price
 recomputes from the frame itself). And the gas price. A source that cannot be read is recorded as missing with why;
 it never stops the frame.
@@ -19,6 +21,8 @@ from typing import Any
 from daruma_core.chain.quote import quote_exact_input
 from daruma_core.chain.reader import POOL_VIEWS, ChainError, Reverted, Rpc, call_view, mean_tick
 from daruma_core.chain.v2 import Pair, pairs_for
+from daruma_core.chain.v3 import read_pool
+from daruma_core.execution.arb import peak
 from daruma_core.hashing import content_hash
 from daruma_core.reference import snapshot, venues
 from daruma_core.reference.assets import WorldPool, world_pool
@@ -96,6 +100,40 @@ def venues_part(rpc: Rpc, chain_id: int, spec: PoolSpec, at: str, quote_decimals
     return out
 
 
+def arb_part(rpc: Rpc, chain_id: int, pools: tuple[PoolSpec, ...], at: str, gas_price_wei: int) -> dict[str, Any]:
+    """Every direction between each pool and the other DEXs' pairs for its asset, sized exactly, at block ``at``."""
+    from daruma_core.arbitrage.plan import venues_for
+    from daruma_core.arbitrage.run import ARB_GAS_UNITS, MAX_IN, wei_in_quote
+
+    directions: list[dict[str, Any]] = []
+    missing: dict[str, str] = {}
+    for spec in pools:
+        try:
+            pool = read_pool(rpc, spec.pool, at)
+            venues = venues_for(rpc, chain_id, pool, spec.asset, spec.quote, at)
+        except (ChainError, Reverted, ValueError) as error:
+            missing[spec.pool] = f"{type(error).__name__}: {error}"
+            continue
+        for a in venues:
+            for b in venues:
+                if a is b:
+                    continue
+                x, gross = peak(a.buy, b.sell, MAX_IN)
+                directions.append({"asset": spec.asset, "buy": a.name, "buyPool": a.pool, "sell": b.name,
+                                   "sellPool": b.pool, "amountIn": x, "gross": gross})  # fmt: skip
+    try:
+        gas_quote = wei_in_quote(rpc, chain_id, pools[0].pool, ARB_GAS_UNITS * gas_price_wei, at)
+    except (ChainError, Reverted, ValueError) as error:
+        missing["gas"] = f"{type(error).__name__}: {error}"
+        gas_quote = None
+    best = max(directions, key=lambda d: d["gross"], default=None)
+    out: dict[str, Any] = {"gasUnits": ARB_GAS_UNITS, "gasQuote": gas_quote, "directions": directions,
+                           "best": best if best is not None and best["gross"] > 0 else None}  # fmt: skip
+    if missing:
+        out["missing"] = missing
+    return out
+
+
 def reference_part(rpc: Rpc, at: str, now_ms: int, wp: WorldPool) -> dict[str, Any]:
     """The world price for the pool's asset: every venue's answer, the fusion, APRO's round."""
     if wp.asset is None or wp.form is None:
@@ -131,5 +169,6 @@ def build(rpc: Rpc, chain_id: int, pools: tuple[PoolSpec, ...] = MAINNET_POOLS) 
         frame["venues"].extend(venues_part(rpc, chain_id, spec, at, int(decimals)))
         if wp.asset is not None and wp.asset not in frame["references"]:
             frame["references"][wp.asset] = reference_part(rpc, at, now_ms, wp)
+    frame["arb"] = arb_part(rpc, chain_id, pools, at, frame["gasPriceWei"])
     frame["hash"] = content_hash(frame)
     return frame

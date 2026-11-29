@@ -351,6 +351,7 @@ describe("approvals the risk kernel mints", () => {
         "reveal",
         "settle",
         "swap",
+        "arb",
         "pauseEntries",
         "tighten",
         "stopOut",

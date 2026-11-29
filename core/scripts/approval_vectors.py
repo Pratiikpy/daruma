@@ -61,6 +61,20 @@ TERMS: list[dict[str, Any]] = [
             "decisionId": 0,
         },
     },
+    {
+        "kind": "arb",
+        "arb": {
+            # checksummed on purpose: both sides must lower-case every address field the same way
+            "asset": "0xB210D2120d57b758EE163cFfb43e73728c471Cf1",
+            "buy": {"kind": 1, "pool": "0xF8365695cCC4fCa53241d7d42bBDC3B2e7d43aE4"},
+            "buyFactory": "0x09eE9ECC6e2b458508e05Da7F90E324ae54620d2",
+            "sell": {"kind": 0, "pool": POOL},
+            "sellFactory": "0x0000000000000000000000000000000000000000",
+            "amountIn": 300_000,
+            "minProfit": 10**21 + 7,
+            "deadline": 1_900_000_060,
+        },
+    },
     {"kind": "pauseEntries", "reason": "0x" + "44" * 32},
     {"kind": "stopOut", "asset": "0xB210D2120d57b758EE163cFfb43e73728c471Cf1", "maxSliceIn": 10**21},
     {"kind": "checkpoint"},

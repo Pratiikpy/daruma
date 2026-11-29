@@ -54,6 +54,9 @@ const KINDS = new Set([
   "hypothesis",
   "verdict",
   "void",
+  "arbFacts",
+  "arbRuling",
+  "arbResult",
 ]);
 
 /**

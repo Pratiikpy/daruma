@@ -75,6 +75,30 @@ def spread_view(
         "rows": rows,
         "skipped": skipped,
         "registry": registry_state,
+        "arb": arb_view(frame.get("arb")),
+    }
+
+
+def arb_view(arb: Any) -> dict[str, Any] | None:
+    """The frame's arbitrage as the desk shows it: the best direction and the gas it must clear, as numbers."""
+    if not isinstance(arb, dict):
+        return None
+    best = arb.get("best")
+    gas = arb.get("gasQuote")
+    return {
+        "gasQuote": None if gas is None else int(gas),
+        "gasUnits": int(arb["gasUnits"]),
+        "directions": len(arb.get("directions", [])),
+        "best": None
+        if not isinstance(best, dict)
+        else {
+            "buy": best["buy"],
+            "sell": best["sell"],
+            "asset": best["asset"],
+            "amountIn": int(best["amountIn"]),
+            "gross": int(best["gross"]),
+        },
+        "missing": sorted(arb.get("missing", {})),
     }
 
 

@@ -119,6 +119,8 @@ export const HEX_FIELDS: ReadonlySet<string> = new Set([
   "agent",
   "pool",
   "asset",
+  "buyFactory",
+  "sellFactory",
   "commitHash",
   "executionHash",
   "salt",

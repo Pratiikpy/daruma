@@ -54,6 +54,22 @@ export interface SpreadView {
   readonly rows: readonly Record<string, unknown>[];
   readonly skipped: readonly { pool: string; why: string }[];
   readonly registry: { readonly verified: boolean; readonly why?: string; readonly entries?: number };
+  /** The best atomic arbitrage between HSKSwap and the other DEXs at the frame's block (AR4), quote units. */
+  readonly arb?: ArbView | null;
+}
+
+export interface ArbView {
+  readonly gasQuote: number | null;
+  readonly gasUnits: number;
+  readonly directions: number;
+  readonly best: {
+    readonly buy: string;
+    readonly sell: string;
+    readonly asset: string;
+    readonly amountIn: number;
+    readonly gross: number;
+  } | null;
+  readonly missing: readonly string[];
 }
 
 export interface DeskFacts {

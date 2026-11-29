@@ -129,112 +129,144 @@
   "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
   "chainId": 133,
   "request": {
-   "approvalId": "0x9fdc00bb682000fdb749b6733c7e72012a5278b87d2ea114d03829f090947be8",
+   "approvalId": "0x96163855c90f41ac106c4af687923f89ca8bbed96eb580b27f9473c09037c9eb",
    "terms": {
-    "kind": "pauseEntries",
-    "reason": "0x4444444444444444444444444444444444444444444444444444444444444444"
+    "kind": "arb",
+    "arb": {
+     "asset": "0xB210D2120d57b758EE163cFfb43e73728c471Cf1",
+     "buy": {
+      "kind": 1,
+      "pool": "0xF8365695cCC4fCa53241d7d42bBDC3B2e7d43aE4"
+     },
+     "buyFactory": "0x09eE9ECC6e2b458508e05Da7F90E324ae54620d2",
+     "sell": {
+      "kind": 0,
+      "pool": "0x4ff515761864e7838B0AdB8b5b2B8B7A068905dC"
+     },
+     "sellFactory": "0x0000000000000000000000000000000000000000",
+     "amountIn": "300000",
+     "minProfit": "1000000000000000000007",
+     "deadline": "1900000060"
+    }
    },
    "feeCeilingWei": "100000000000000006",
    "deadlineUnix": 1900000006
   },
   "vault": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
   "agent": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
-  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"133\",\"deadlineUnix\":\"1900000006\",\"feeCeilingWei\":\"100000000000000006\",\"terms\":{\"kind\":\"pauseEntries\",\"reason\":\"0x4444444444444444444444444444444444444444444444444444444444444444\"},\"vault\":\"0x5fbdb2315678afecb367f032d93f642f64180aa3\"}",
-  "approvalId": "0x9fdc00bb682000fdb749b6733c7e72012a5278b87d2ea114d03829f090947be8"
+  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"133\",\"deadlineUnix\":\"1900000006\",\"feeCeilingWei\":\"100000000000000006\",\"terms\":{\"arb\":{\"amountIn\":\"300000\",\"asset\":\"0xb210d2120d57b758ee163cffb43e73728c471cf1\",\"buy\":{\"kind\":\"1\",\"pool\":\"0xf8365695ccc4fca53241d7d42bbdc3b2e7d43ae4\"},\"buyFactory\":\"0x09ee9ecc6e2b458508e05da7f90e324ae54620d2\",\"deadline\":\"1900000060\",\"minProfit\":\"1000000000000000000007\",\"sell\":{\"kind\":\"0\",\"pool\":\"0x4ff515761864e7838b0adb8b5b2b8b7a068905dc\"},\"sellFactory\":\"0x0000000000000000000000000000000000000000\"},\"kind\":\"arb\"},\"vault\":\"0x5fbdb2315678afecb367f032d93f642f64180aa3\"}",
+  "approvalId": "0x96163855c90f41ac106c4af687923f89ca8bbed96eb580b27f9473c09037c9eb"
  },
  {
   "key": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
   "chainId": 177,
   "request": {
-   "approvalId": "0x0e8a26bb287998e8a88e6d227f7f3cb8658be8d23897e9ba9b4bf65dd405605a",
+   "approvalId": "0xf2e10724459dca2458f37e8fd4f42fcd7b731de6181f7518e31f72cc98a1a9a9",
    "terms": {
-    "kind": "stopOut",
-    "asset": "0xB210D2120d57b758EE163cFfb43e73728c471Cf1",
-    "maxSliceIn": "1000000000000000000000"
+    "kind": "pauseEntries",
+    "reason": "0x4444444444444444444444444444444444444444444444444444444444444444"
    },
    "feeCeilingWei": "100000000000000007",
    "deadlineUnix": 1900000007
   },
   "vault": "0xe7f1725e7734ce288f8367e1bb143e90bb3f0512",
   "agent": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
-  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"177\",\"deadlineUnix\":\"1900000007\",\"feeCeilingWei\":\"100000000000000007\",\"terms\":{\"asset\":\"0xb210d2120d57b758ee163cffb43e73728c471cf1\",\"kind\":\"stopOut\",\"maxSliceIn\":\"1000000000000000000000\"},\"vault\":\"0xe7f1725e7734ce288f8367e1bb143e90bb3f0512\"}",
-  "approvalId": "0x0e8a26bb287998e8a88e6d227f7f3cb8658be8d23897e9ba9b4bf65dd405605a"
+  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"177\",\"deadlineUnix\":\"1900000007\",\"feeCeilingWei\":\"100000000000000007\",\"terms\":{\"kind\":\"pauseEntries\",\"reason\":\"0x4444444444444444444444444444444444444444444444444444444444444444\"},\"vault\":\"0xe7f1725e7734ce288f8367e1bb143e90bb3f0512\"}",
+  "approvalId": "0xf2e10724459dca2458f37e8fd4f42fcd7b731de6181f7518e31f72cc98a1a9a9"
  },
  {
   "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
   "chainId": 133,
   "request": {
-   "approvalId": "0x4495abab2e41cc00fb1b518991572caab99b1e5fbb099cff72211d8b6b237a24",
+   "approvalId": "0x5787f1e801a9f32aaccf2b5dcf44e06e28317690749f4d1b14eee29542805378",
    "terms": {
-    "kind": "checkpoint"
+    "kind": "stopOut",
+    "asset": "0xB210D2120d57b758EE163cFfb43e73728c471Cf1",
+    "maxSliceIn": "1000000000000000000000"
    },
    "feeCeilingWei": "100000000000000008",
    "deadlineUnix": 1900000008
   },
   "vault": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
   "agent": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
-  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"133\",\"deadlineUnix\":\"1900000008\",\"feeCeilingWei\":\"100000000000000008\",\"terms\":{\"kind\":\"checkpoint\"},\"vault\":\"0x5fbdb2315678afecb367f032d93f642f64180aa3\"}",
-  "approvalId": "0x4495abab2e41cc00fb1b518991572caab99b1e5fbb099cff72211d8b6b237a24"
+  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"133\",\"deadlineUnix\":\"1900000008\",\"feeCeilingWei\":\"100000000000000008\",\"terms\":{\"asset\":\"0xb210d2120d57b758ee163cffb43e73728c471cf1\",\"kind\":\"stopOut\",\"maxSliceIn\":\"1000000000000000000000\"},\"vault\":\"0x5fbdb2315678afecb367f032d93f642f64180aa3\"}",
+  "approvalId": "0x5787f1e801a9f32aaccf2b5dcf44e06e28317690749f4d1b14eee29542805378"
  },
  {
   "key": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
   "chainId": 177,
   "request": {
-   "approvalId": "0x37235b6597371e5afbbfe0ee06d3d6a1ea76f6ca389f98b69d95ec27198ba0b5",
+   "approvalId": "0xf0464b0b8fbcceae7f9e38313be760c7dc901a4c890068d53eef37bc2788a43f",
    "terms": {
-    "kind": "refUpdate",
-    "pool": "0x4ff515761864e7838B0AdB8b5b2B8B7A068905dC",
-    "tick": -301524
+    "kind": "checkpoint"
    },
    "feeCeilingWei": "100000000000000009",
    "deadlineUnix": 1900000009
   },
   "vault": "0xe7f1725e7734ce288f8367e1bb143e90bb3f0512",
   "agent": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
-  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"177\",\"deadlineUnix\":\"1900000009\",\"feeCeilingWei\":\"100000000000000009\",\"terms\":{\"kind\":\"refUpdate\",\"pool\":\"0x4ff515761864e7838b0adb8b5b2b8b7a068905dc\",\"tick\":\"-301524\"},\"vault\":\"0xe7f1725e7734ce288f8367e1bb143e90bb3f0512\"}",
-  "approvalId": "0x37235b6597371e5afbbfe0ee06d3d6a1ea76f6ca389f98b69d95ec27198ba0b5"
+  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"177\",\"deadlineUnix\":\"1900000009\",\"feeCeilingWei\":\"100000000000000009\",\"terms\":{\"kind\":\"checkpoint\"},\"vault\":\"0xe7f1725e7734ce288f8367e1bb143e90bb3f0512\"}",
+  "approvalId": "0xf0464b0b8fbcceae7f9e38313be760c7dc901a4c890068d53eef37bc2788a43f"
  },
  {
   "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
   "chainId": 133,
   "request": {
-   "approvalId": "0x5b1e3e6db7221ba6941d48427373bd0222245bff3043eb5aafbeed000ee27115",
+   "approvalId": "0xddc4414dd7c6ed99748e359bce231a2160c849b202f0f1501adf7726a522966e",
    "terms": {
-    "kind": "settleUnrevealed",
-    "id": "4"
+    "kind": "refUpdate",
+    "pool": "0x4ff515761864e7838B0AdB8b5b2B8B7A068905dC",
+    "tick": -301524
    },
    "feeCeilingWei": "100000000000000010",
    "deadlineUnix": 1900000010
   },
   "vault": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
   "agent": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
-  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"133\",\"deadlineUnix\":\"1900000010\",\"feeCeilingWei\":\"100000000000000010\",\"terms\":{\"id\":\"4\",\"kind\":\"settleUnrevealed\"},\"vault\":\"0x5fbdb2315678afecb367f032d93f642f64180aa3\"}",
-  "approvalId": "0x5b1e3e6db7221ba6941d48427373bd0222245bff3043eb5aafbeed000ee27115"
+  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"133\",\"deadlineUnix\":\"1900000010\",\"feeCeilingWei\":\"100000000000000010\",\"terms\":{\"kind\":\"refUpdate\",\"pool\":\"0x4ff515761864e7838b0adb8b5b2b8b7a068905dc\",\"tick\":\"-301524\"},\"vault\":\"0x5fbdb2315678afecb367f032d93f642f64180aa3\"}",
+  "approvalId": "0xddc4414dd7c6ed99748e359bce231a2160c849b202f0f1501adf7726a522966e"
  },
  {
   "key": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
   "chainId": 177,
   "request": {
-   "approvalId": "0xdf6b52117ce9ef97c024cb1de01aec45868c5068892cce5dfc0edf162ba94289",
+   "approvalId": "0x0826fccb680ddfd306d8f79146cc5313f33fe979b5b7386e15c4436d90e0b3ff",
    "terms": {
-    "kind": "anchor",
-    "root": "0xC0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0",
-    "fromRecord": "0",
-    "toRecord": "41"
+    "kind": "settleUnrevealed",
+    "id": "4"
    },
    "feeCeilingWei": "100000000000000011",
    "deadlineUnix": 1900000011
   },
   "vault": "0xe7f1725e7734ce288f8367e1bb143e90bb3f0512",
   "agent": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
-  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"177\",\"deadlineUnix\":\"1900000011\",\"feeCeilingWei\":\"100000000000000011\",\"terms\":{\"fromRecord\":\"0\",\"kind\":\"anchor\",\"root\":\"0xc0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0\",\"toRecord\":\"41\"},\"vault\":\"0xe7f1725e7734ce288f8367e1bb143e90bb3f0512\"}",
-  "approvalId": "0xdf6b52117ce9ef97c024cb1de01aec45868c5068892cce5dfc0edf162ba94289"
+  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"177\",\"deadlineUnix\":\"1900000011\",\"feeCeilingWei\":\"100000000000000011\",\"terms\":{\"id\":\"4\",\"kind\":\"settleUnrevealed\"},\"vault\":\"0xe7f1725e7734ce288f8367e1bb143e90bb3f0512\"}",
+  "approvalId": "0x0826fccb680ddfd306d8f79146cc5313f33fe979b5b7386e15c4436d90e0b3ff"
  },
  {
   "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
   "chainId": 133,
   "request": {
-   "approvalId": "0x95fec6544d06cfaab55f5e21e1b904d160858205fb7f6f267803d77295c0b1a3",
+   "approvalId": "0xcf1fc9bd3eabfbf3ab809e821cd75251e602c7be5d0d785835460ddcfb9d71bd",
+   "terms": {
+    "kind": "anchor",
+    "root": "0xC0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0C0",
+    "fromRecord": "0",
+    "toRecord": "41"
+   },
+   "feeCeilingWei": "100000000000000012",
+   "deadlineUnix": 1900000012
+  },
+  "vault": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+  "agent": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"133\",\"deadlineUnix\":\"1900000012\",\"feeCeilingWei\":\"100000000000000012\",\"terms\":{\"fromRecord\":\"0\",\"kind\":\"anchor\",\"root\":\"0xc0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0\",\"toRecord\":\"41\"},\"vault\":\"0x5fbdb2315678afecb367f032d93f642f64180aa3\"}",
+  "approvalId": "0xcf1fc9bd3eabfbf3ab809e821cd75251e602c7be5d0d785835460ddcfb9d71bd"
+ },
+ {
+  "key": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+  "chainId": 177,
+  "request": {
+   "approvalId": "0x629d2c31d1768b2110c98a7d2ba8019d6227f08cadda90e6111d5eff16d2c16f",
    "terms": {
     "kind": "reveal",
     "id": "8",
@@ -249,19 +281,19 @@
     "salt": "0xEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE",
     "text": "0xAB\n looks like hex but is text"
    },
-   "feeCeilingWei": "100000000000000012",
-   "deadlineUnix": 1900000012
+   "feeCeilingWei": "100000000000000013",
+   "deadlineUnix": 1900000013
   },
-  "vault": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+  "vault": "0xe7f1725e7734ce288f8367e1bb143e90bb3f0512",
   "agent": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
-  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"133\",\"deadlineUnix\":\"1900000012\",\"feeCeilingWei\":\"100000000000000012\",\"terms\":{\"id\":\"8\",\"kind\":\"reveal\",\"note\":{\"above\":false,\"horizon\":\"3600\",\"levelTick\":\"-305400\",\"pool\":\"0x4ff515761864e7838b0adb8b5b2b8b7a068905dc\",\"probBps\":\"5500\",\"trade\":true},\"salt\":\"0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"text\":\"0xAB\\n looks like hex but is text\"},\"vault\":\"0x5fbdb2315678afecb367f032d93f642f64180aa3\"}",
-  "approvalId": "0x95fec6544d06cfaab55f5e21e1b904d160858205fb7f6f267803d77295c0b1a3"
+  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"177\",\"deadlineUnix\":\"1900000013\",\"feeCeilingWei\":\"100000000000000013\",\"terms\":{\"id\":\"8\",\"kind\":\"reveal\",\"note\":{\"above\":false,\"horizon\":\"3600\",\"levelTick\":\"-305400\",\"pool\":\"0x4ff515761864e7838b0adb8b5b2b8b7a068905dc\",\"probBps\":\"5500\",\"trade\":true},\"salt\":\"0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"text\":\"0xAB\\n looks like hex but is text\"},\"vault\":\"0xe7f1725e7734ce288f8367e1bb143e90bb3f0512\"}",
+  "approvalId": "0x629d2c31d1768b2110c98a7d2ba8019d6227f08cadda90e6111d5eff16d2c16f"
  },
  {
-  "key": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
-  "chainId": 177,
+  "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "chainId": 133,
   "request": {
-   "approvalId": "0xe2096ca9623d067ba12c0cf85c609ab9863ab9d2795132f68ea8da5eff12de62",
+   "approvalId": "0x6bf5165725ec5374e8d8706bcab00607bee328fe5294b72e2fd76d56cf0c531c",
    "terms": {
     "kind": "tighten",
     "mandate": {
@@ -290,12 +322,12 @@
      "closeOnHalt": true
     }
    },
-   "feeCeilingWei": "100000000000000013",
-   "deadlineUnix": 1900000013
+   "feeCeilingWei": "100000000000000014",
+   "deadlineUnix": 1900000014
   },
-  "vault": "0xe7f1725e7734ce288f8367e1bb143e90bb3f0512",
+  "vault": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
   "agent": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
-  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"177\",\"deadlineUnix\":\"1900000013\",\"feeCeilingWei\":\"100000000000000013\",\"terms\":{\"kind\":\"tighten\",\"mandate\":{\"closeOnHalt\":true,\"cooldown\":\"600\",\"dailyCostQuote\":\"2000000\",\"dailyLossBps\":\"500\",\"dailyNotionalQuote\":\"100000000\",\"exitSlipBps\":\"100\",\"expiry\":\"1902592000\",\"heartbeatTimeout\":\"7200\",\"maxAssetBps\":\"6000\",\"maxHolding\":\"0\",\"maxImpactBps\":\"100\",\"maxRefDevBps\":\"300\",\"maxSlippageBps\":\"100\",\"maxSpotTwapBps\":\"150\",\"maxTradeQuote\":\"20000000\",\"maxTradesPerDay\":\"4\",\"minCashBps\":\"3000\",\"minTradeProbBps\":\"5500\",\"stopLossBps\":\"500\",\"takeProfitBps\":\"0\",\"trailingBps\":\"0\",\"twapWindow\":\"1800\",\"version\":\"2\"}},\"vault\":\"0xe7f1725e7734ce288f8367e1bb143e90bb3f0512\"}",
-  "approvalId": "0xe2096ca9623d067ba12c0cf85c609ab9863ab9d2795132f68ea8da5eff12de62"
+  "body": "{\"agent\":\"0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc\",\"chainId\":\"133\",\"deadlineUnix\":\"1900000014\",\"feeCeilingWei\":\"100000000000000014\",\"terms\":{\"kind\":\"tighten\",\"mandate\":{\"closeOnHalt\":true,\"cooldown\":\"600\",\"dailyCostQuote\":\"2000000\",\"dailyLossBps\":\"500\",\"dailyNotionalQuote\":\"100000000\",\"exitSlipBps\":\"100\",\"expiry\":\"1902592000\",\"heartbeatTimeout\":\"7200\",\"maxAssetBps\":\"6000\",\"maxHolding\":\"0\",\"maxImpactBps\":\"100\",\"maxRefDevBps\":\"300\",\"maxSlippageBps\":\"100\",\"maxSpotTwapBps\":\"150\",\"maxTradeQuote\":\"20000000\",\"maxTradesPerDay\":\"4\",\"minCashBps\":\"3000\",\"minTradeProbBps\":\"5500\",\"stopLossBps\":\"500\",\"takeProfitBps\":\"0\",\"trailingBps\":\"0\",\"twapWindow\":\"1800\",\"version\":\"2\"}},\"vault\":\"0x5fbdb2315678afecb367f032d93f642f64180aa3\"}",
+  "approvalId": "0x6bf5165725ec5374e8d8706bcab00607bee328fe5294b72e2fd76d56cf0c531c"
  }
 ]
