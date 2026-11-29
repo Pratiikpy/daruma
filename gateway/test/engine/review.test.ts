@@ -104,8 +104,14 @@ describe("the engine review's findings", () => {
     const id = heartbeat(p, "race");
     await p.engine.tick(); // PLANNED -> VERIFIED
     expect(p.journal.intent(id)?.state).toBe("VERIFIED");
-    // the pass reads the intent as VERIFIED, then waits on eth_call; the cancel arrives meanwhile
-    chain.rules.push({ method: "eth_call", action: "hook", times: 1, hook: () => void p.engine.requestCancel(id) });
+    // the pass reads the intent as VERIFIED, then waits on the pre-send simulation (eth_simulateV1, PRD P7); the cancel
+    // arrives meanwhile
+    chain.rules.push({
+      method: "eth_simulateV1",
+      action: "hook",
+      times: 1,
+      hook: () => void p.engine.requestCancel(id),
+    });
     await p.engine.tick();
     chain.rules.length = 0;
     expect(p.journal.intent(id)?.state).toBe("REJECTED");

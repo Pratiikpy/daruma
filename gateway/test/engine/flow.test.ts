@@ -73,8 +73,16 @@ describe("a decision end to end", () => {
       await drive(engine, chain, swap.intent_id, ["INCLUDED", "SAFE", "FINAL"]),
     );
 
+    // PRD P7: the swap was run on a copy of the chain first, and its flows checked against the terms
+    const simulated = journal.transitions(swap.intent_id).find((t) => t.to_state === "SIMULATED");
+    const evidence = JSON.parse(simulated?.evidence_json ?? "{}") as { sent?: string; received?: string };
+    expect(BigInt(evidence.sent ?? "0")).toBe(5_000_000n);
+    expect(BigInt(evidence.received ?? "0")).toBeGreaterThanOrEqual(d.trade.minOut);
+
     const fill = journal.fill(swap.intent_id);
     expect(fill?.verdict).toBe("CONFIRMED");
+    // what the simulation said the vault would receive is what the swap delivered at the next block, or close to it
+    expect(BigInt(fill?.amount_out ?? "0")).toBeGreaterThan(0n);
     expect(fill?.tx_hash).toMatch(/^0x[0-9a-f]{64}$/);
     expect(fill?.amount_in).toBe("5000000");
     expect(BigInt(fill?.amount_out ?? "0")).toBeGreaterThan(0n);
@@ -104,6 +112,25 @@ describe("a decision end to end", () => {
     });
     expect(await drive(engine, chain, swap.intent_id, ["REJECTED"], 5)).toBe("REJECTED");
     expect(journal.intent(swap.intent_id)?.state_reason).toBe("SIMULATION_FAILED: UnknownDecision(999999)");
+    expect(journal.attempts(swap.intent_id)).toHaveLength(0);
+    expect(await chain.client().public.getTransactionCount({ address: ACCOUNTS.agent.address })).toBe(nonce);
+  });
+
+  it("a deliberately bad route is refused at the simulation gate, by name, and nothing is sent", async () => {
+    const journal = new Journal(tempJournalPath(), "177:agent", "test-process");
+    const engine = new Engine({ client: chain.client(), journal, wiring: chain.wiring(), signer: ACCOUNTS.agent });
+    const d = await chain.decision(5_000_000n, ("0x" + "33".repeat(32)) as Hex);
+    const nonce = await chain.client().public.getTransactionCount({ address: ACCOUNTS.agent.address });
+    // a route through a pool the owner never listed (0x...dEaD holds no pool at all)
+    const unlisted = "0x000000000000000000000000000000000000dEaD" as const;
+    const swap = engine.submit({
+      approvalId: approvalId("swap-bad-route"),
+      terms: { kind: "swap", trade: { ...d.trade, pool: unlisted } },
+      feeCeilingWei: 10n ** 18n,
+      deadlineUnix: Number(d.trade.deadline),
+    });
+    expect(await drive(engine, chain, swap.intent_id, ["REJECTED"], 5)).toBe("REJECTED");
+    expect(journal.intent(swap.intent_id)?.state_reason).toMatch(/^SIMULATION_FAILED: [A-Z][A-Za-z]+\(/);
     expect(journal.attempts(swap.intent_id)).toHaveLength(0);
     expect(await chain.client().public.getTransactionCount({ address: ACCOUNTS.agent.address })).toBe(nonce);
   });

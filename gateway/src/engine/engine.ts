@@ -34,6 +34,7 @@ import {
   type Fees,
 } from "./fees.js";
 import { hasFill, reconcileFill } from "./fills.js";
+import { expectationFor, judgeSimulation, rpcSimulator, type Simulator, type VaultView } from "./preflight.js";
 import {
   StaleStateError,
   TERMINAL,
@@ -388,25 +389,66 @@ export class Engine {
     this.d.journal.transition(i.intent_id, "PLANNED", "VERIFIED", "terms match the call");
   }
 
+  /** The node's simulation of a call, with every token and HSK transfer traced (PRD P7, `preflight.ts`). */
+  private simulator(): Simulator {
+    return rpcSimulator((method, params) =>
+      this.d.client.public.request({ method: method as "eth_call", params: params as never }),
+    );
+  }
+
+  private vaultView(block: bigint): VaultView {
+    const v = { address: this.d.wiring.vault, abi: mandateVaultAbi, blockNumber: block } as const;
+    const pub = this.d.client.public;
+    return {
+      quote: () => pub.readContract({ ...v, functionName: "QUOTE" }),
+      assetOf: async (pool) => (await pub.readContract({ ...v, functionName: "pools", args: [pool] })).asset,
+      poolOf: (asset) => pub.readContract({ ...v, functionName: "poolOfAsset", args: [asset] }),
+    };
+  }
+
   private async simulate(i: IntentRow, ctx: PassContext): Promise<void> {
     if (this.expired(i, ctx)) return;
     try {
-      await this.d.client.public.call({
-        account: this.d.wiring.agent,
-        to: i.to_addr as Address,
-        data: i.data as Hex,
-        blockNumber: ctx.head.number,
-      });
+      const call = { from: this.d.wiring.agent, to: i.to_addr as Address, data: i.data as Hex };
+      // the whole call run on a copy of the chain at the head; its effect on the vault's money is checked, not only
+      // that it does not revert
+      const sim = await this.simulator().simulate(call, ctx.head.number);
+      if (sim.status !== "0x1") {
+        // decoded by the contracts' own error names, as a failed eth_call would be
+        const data = sim.error?.data ?? (sim.returnData !== "0x" ? sim.returnData : undefined);
+        const reason = revertReason({ data, message: sim.error?.message ?? "execution reverted" }) ?? "reverted";
+        this.d.journal.transition(i.intent_id, "VERIFIED", "REJECTED", `SIMULATION_FAILED: ${reason}`, {
+          block: ctx.head.number,
+        });
+        return;
+      }
+      const expect = await expectationFor(termsFromJson(i.terms_json), this.vaultView(ctx.head.number));
+      const verdict = judgeSimulation(sim, this.d.wiring.vault, expect);
+      if (!verdict.ok) {
+        this.d.journal.transition(i.intent_id, "VERIFIED", "REJECTED", `SIMULATION_FAILED: ${verdict.reason}`, {
+          block: ctx.head.number,
+        });
+        return;
+      }
       const gas = await this.d.client.public.estimateGas({
         account: this.d.wiring.agent,
         to: i.to_addr as Address,
         data: i.data as Hex,
         blockNumber: ctx.head.number,
       });
-      this.d.journal.transition(i.intent_id, "VERIFIED", "SIMULATED", "eth_call succeeded at the head", {
-        block: ctx.head.number,
-        gas,
-      });
+      this.d.journal.transition(
+        i.intent_id,
+        "VERIFIED",
+        "SIMULATED",
+        "simulated at the head; the vault's flows are as the terms say",
+        {
+          block: ctx.head.number,
+          gas,
+          simulatedGas: verdict.gasUsed,
+          sent: verdict.sent,
+          received: verdict.received,
+        },
+      );
     } catch (error) {
       const reason = revertReason(error);
       if (reason === null) throw error; // a transport failure: try again next pass
