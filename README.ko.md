@@ -52,6 +52,10 @@ HSK Chain Horizon Hackathon 서울의 AI 에이전트 트레이딩 트랙 출품
 - Foundry 테스트 라이브러리 forge-std (MIT 또는 Apache-2.0 라이선스), 서브모듈로 고정해 사용합니다.
 - Uniswap v4-core, 릴리스 <!--f:v4core-version-->4.0.0<!--/f-->을 서브모듈로 고정해 사용합니다. MIT 라이선스인 `TickMath`와
   `FullMath` 라이브러리(그리고 이들이 가져오는 두 보조 파일)만 금고의 가격 계산에 씁니다.
+- Uniswap의 v3-sdk(MIT 라이선스): 틱·가격·스왑 단계 계산과 스왑 루프를 코어에서 Python으로 옮겨, HSKSwap 풀에 대한
+  차익 거래 규모를 정확히 계산합니다. HSKSwap 자체 견적기와 단위까지 대조했습니다.
+- 차익 거래 규모 계산은 저자 자신의 트레이딩 연구에 있는 실행 가능 차익 탐색을 상수곱 풀과 집중 유동성 풀에 맞게
+  다시 만든 것입니다.
 - HSKSwap의 공식 SDK 패키지를 수정 없이 게이트웨이의 의존성으로 씁니다. `@hskswap/sdk-core`(MIT)와
   `@hskswap/smart-order-router`(GPL)이며, 후자는 모든 견적의 두 번째 의견입니다.
 - 보호 장치(쿨다운, 손절 감시, 최대 손실폭, 저수익 잠금)는 freqtrade(GPL 라이선스)에서 시험 시나리오와 함께 옮겨 와

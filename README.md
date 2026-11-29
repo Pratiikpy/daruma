@@ -54,6 +54,11 @@ Daruma is built on work by others, used with permission:
 - Uniswap v4-core, pinned as a submodule at its release <!--f:v4core-version-->4.0.0<!--/f-->: only its `TickMath` and
   `FullMath` libraries (and the two helpers they import), which carry the MIT licence, are used, for the price
   arithmetic in the vault.
+- Uniswap's v3-sdk (MIT licence): its swap math (tick, price and swap-step arithmetic and the swap loop) is ported to
+  Python in the core, so an arbitrage can be sized against HSKSwap's pools exactly; checked to the unit against
+  HSKSwap's own quoter.
+- The arbitrage sizing follows the executable-arbitrage walk from the author's own trading research, rebuilt for
+  constant-product and concentrated-liquidity pools.
 - HSKSwap's official SDK packages, used unmodified as dependencies of the gateway: `@hskswap/sdk-core` (MIT) and
   `@hskswap/smart-order-router` (GPL), the second opinion on every quote.
 - The protections (cooldown, stop-loss guard, maximum drawdown and low-profit locks) are ported from freqtrade

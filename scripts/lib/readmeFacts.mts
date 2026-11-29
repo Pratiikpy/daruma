@@ -25,6 +25,7 @@ export const NAMES_WITH_DIGITS = [
   "Multicall3",
   "Apache-2.0",
   "v4-core",
+  "v3-sdk",
 ];
 
 /** Every marked fact, in order of appearance. */
