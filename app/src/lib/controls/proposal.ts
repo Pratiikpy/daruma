@@ -14,7 +14,7 @@
  */
 import { formatUnits } from "../card";
 import { invalid, looserFields, type Field, type Mandate } from "./mandate";
-import type { Intent, Quantity, Setting } from "./parse";
+import type { Intent, Quantity, Request, Setting } from "./parse";
 
 export interface AssetState {
   readonly symbol: string;
@@ -332,47 +332,129 @@ const SETTING_TITLES: Readonly<Record<Setting, Bilingual>> = {
   minCash: bi("Cash kept", "현금 유지"),
 };
 
+/** What one setting asks of the limits: the fields it sets, its title and its notes, or why it sets nothing. */
+type MandatePart =
+  | { readonly ok: true; readonly patch: Partial<Mandate>; readonly title: Bilingual; readonly notes: Bilingual[] }
+  | { readonly ok: false; readonly reason: Bilingual };
+
+function mandatePart(intent: Extract<Intent, { kind: "set" | "scale" }>, v: VaultState): MandatePart {
+  if (intent.kind === "set") {
+    const r = valueFor(intent.setting, intent.value, v);
+    if ("en" in r) return { ok: false, reason: r };
+    const field = FIELD_OF[intent.setting];
+    return {
+      ok: true,
+      patch: { [field]: r.value } as Partial<Mandate>,
+      title: SETTING_TITLES[intent.setting],
+      notes: r.note ? [r.note] : [],
+    };
+  }
+  // a step in one direction keeps only the fields it moves that way: "more careful" never loosens a limit that is
+  // already tighter than the step (a daily loss of 0.3% is not raised to 0.5%), and "more risk" never tightens one
+  const raw = SCALES[intent.control][intent.direction](v.mandate);
+  const candidate: Mandate = { ...v.mandate, ...raw };
+  const loose = new Set(looserFields(candidate, v.mandate));
+  const patch = Object.fromEntries(
+    (Object.entries(raw) as [Field, unknown][]).filter(([f]) =>
+      intent.direction === "tighter" ? !loose.has(f) : loose.has(f),
+    ),
+  ) as Partial<Mandate>;
+  if (Object.keys(patch).every((f) => patch[f as Field] === v.mandate[f as Field])) {
+    return {
+      ok: false,
+      reason: bi(
+        intent.direction === "tighter"
+          ? "Your limits are already at least as careful as this step would set; say a number to go further."
+          : "Your limits are already at least as loose as this step would set; say a number to go further.",
+        intent.direction === "tighter"
+          ? "한도가 이미 이 단계만큼 신중합니다. 더 하려면 숫자로 말해 주세요."
+          : "한도가 이미 이 단계만큼 느슨합니다. 더 하려면 숫자로 말해 주세요.",
+      ),
+    };
+  }
+  return {
+    ok: true,
+    patch,
+    title: SCALE_TITLES[intent.control][intent.direction],
+    notes: [
+      bi(
+        "These are suggested numbers; change any of them before you approve.",
+        "제안된 숫자입니다. 승인 전에 얼마든지 바꿀 수 있습니다.",
+      ),
+    ],
+  };
+}
+
+const isMandate = (i: Intent): i is Extract<Intent, { kind: "set" | "scale" }> =>
+  i.kind === "set" || i.kind === "scale";
+
+/**
+ * Every request in one message against the vault now, in the order said (Z7a). Every change to the limits goes into
+ * one card, so it is one signature or one queued transaction and the vault's nonce is used once; each asset stop or
+ * start, and a pause, is its own card, because the vault takes each as its own call. A request that cannot be done is
+ * a reason in its place, never dropped. Two values for the same limit are not guessed between: the second is refused.
+ */
+export function proposeAll(requests: readonly Request[], v: VaultState): Proposal[] {
+  if (requests.length === 1) return [propose(requests[0]?.intent ?? { kind: "unknown" }, v)];
+  const out: (Proposal | "limits")[] = [];
+  const patch: Partial<Record<Field, unknown>> = {};
+  const titles: Bilingual[] = [];
+  const notes: Bilingual[] = [];
+  for (const { text, intent } of requests) {
+    if (intent.kind === "unknown") {
+      out.push(
+        fail(
+          `I did not read “${text}” as a setting, so nothing is proposed for it.`,
+          `“${text}”는 설정으로 읽지 못해 이 부분은 제안하지 않았습니다.`,
+        ),
+      );
+      continue;
+    }
+    if (!isMandate(intent)) {
+      out.push(propose(intent, v));
+      continue;
+    }
+    const part = mandatePart(intent, v);
+    if (!part.ok) {
+      out.push({ ok: false, reason: part.reason });
+      continue;
+    }
+    const clash = (Object.entries(part.patch) as [Field, unknown][]).find(
+      ([f, value]) => f in patch && patch[f] !== value,
+    );
+    if (clash !== undefined) {
+      out.push(
+        fail(
+          `You asked for two different values of ${part.title.en.toLowerCase()} in one message; say the one you want.`,
+          `한 메시지에서 ${part.title.ko} 값을 두 가지로 말했습니다. 원하는 하나를 말해 주세요.`,
+        ),
+      );
+      continue;
+    }
+    Object.assign(patch, part.patch);
+    titles.push(part.title);
+    part.notes.forEach((n) => notes.push(n));
+    if (!out.includes("limits")) out.push("limits");
+  }
+  const limits =
+    titles.length === 0
+      ? null
+      : mandateProposal(
+          v,
+          patch as Partial<Mandate>,
+          bi(titles.map((t) => t.en).join(" · "), titles.map((t) => t.ko).join(" · ")),
+          notes,
+        );
+  return out.map((x) => (x === "limits" ? (limits ?? fail("Nothing to change.", "바꿀 것이 없습니다.")) : x));
+}
+
 /** One intent against the vault now: a proposal card, or the plain reason there is none. */
 export function propose(intent: Intent, v: VaultState): Proposal {
   switch (intent.kind) {
-    case "set": {
-      const r = valueFor(intent.setting, intent.value, v);
-      if ("en" in r) return { ok: false, reason: r };
-      const field = FIELD_OF[intent.setting];
-      return mandateProposal(
-        v,
-        { [field]: r.value } as Partial<Mandate>,
-        SETTING_TITLES[intent.setting],
-        r.note ? [r.note] : [],
-      );
-    }
+    case "set":
     case "scale": {
-      // a step in one direction keeps only the fields it moves that way: "more careful" never loosens a limit that is
-      // already tighter than the step (a daily loss of 0.3% is not raised to 0.5%), and "more risk" never tightens one
-      const raw = SCALES[intent.control][intent.direction](v.mandate);
-      const candidate: Mandate = { ...v.mandate, ...raw };
-      const loose = new Set(looserFields(candidate, v.mandate));
-      const patch = Object.fromEntries(
-        (Object.entries(raw) as [Field, unknown][]).filter(([f]) =>
-          intent.direction === "tighter" ? !loose.has(f) : loose.has(f),
-        ),
-      ) as Partial<Mandate>;
-      if (Object.keys(patch).every((f) => patch[f as Field] === v.mandate[f as Field])) {
-        return fail(
-          intent.direction === "tighter"
-            ? "Your limits are already at least as careful as this step would set; say a number to go further."
-            : "Your limits are already at least as loose as this step would set; say a number to go further.",
-          intent.direction === "tighter"
-            ? "한도가 이미 이 단계만큼 신중합니다. 더 하려면 숫자로 말해 주세요."
-            : "한도가 이미 이 단계만큼 느슨합니다. 더 하려면 숫자로 말해 주세요.",
-        );
-      }
-      return mandateProposal(v, patch, SCALE_TITLES[intent.control][intent.direction], [
-        bi(
-          "These are suggested numbers; change any of them before you approve.",
-          "제안된 숫자입니다. 승인 전에 얼마든지 바꿀 수 있습니다.",
-        ),
-      ]);
+      const part = mandatePart(intent, v);
+      return part.ok ? mandateProposal(v, part.patch, part.title, part.notes) : { ok: false, reason: part.reason };
     }
     case "asset": {
       const a = v.assets.find((x) => x.symbol.toUpperCase() === intent.symbol);

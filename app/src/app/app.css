@@ -327,8 +327,41 @@ h1 {
   .actions button {
     flex: 1 1 100%;
   }
+  /* each change its own block: the setting's whole name on a line, then now and after side by side, each labelled */
+  .changes thead {
+    display: none;
+  }
+  .changes tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--dm-space-1) var(--dm-space-3);
+    padding: var(--dm-space-2) 0;
+    border-bottom: 1px solid var(--dm-line);
+  }
+  .changes th,
+  .changes td,
+  .changes td + td {
+    padding: 0;
+    border: 0;
+  }
+  .changes th[scope="row"] {
+    grid-column: 1 / -1;
+  }
+  .changes td,
+  .changes td.r {
+    text-align: left;
+    align-self: end;
+    min-width: 0;
+  }
+  .changes td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: var(--dm-text-xs);
+    color: var(--dm-muted);
+  }
   .changes .edit {
-    width: 7.5em;
+    width: 100%;
+    box-sizing: border-box;
   }
 }
 .seal {

@@ -8,7 +8,7 @@
  * code computes (`harvest/own-argus-bitget.md` 3.1) is why no figure here comes from anywhere but a tool result.
  */
 import { priceAtTick, type CardFacts, type LiveCard } from "../card";
-import { parse as parseSetting } from "../controls/parse";
+import { parseAll } from "../controls/parse";
 import type { Bilingual, VaultState } from "../controls/proposal";
 import { LABEL, show } from "../controls/fields";
 import { Figures } from "./figures";
@@ -58,11 +58,14 @@ export function route(text: string): AnswerKind {
   const t = text.normalize("NFKC").trim();
   if (t.length === 0 || t.length > 280) return "unknown";
   if (/\?|\b(what|how|which|are|is|show|list|tell)\b|뭐|어떻|얼마|보여|알려|인가|나요|니\??$/i.test(t) === false) {
-    if (parseSetting(t).kind !== "unknown") return "setting";
+    if (isSetting(t)) return "setting";
   }
   for (const [kind, re] of RULES) if (re.test(t)) return kind;
-  return parseSetting(t).kind !== "unknown" ? "setting" : "unknown";
+  return isSetting(t) ? "setting" : "unknown";
 }
+
+/** A message is a setting when any request in it reads as one (Z7a): the rest is said, not dropped, by the card. */
+const isSetting = (t: string): boolean => parseAll(t).some((r) => r.intent.kind !== "unknown");
 
 const bi = (en: string, ko: string): Bilingual => ({ en, ko });
 const SIGN = (v: bigint) =>

@@ -1,6 +1,6 @@
 // The gateway's state for one network: the chain client, readiness, the pools to consider (configured and
 // discovered), a token cache keyed by address and code hash, and the router. The HTTP layer reads only this.
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getAddress, keccak256, type Address } from "viem";
@@ -143,7 +143,11 @@ export class Gateway {
 
   /** One engine's loop: one pass a block. Each pass's failure is recorded by the engine, never thrown here. */
   private startOne(e: EngineOptions, kinds: ReadonlySet<string>): Engine {
-    this.locks.push(takeKeyLock(this.net.chainId, e.signer.address));
+    const lock = takeKeyLock(this.net.chainId, e.signer.address);
+    this.locks.push(lock);
+    const renew = setInterval(() => renewKeyLock(lock), KEY_LOCK_RENEW_MS);
+    renew.unref();
+    this.timers.push(renew);
     const journal = new Journal(e.journalPath, `${this.net.chainId}:${e.signer.address}`, e.owner);
     const engine = new Engine({
       client: this.client,
@@ -271,12 +275,23 @@ export class Gateway {
   }
 }
 
+/** The engine renews its key lock this often; a lock not renewed for `KEY_LOCK_TTL_MS` has no live holder. */
+export const KEY_LOCK_RENEW_MS = 5_000;
+export const KEY_LOCK_TTL_MS = 30_000;
+
 /**
  * One engine per key on this machine, whatever journal file it was given: a lock file named by chain and key, holding
- * the process id. A lock left by a process that is gone is taken over.
+ * the process id, which the holder renews (its modification time) every `KEY_LOCK_RENEW_MS`. A lock is taken over when
+ * its process is gone or when it has not been renewed for `KEY_LOCK_TTL_MS`: a process killed without a clean stop
+ * leaves its file behind, and the system may give its id to another program, so the id alone never keeps a lock.
  */
-export function takeKeyLock(chainId: number, agent: string): string {
-  const path = join(tmpdir(), `daruma-engine-${chainId}-${agent.toLowerCase()}.lock`);
+export function takeKeyLock(
+  chainId: number,
+  agent: string,
+  opts: { readonly dir?: string; readonly ttlMs?: number; readonly now?: () => number } = {},
+): string {
+  const path = join(opts.dir ?? tmpdir(), `daruma-engine-${chainId}-${agent.toLowerCase()}.lock`);
+  const now = opts.now ?? Date.now;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       writeFileSync(path, String(process.pid), { flag: "wx" });
@@ -284,13 +299,26 @@ export function takeKeyLock(chainId: number, agent: string): string {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       const holder = Number(readFileSync(path, "utf8"));
-      if (Number.isInteger(holder) && holder > 0 && alive(holder)) {
+      const fresh = now() - statSync(path).mtimeMs <= (opts.ttlMs ?? KEY_LOCK_TTL_MS);
+      if (Number.isInteger(holder) && holder > 0 && holder !== process.pid && alive(holder) && fresh) {
         throw new Error(`LEASE_NOT_HELD: process ${holder} already runs the engine for this key`);
       }
       rmSync(path, { force: true });
     }
   }
   throw new Error("LEASE_NOT_HELD: the engine lock could not be taken");
+}
+
+/** Renew a lock this process holds; false when it no longer holds it. */
+export function renewKeyLock(path: string): boolean {
+  try {
+    if (Number(readFileSync(path, "utf8")) !== process.pid) return false;
+    const t = new Date();
+    utimesSync(path, t, t);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function releaseKeyLock(path: string): void {

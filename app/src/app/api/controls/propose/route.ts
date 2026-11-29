@@ -2,8 +2,8 @@
 // the latest block. A read: nothing changes here (so it is a GET, and needs no signature); the owner's wallet makes the
 // change.
 import type { NextRequest } from "next/server";
-import { parse } from "../../../../lib/controls/parse";
-import { mandateProposal, propose } from "../../../../lib/controls/proposal";
+import { parseAll } from "../../../../lib/controls/parse";
+import { mandateProposal, proposeAll } from "../../../../lib/controls/proposal";
 import { readSetParam } from "../../../../lib/limits/form";
 import { walletCall } from "../../../../lib/controls/calls";
 import { toJson } from "../../../../lib/controls/wire";
@@ -47,15 +47,26 @@ export async function GET(req: NextRequest): Promise<Response> {
       : /[가-힣]/.test(text ?? "")
         ? "ko"
         : "en";
-  const intent = fromForm !== null ? null : parse(text ?? "");
-  const proposal =
-    fromForm !== null ? mandateProposal(f, fromForm.patch, FORM_TITLE, []) : propose(intent ?? { kind: "unknown" }, f);
+  // every request in the message (Z7a): the limits merged into one card, each asset or pause its own, and each part
+  // not read said; `intent`, `proposal` and `call` stay the first, as before, for readers of one
+  const requests = fromForm !== null ? null : parseAll(text ?? "");
+  const proposals =
+    fromForm !== null || requests === null
+      ? [mandateProposal(f, fromForm?.patch ?? {}, FORM_TITLE, [])]
+      : proposeAll(requests, f);
+  const intent = requests?.[0]?.intent ?? null;
+  const proposal = proposals[0] ?? mandateProposal(f, {}, FORM_TITLE, []);
   const deadline = BigInt(f.blockTime + Math.min(SIGN_WINDOW_S, MAX_SIGNATURE_LIFE_S));
   return reply({
     lang,
     intent,
     proposal,
     call: proposal.ok ? walletCall(proposal.route, f.vault) : null,
+    items: proposals.map((p, i) => ({
+      text: requests?.[i]?.text ?? null,
+      proposal: p,
+      call: p.ok ? walletCall(p.route, f.vault) : null,
+    })),
     sign: { chainId: f.chainId, vault: f.vault, nonce: f.sigNonce, deadline },
     owner: f.owner,
     guardian: f.guardian,

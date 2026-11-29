@@ -295,19 +295,19 @@ const RULES: readonly Rule[] = [
     make: (m) => set("risk", "minCash", pct(m[1] ?? m[2])),
   },
 
-  // assets: "stop trading wbtc", "don't trade WETH", "no more WHSK", "WBTC 거래 그만", "WETH 빼고"
+  // assets: "stop trading wbtc", "don't trade WETH", "no more WHSK", "WBTC 거래 그만", "WETH 빼고", "WBTC 멈춰"
   {
     re: /\b(?:stop|quit|don't|do not|no longer|never)(?: trading| buying| touching| trade| buy| touch)? ([a-z][a-z0-9.]{1,11})\b(?! trade)/,
     make: (m) => asset("stop", m[1]),
   },
   { re: /\bno more ([a-z][a-z0-9.]{1,11})\b/, make: (m) => asset("stop", m[1]) },
   {
-    re: /([a-z][a-z0-9.]{1,11}) ?(?:은|는|을|를)? ?(?:거래 ?)?(?:그만|하지 ?마|빼|제외|금지)/,
+    re: /([a-z][a-z0-9.]{1,11}) ?(?:은|는|을|를)? ?(?:거래(?:는|를|을)? ?)?(?:그만|하지 ?마|빼|제외|금지|멈춰|멈추|중지|정지)/,
     make: (m) => asset("stop", m[1]),
   },
   // size, relative: "use smaller trades", "smaller positions", "trade smaller", "더 작게", "거래 크기 줄여"
   {
-    re: /\b(smaller|less|lower|reduce|cut|halve|shrink)( the)? (trades?|trade size|positions?|position size|size|bets?|orders?)\b|\b(trades?|positions?|orders?|bets?) (smaller|lower)\b|\btrade (smaller|less money)\b|(?:거래|포지션) ?(?:크기|금액|규모)?(?:를|을)? ?(?:줄여|작게|낮춰)|더 작게/,
+    re: /\b(smaller|less|lower|reduce|cut|halve|shrink)( the)? (trades?|trade size|positions?|position size|size|bets?|orders?)\b|\b(trades?|positions?|orders?|bets?) (smaller|lower)\b|\btrade (smaller|less money)\b|(?:거래|포지션) ?(?:크기|금액|규모)?(?:를|을)? ?(?:줄여|줄이|작게|낮춰|낮추)|더 작게/,
     make: () => ({ kind: "scale", control: "size", direction: "tighter" }),
   },
   {
@@ -316,7 +316,7 @@ const RULES: readonly Rule[] = [
   },
   // frequency, relative: "trade less often", "fewer trades", "slow down", "덜 자주", "거래 줄여"
   {
-    re: /\b(trade less( often)?|less often|fewer trades|slow (it )?down|less frequently|calm down|stop overtrading|overtrad)|덜 자주|천천히|거래(?: ?횟수)?(?:를|을)? ?줄여|횟수(?:를|을)? ?줄여/,
+    re: /\b(trade less( often)?|less often|fewer trades|slow (it )?down|less frequently|calm down|stop overtrading|overtrad)|덜 자주|천천히|거래(?: ?횟수)?(?:를|을)? ?(?:줄여|줄이)|횟수(?:를|을)? ?(?:줄여|줄이)/,
     make: () => ({ kind: "scale", control: "frequency", direction: "tighter" }),
   },
   {
@@ -326,7 +326,7 @@ const RULES: readonly Rule[] = [
   // risk, relative, including plain moods: "be more careful", "tighter stops", "I'm worried about a crash",
   // "this market scares me", "play it safe", "더 조심해", "폭락이 걱정돼", "무서워", "안전하게"
   {
-    re: /\b(more careful|careful(ly)?|cautious(ly)?|safer|safely|play it safe|less risk|lower (the )?risk|reduce (the )?risk|de-?risk|tighter stops?|tighten|worried|nervous|scared|scares me|afraid|crash|panic|risky|protect)\b|조심|신중|안전하게|위험(?:을|를)? ?줄여|걱정|무서|불안|폭락|겁나|손절(?:을|를)? ?(?:짧게|타이트)/,
+    re: /\b(more careful|careful(ly)?|cautious(ly)?|safer|safely|play it safe|less risk|lower (the )?risk|reduce (the )?risk|de-?risk|tighter stops?|tighten|worried|nervous|scared|scares me|afraid|crash|panic|risky|protect)\b|조심|신중|안전하게|위험(?:을|를)? ?(?:줄여|줄이)|걱정|무서|불안|폭락|겁나|손절(?:을|를)? ?(?:짧게|타이트)/,
     make: () => ({ kind: "scale", control: "risk", direction: "tighter" }),
   },
   {
@@ -435,6 +435,68 @@ export function parse(text: string): Intent {
     return intent.kind === "scale" ? negated(intent, s) : intent;
   }
   return { kind: "unknown" };
+}
+
+/**
+ * Where one request ends and the next begins: "and", "then", "also", "plus", a semicolon, a comma that is not inside a
+ * number ("1,000"), and in Korean 그리고 or a verb's connective ending 고 ("더 조심하고 WBTC는 멈춰").
+ */
+const CLAUSE =
+  /\s+(?:and then|and also|and|then|also|plus)\s+|\s*;\s*|(?<!\d),\s*|,(?!\d)\s*|\s*그리고\s*|(?<=[가-힣]고)\s+/;
+const BARE_SYMBOL = /^[a-z][a-z0-9.]{1,11}$/;
+/** At most this many requests are read from one message; a longer list is read as one message, as before. */
+const MAX_REQUESTS = 4;
+
+/** One request read from a message: the words it was read from, and what they ask. */
+export interface Request {
+  readonly text: string;
+  readonly intent: Intent;
+}
+
+/**
+ * Every request in one message, in order (Z7a): "be more careful and stop trading WBTC" is two.
+ *
+ * - When every part reads as a request, each is one request.
+ * - When the whole message reads as a request that none of its parts reads as, it is that one request, as `parse`
+ *   reads it: a phrase that merely contains "and" is never broken into nonsense.
+ * - Otherwise the parts that read are requests and each part that does not is kept with its words, so the answer can
+ *   say it was not read instead of dropping it.
+ *
+ * A bare symbol after an asset request continues it: "stop trading WETH and WBTC" stops both.
+ */
+export function parseAll(text: string): Request[] {
+  const whole: Request[] = [{ text: text.trim(), intent: parse(text) }];
+  const parts = normalise(text)
+    .split(CLAUSE)
+    .map((x) => x.trim())
+    .filter((x) => x.length > 0);
+  if (parts.length < 2 || parts.length > MAX_REQUESTS) return whole;
+  const read: Request[] = [];
+  for (const part of parts) {
+    const intent = parse(part);
+    const prev = read.at(-1)?.intent;
+    const sym = part.replace(/\.$/, "");
+    if (intent.kind === "unknown" && prev?.kind === "asset" && BARE_SYMBOL.test(sym) && !NOT_SYMBOLS.has(sym)) {
+      read.push({ text: part, intent: { kind: "asset", op: prev.op, symbol: sym.toUpperCase() } });
+      continue;
+    }
+    read.push({ text: part, intent });
+  }
+  const unread = read.filter((r) => r.intent.kind === "unknown").length;
+  if (unread === read.length) return whole;
+  // the whole is kept only when it reads as something none of its parts does: when it merely matched one part, the
+  // split is the faithful reading, and the part not read is said rather than lost
+  const wholeIntent = JSON.stringify(whole[0]?.intent);
+  if (unread > 0 && whole[0]?.intent.kind !== "unknown" && !read.some((r) => JSON.stringify(r.intent) === wholeIntent))
+    return whole;
+  // the same request twice is one request
+  const seen = new Set<string>();
+  return read.filter((r) => {
+    const key = r.intent.kind === "unknown" ? `unread:${r.text}` : JSON.stringify(r.intent);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /** "Less", "too" and 덜 turn a request for more of something into a request for less of it. */
