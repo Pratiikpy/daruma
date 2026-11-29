@@ -7,12 +7,14 @@
  * The router's closed set follows ARCHITECTURE 5.14 step 1 and PRODUCT 6.1; ARGUS's rule that the model reads and the
  * code computes (`harvest/own-argus-bitget.md` 3.1) is why no figure here comes from anywhere but a tool result.
  */
-import { formatPrice, formatUnits, priceAtTick, type CardFacts, type LiveCard } from "../card";
+import { priceAtTick, type CardFacts, type LiveCard } from "../card";
 import { parse as parseSetting } from "../controls/parse";
 import type { Bilingual, VaultState } from "../controls/proposal";
-import { fmtBps } from "../controls/proposal";
 import { LABEL, show } from "../controls/fields";
-import type { Known, Unit } from "./numbers";
+import { Figures } from "./figures";
+import { explainWhy, type WhyFacts } from "./why";
+import { buildChart, chartAsk, type Chart, type ChartReading } from "./chart";
+import type { Unit } from "./numbers";
 import type { Activity, Answer, AnswerKind, Line, Source, Tag } from "./types";
 
 export interface Turn {
@@ -20,14 +22,20 @@ export interface Turn {
   readonly built: LiveCard;
   readonly vault: VaultState;
   readonly activity: Activity | null;
+  /** For a "why" question: the record and the latest trade on chain. */
+  readonly why?: WhyFacts;
+  /** For a chart: readings at past blocks over the last day. */
+  readonly history?: readonly ChartReading[];
 }
 
 // in order: the first that matches wins, so help ("how do I change a limit") is read before limits
 const RULES: ReadonlyArray<[AnswerKind, RegExp]> = [
   ["help", /\b(help|what can you do|how do i|commands?)\b|도움|도와|뭘 할 수|무엇을 할 수|사용법/i],
+  ["why", /\bwhy\b|\/why|\bexplain (that|the|this|entry|#)|왜|이유/i],
+  ["chart", /\b(chart|graph|plot|draw)\b|차트|그래프|추이/i],
   [
     "activity",
-    /\b(what did (you|i|we) (do|trade)|what have you done|trades? (today|this week|so far)|recent trades|history|activity|refus\w*|turned down|blocked|why didn'?t you trade)\b|뭐 했|무엇을 했|오늘 거래|오늘 한 거래|거래 내역|최근 거래|거부된|거절된|활동/i,
+    /\b(what did (you|i|we) (do|trade)|what have you done|trades? (today|this week|so far)|recent trades|history|activity|refus\w*|turned down|blocked)\b|뭐 했|무엇을 했|오늘 거래|오늘 한 거래|거래 내역|최근 거래|거부된|거절된|활동/i,
   ],
   [
     "positions",
@@ -54,40 +62,6 @@ export function route(text: string): AnswerKind {
   }
   for (const [kind, re] of RULES) if (re.test(t)) return kind;
   return parseSetting(t).kind !== "unknown" ? "setting" : "unknown";
-}
-
-/** Figures written into a reply, each recorded with the exact value it shows. */
-class Figures {
-  readonly known: Known[] = [];
-  private add(value: number, unit: Unit): void {
-    this.known.push({ value, unit });
-    if (value < 0) this.known.push({ value: -value, unit }); // a direction is written as a glyph beside a size
-  }
-  /** An amount of a token, from base units. */
-  units(v: bigint, decimals: number, shown = 2, unit: Unit = "quote"): string {
-    const s = formatUnits(v, decimals, shown);
-    this.add(Number(s.replace(/,/g, "").replace("−", "-")), unit);
-    return s;
-  }
-  price(p: ReturnType<typeof priceAtTick>, assetDecimals: number, quoteDecimals: number): string {
-    const s = formatPrice(p, assetDecimals, quoteDecimals, 4);
-    this.add(Number(s.replace(/,/g, "")), "price");
-    return s;
-  }
-  pct(bps: number | bigint): string {
-    const s = fmtBps(Number(bps));
-    this.add(Number(s.replace("%", "")), "percent");
-    return s;
-  }
-  count(n: number | bigint): string {
-    this.add(Number(n), "count");
-    return n.toLocaleString("en-US");
-  }
-  /** A value already formatted for a mandate field (fields.ts), recorded as its figures. */
-  field(text: string, unit: Unit): string {
-    for (const m of text.matchAll(/(\d[\d,]*(?:\.\d+)?)/g)) this.add(Number((m[1] ?? "").replace(/,/g, "")), unit);
-    return text;
-  }
 }
 
 const bi = (en: string, ko: string): Bilingual => ({ en, ko });
@@ -117,9 +91,39 @@ export function answer(text: string, t: Turn): Answer {
     },
   ];
   const lines: Line[] = [];
+  let chart: Chart | null = null;
   const say = (en: string, ko: string, tag: Tag = live) => lines.push({ text: bi(en, ko), tag });
 
   switch (kind) {
+    case "chart": {
+      const b = buildChart(chartAsk(text), t.history ?? [], q, sym, f);
+      chart = b.chart;
+      say(b.line.en, b.line.ko, b.chart === null ? { kind: "missing" } : { kind: "computed", from: ["history"] });
+      if (b.chart !== null) {
+        const h = t.history ?? [];
+        sources.push({
+          id: "history",
+          what: bi(
+            `Readings at ${h.length} past blocks, from block ${String(h[0]?.block)} to ${String(h.at(-1)?.block)}`,
+            `과거 ${h.length}개 블록의 기록, 블록 ${String(h[0]?.block)}부터 ${String(h.at(-1)?.block)}까지`,
+          ),
+          block: h.at(-1)?.block ?? block,
+        });
+      }
+      break;
+    }
+    case "why": {
+      if (t.why === undefined) {
+        say("I could not read what a why question needs this turn.", "이번에는 이유를 답할 자료를 읽지 못했습니다.", {
+          kind: "missing",
+        });
+        break;
+      }
+      const w = explainWhy(text, t.why, f, block);
+      lines.push(...w.lines);
+      sources.push(...w.sources);
+      break;
+    }
     case "positions": {
       const ps = t.built.positions;
       say(`Cash: ${f.units(t.built.cash, q)} ${sym}.`, `현금: ${f.units(t.built.cash, q)} ${sym}.`);
@@ -373,7 +377,7 @@ export function answer(text: string, t: Turn): Answer {
   }
   // the block and chain the turn read are figures too, and are written in the receipt
   f.count(Number(block));
-  return { kind, lines, receipt: dedupe(sources), known: f.known, activity: t.activity };
+  return { kind, lines, receipt: dedupe(sources), known: f.known, activity: t.activity, chart };
 }
 
 function dedupe(s: readonly Source[]): Source[] {

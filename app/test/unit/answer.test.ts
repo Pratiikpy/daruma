@@ -2,8 +2,14 @@
 // answered with a source on every line and a receipt, and each answer passing the number checker and the narration
 // screen untouched. The adversarial set: replies a careless or lying writer would produce, each replaced before it is
 // shown. Governor's own narration tests are ported in the second block.
-import { describe, expect, it } from "vitest";
-import { buildCard, type CardFacts } from "../../src/lib/card";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import { parse as parseRecord, verifyRecord } from "@daruma/verify";
+import { readRecord, type Entry, type RecordView } from "../../src/lib/answer/record";
+import type { WhyFacts } from "../../src/lib/answer/why";
+import { buildCard, priceAtTick, type CardFacts } from "../../src/lib/card";
+import type { ChartReading } from "../../src/lib/answer/chart";
 import type { Mandate } from "../../src/lib/controls/mandate";
 import type { VaultState } from "../../src/lib/controls/proposal";
 import { answer, route, type Turn } from "../../src/lib/answer/ask";
@@ -109,11 +115,51 @@ const ACTIVITY: Activity = {
   toBlock: 36_364_258n,
   recordRead: true,
 };
-const turn = (activity: Activity | null = ACTIVITY): Turn => ({
+const CHAT = join(__dirname, "..", "fixture", "chat");
+let RECORD: RecordView;
+beforeAll(async () => {
+  const dir = join(CHAT, "record");
+  const text = readdirSync(dir)
+    .sort()
+    .map((f) => readFileSync(join(dir, f), "utf8"))
+    .join("");
+  const entries = parseRecord(text);
+  const { publicKey } = JSON.parse(readFileSync(join(CHAT, "expected.json"), "utf8")) as { publicKey: string };
+  expect((await verifyRecord(entries, publicKey)).ok).toBe(true);
+  RECORD = readRecord(entries as unknown as Entry[]);
+});
+const WHSK_POOL = "0x4ff515761864e7838B0AdB8b5b2B8B7A068905dC";
+const why = (over: Partial<WhyFacts> = {}): WhyFacts => ({
+  record: RECORD,
+  lastFill: null,
+  revealed: null,
+  quoteDecimals: 6,
+  quoteSymbol: "USDT",
+  symbolOf: (pool) => (pool.toLowerCase() === WHSK_POOL.toLowerCase() ? "WHSK" : null),
+  decimalsOf: () => 18,
+  ...over,
+});
+// a day of readings: equity rising from 117 to 118 USDT, the pool's tick drifting toward the world price
+const HISTORY: ChartReading[] = Array.from({ length: 24 }, (_v, i) => ({
+  block: 36_320_000n + BigInt(i) * 1_900n,
+  time: 1_795_828_772 + i * 3_757,
+  equity: 117_000_000n + BigInt(i) * 43_478n,
+  pools: [
+    {
+      symbol: "WHSK",
+      assetDecimals: 18,
+      pool: priceAtTick(-301_700 + i * 5, true),
+      world: priceAtTick(-301_463, true),
+    },
+  ],
+}));
+const turn = (activity: Activity | null = ACTIVITY, w: WhyFacts | undefined = undefined): Turn => ({
   card: FACTS,
   built: buildCard(FACTS),
   vault: VAULT,
   activity,
+  why: w ?? why(),
+  history: HISTORY,
 });
 
 const QUESTIONS: Readonly<Record<Exclude<AnswerKind, "setting" | "unknown">, readonly string[]>> = {
@@ -290,7 +336,7 @@ const QUESTIONS: Readonly<Record<Exclude<AnswerKind, "setting" | "unknown">, rea
     "show activity",
     "anything refused?",
     "were any trades blocked",
-    "why didn't you trade",
+
     "trades this week",
     "what did we do",
     "trades so far",
@@ -306,6 +352,58 @@ const QUESTIONS: Readonly<Record<Exclude<AnswerKind, "setting" | "unknown">, rea
     "최근 거래 알려줘",
     "거래 내역 보여줘",
     "활동 내역",
+  ],
+  why: [
+    "why didn't you trade",
+    "why did you not trade",
+    "why no trade?",
+    "why was it refused",
+    "why did the kernel block it",
+    "/why",
+    "why didn't you buy",
+    "why was that blocked",
+    "why did you skip it",
+    "why didn't you buy WHSK",
+    "explain entry #2",
+    "why #2",
+    "왜 거래 안 했어?",
+    "왜 거부됐어?",
+    "왜 안 샀어?",
+    "거래 안 한 이유는?",
+    "왜 막혔어?",
+    "이유 알려줘",
+    "왜 거절됐어?",
+    "왜 건너뛰었어?",
+    "거부된 이유",
+    "왜 매수 안 했어?",
+    "#2 이유",
+    "왜 안 했어?",
+  ],
+  chart: [
+    "chart my equity",
+    "show me a chart of equity",
+    "graph the vault's value",
+    "plot equity over the day",
+    "chart the WHSK price",
+    "graph the price",
+    "draw the spread",
+    "chart prices",
+    "plot WHSK against the world price",
+    "show a graph",
+    "equity chart",
+    "price chart please",
+    "평가액 차트",
+    "차트 보여줘",
+    "가격 그래프",
+    "WHSK 시세 차트",
+    "평가액 추이",
+    "그래프 그려줘",
+    "가격 추이 보여줘",
+    "스프레드 차트",
+    "시세 그래프",
+    "잔고 추이",
+    "가격 차트 보여줘",
+    "추이 보여줘",
   ],
   help: [
     "help please",
@@ -483,5 +581,91 @@ describe("the number checker (ported from Governor's narration tests)", () => {
   it("locks a translation's figures to its source's", () => {
     expect(sameFigures("Bought 156 WHSK for 12.50 USDT", "WHSK 156개를 12.50 USDT에 매수")).toBe(true);
     expect(sameFigures("Bought 156 WHSK for 12.50 USDT", "WHSK 165개를 12.50 USDT에 매수")).toBe(false);
+  });
+});
+
+describe("why (C7): the binding gate, named, from the kernel's own ruling", () => {
+  it("“why didn't you trade” names gate 8 and quotes the kernel, in both languages, every line from the record", () => {
+    const a = answer("why didn't you trade", turn());
+    const en = a.lines.map((l) => l.text.en).join(" ");
+    const ko = a.lines.map((l) => l.text.ko).join(" ");
+    expect(en).toContain("was refused by gate 8, frequency");
+    expect(en).toContain("The kernel's words: “cooling down until 1900000540”");
+    expect(en).toContain("That gate opens again at 2030-03-17 17:55 UTC");
+    expect(en).toContain("The other 12 gates passed.");
+    expect(ko).toContain("8번 관문(빈도)에서 거부되었습니다");
+    expect(a.lines.every((l) => l.tag.kind === "record")).toBe(true);
+    expect(a.lines[0]?.tag).toEqual({ kind: "record", entry: 2 });
+    expect(finalize(a, 6).replaced).toBe(false);
+  });
+
+  it("explains one entry by number, including an approved one gate by gate", () => {
+    const a = answer("why #4", turn());
+    expect(a.lines[0]?.text.en).toBe("The kernel approved a buy of 10.00 USDT of WHSK in full.");
+    expect(a.lines.map((l) => l.text.en)).toContain("All 13 gates passed.");
+    expect(finalize(a, 6).replaced).toBe(false);
+    const notRuling = answer("why #5", turn());
+    expect(notRuling.lines[0]?.tag.kind).toBe("missing");
+  });
+
+  it("explains a trade from the chain, the revealed decision, and the ruling behind it", () => {
+    const fill = {
+      kind: "buy" as const,
+      decisionId: 7n,
+      symbol: "WHSK",
+      quote: 10_000_000n,
+      asset: 124_000_000_000_000_000_000n,
+      assetDecimals: 18,
+      block: 36_364_100n,
+      tx: `0x${"9a".repeat(32)}` as const,
+    };
+    const w = why({
+      lastFill: fill,
+      revealed: {
+        text: "Buy: the pool is 1.1% under the world price; 62% that it closes the gap within a day.",
+        probBps: 6_200,
+      },
+    });
+    const a = answer("why did you buy", turn(ACTIVITY, w));
+    const en = a.lines.map((l) => l.text.en);
+    expect(en[0]).toBe("I bought 124.0000 WHSK for 10.00 USDT.");
+    expect(en[1]).toContain("revealed on chain");
+    expect(en).toContain("The kernel approved a buy of 10.00 USDT of WHSK in full.");
+    expect(a.lines[0]?.tag).toEqual({ kind: "live", block: 36_364_100n });
+    expect(finalize(a, 6).violations).toEqual([]);
+  });
+
+  it("never guesses a gate when the record cannot be read", () => {
+    const a = answer("why didn't you trade", turn(ACTIVITY, why({ record: null })));
+    expect(a.lines.map((l) => l.tag.kind)).toEqual(["missing"]);
+    expect(a.lines[0]?.text.en).toContain("Nothing is guessed");
+  });
+});
+
+describe("charts (C7): drawn from readings at past blocks", () => {
+  it("draws equity from the readings, and the line beside it is grounded", () => {
+    const a = answer("chart my equity", turn());
+    expect(a.kind).toBe("chart");
+    expect(a.chart?.series).toHaveLength(1);
+    expect(a.chart?.series[0]?.points).toHaveLength(24);
+    expect(a.chart?.series[0]?.points[0]).toEqual({ time: 1_795_828_772, block: "36320000", value: 117 });
+    expect(a.lines[0]?.text.en).toBe(
+      "Over the last day, 24 readings: from 117.00 to 117.99 USDT, low 117.00, high 117.99.",
+    );
+    expect(a.receipt.map((r) => r.id)).toContain("history");
+    expect(finalize(a, 6).violations).toEqual([]);
+  });
+
+  it("draws the pool against the world price, two series, one axis", () => {
+    const a = answer("chart the WHSK price", turn());
+    expect(a.chart?.series.map((x) => x.name.en)).toEqual(["HSKSwap pool", "World price"]);
+    expect(a.chart?.unit).toBe("USDT");
+    expect(finalize(a, 6).replaced).toBe(false);
+  });
+
+  it("says it cannot draw a chart from too few readings", () => {
+    const a = answer("chart my equity", { ...turn(), history: HISTORY.slice(0, 1) });
+    expect(a.chart).toBeNull();
+    expect(a.lines[0]?.tag.kind).toBe("missing");
   });
 });

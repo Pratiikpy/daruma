@@ -62,6 +62,14 @@ Daruma is built on work by others, used with permission:
 - The cost model (round-trip costs, fee schedule, impact bracket, turnover throttle, execution algorithms and
   transaction-cost analysis) is copied from the author's own trading research, with its tests, and adapted to HSKSwap's
   pool fees, exact quotes and gas.
+- The chat's number checker and narration screen are adapted from Governor and ARGUS, earlier projects by the same
+  author: precision-as-written grounding, the six refusals with a reply built from the facts, per-line source labels,
+  the receipt and the translation figure lock. Its "why" answer follows the decision card of the sentiment-trading agent, an earlier project by
+  the same author.
+- Charts in the chat are always built by the server from real data, the rule QuantDinger (Apache-2.0 licence) keeps for
+  its chat.
+- The activity trace follows the planning activity panel of nofx (AGPL licence): a plain name per step, with its state
+  and time.
 
 This list grows as parts are taken; each entry names its source.
 

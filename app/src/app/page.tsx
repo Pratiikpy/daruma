@@ -1,6 +1,7 @@
 // The first screen: the live card, rendered on the server from the chain at the latest block, then kept live by the
 // event stream. Read-only: no wallet is asked for to see it (IDEAS 11).
 import { Chat } from "../client/Chat";
+import { TraceView } from "../client/Trace";
 import { LiveCardView } from "../client/LiveCardView";
 import type { Wire } from "../client/useLiveCard";
 import type { LiveCard } from "../lib/card";
@@ -25,6 +26,7 @@ export default async function Home() {
         serverNow={Math.floor(Date.now() / 1000)}
       />
       <Chat />
+      <TraceView lang="en" serverNow={Math.floor(Date.now() / 1000)} />
     </main>
   );
 }

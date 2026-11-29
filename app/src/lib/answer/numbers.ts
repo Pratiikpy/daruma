@@ -52,6 +52,7 @@ const NON_QUANTITY: readonly RegExp[] = [
   /\b(chain|체인)\s?\d+/gi, // chain ids
   /\b(entry|record)\s?#?\d+|#\d+/gi, // record entries
   /\bversion\s?\d+|버전\s?\d+/gi, // mandate versions
+  /\bgates?\s?\d{1,2}\b|\d{1,2}번 관문/gi, // the kernel's gates by number: "gate 8", "8번 관문"
   /\b[0-9a-f]{12,}\b/gi, // bare hashes
 ];
 

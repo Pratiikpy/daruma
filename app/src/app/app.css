@@ -505,3 +505,143 @@ h1 {
   background: var(--dm-risk-tint);
   color: var(--dm-risk);
 }
+
+/* Charts drawn from readings at past blocks (dataviz rules: one axis, 2px lines, recessive hairline grid). */
+.chart {
+  margin: 0;
+  display: grid;
+  gap: var(--dm-space-2);
+}
+.chart-title {
+  font-weight: 700;
+  font-size: var(--dm-text-sm);
+}
+.chart-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dm-space-3);
+  font-size: var(--dm-text-sm);
+  color: var(--dm-muted);
+}
+.chart-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dm-space-1);
+}
+.chart-plot {
+  position: relative;
+}
+.chart-plot svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  touch-action: pan-y;
+}
+.chart-grid {
+  stroke: var(--dm-line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.chart-axis,
+.chart-end {
+  font-family: var(--dm-font-figure);
+  font-size: 11px;
+  fill: var(--dm-muted);
+}
+.chart-end {
+  fill: var(--dm-ink);
+}
+.chart-crosshair {
+  stroke: var(--dm-line-strong);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.chart-tip {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  background: var(--dm-surface);
+  border: 1px solid var(--dm-line-strong);
+  border-radius: var(--dm-radius-control);
+  box-shadow: var(--dm-shadow-card);
+  padding: var(--dm-space-2);
+  pointer-events: none;
+  min-width: 9rem;
+  font-size: var(--dm-text-sm);
+}
+.chart-tip-row {
+  display: flex;
+  align-items: center;
+  gap: var(--dm-space-1);
+}
+.chart-table summary {
+  cursor: pointer;
+  font-family: var(--dm-font-figure);
+  font-size: var(--dm-text-xs);
+  color: var(--dm-muted);
+}
+.chart-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--dm-text-xs);
+  margin-top: var(--dm-space-2);
+}
+.chart-table th,
+.chart-table td {
+  padding: 2px var(--dm-space-2);
+  border-bottom: 1px solid var(--dm-line);
+  text-align: left;
+}
+.chart-table .r {
+  text-align: right;
+}
+
+/* What Daruma is doing: the trace of the agent's steps. */
+.trace {
+  margin-top: var(--dm-space-6);
+  padding: var(--dm-space-5);
+  display: grid;
+  gap: var(--dm-space-3);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--dm-space-2);
+}
+.step {
+  display: grid;
+  grid-template-columns: 1.5em 1fr auto;
+  gap: var(--dm-space-2);
+  align-items: baseline;
+  padding-bottom: var(--dm-space-2);
+  border-bottom: 1px solid var(--dm-line);
+}
+.step .glyph {
+  font-weight: 700;
+  text-align: center;
+}
+.step.done .glyph {
+  color: var(--dm-allow);
+}
+.step.failed .glyph {
+  color: var(--dm-refuse);
+}
+.step.running .glyph {
+  color: var(--dm-risk);
+}
+@media (max-width: 759px) {
+  .step {
+    grid-template-columns: 1.5em 1fr;
+  }
+  .step .dm-source {
+    grid-column: 2;
+  }
+}

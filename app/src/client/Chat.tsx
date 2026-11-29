@@ -6,7 +6,9 @@
  */
 import { useState, type FormEvent } from "react";
 import type { Bilingual } from "../lib/controls/proposal";
+import type { Chart } from "../lib/answer/chart";
 import { Controls } from "./Controls";
+import { LineChart } from "./LineChart";
 
 type Lang = "en" | "ko";
 
@@ -25,6 +27,7 @@ interface Turn {
   readonly lines: readonly { readonly text: Bilingual; readonly tag: WireTag }[];
   readonly receipt: readonly { readonly id: string; readonly what: Bilingual; readonly block?: string }[];
   readonly replaced: boolean;
+  readonly chart: Chart | null;
   readonly error: string | null;
 }
 
@@ -67,7 +70,7 @@ export function Chat() {
         const message = (j.error as { message?: string } | undefined)?.message ?? `HTTP ${res.status}`;
         setTurns((t) => [
           ...t,
-          { id, q, lang: qLang, kind: "error", lines: [], receipt: [], replaced: false, error: message },
+          { id, q, lang: qLang, kind: "error", lines: [], receipt: [], replaced: false, chart: null, error: message },
         ]);
         return;
       }
@@ -79,6 +82,7 @@ export function Chat() {
         lines: j.lines as Turn["lines"],
         receipt: j.receipt as Turn["receipt"],
         replaced: Boolean(j.replaced),
+        chart: (j.chart as Chart | null | undefined) ?? null,
         error: null,
       };
       setTurns((t) => [...t, turn]);
@@ -86,7 +90,17 @@ export function Chat() {
     } catch (e) {
       setTurns((t) => [
         ...t,
-        { id, q, lang: qLang, kind: "error", lines: [], receipt: [], replaced: false, error: (e as Error).message },
+        {
+          id,
+          q,
+          lang: qLang,
+          kind: "error",
+          lines: [],
+          receipt: [],
+          replaced: false,
+          chart: null,
+          error: (e as Error).message,
+        },
       ]);
     } finally {
       setBusy(false);
@@ -131,6 +145,7 @@ export function Chat() {
                     </li>
                   ))}
                 </ul>
+                {t.chart !== null && <LineChart chart={t.chart} lang={t.lang} />}
                 {t.receipt.length > 0 && (
                   <details className="receipt">
                     <summary>

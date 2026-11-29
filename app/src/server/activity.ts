@@ -5,13 +5,11 @@
  * (the gateway's journal). Each part says whether it could be read, so a reply never presents a gap as "nothing".
  */
 import "server-only";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { mandateVaultAbi } from "@daruma/abi";
-import { parse as parseRecord, verifyRecord } from "@daruma/verify";
 import { getAddress, type Address, type PublicClient } from "viem";
 import type { CardFacts } from "../lib/card";
 import type { Activity, Fill, Refusal } from "../lib/answer/types";
+import { readSignedRecord } from "./record";
 import type { GatewayConfig } from "./relay";
 
 /**
@@ -70,11 +68,12 @@ async function fillsIn(client: PublicClient, card: CardFacts, from: bigint, to: 
     for (const l of logs) {
       if (l.blockNumber === null || l.transactionHash === null) continue;
       if (l.eventName === "Traded") {
-        const a = l.args as { pool: Address; buy: boolean; amountIn: bigint; amountOut: bigint };
+        const a = l.args as { decisionId: bigint; pool: Address; buy: boolean; amountIn: bigint; amountOut: bigint };
         const p = byPool.get(getAddress(a.pool));
         if (p === undefined) continue;
         fills.push({
           kind: a.buy ? "buy" : "sell",
+          decisionId: a.decisionId,
           symbol: p.symbol,
           quote: a.buy ? a.amountIn : a.amountOut,
           asset: a.buy ? a.amountOut : a.amountIn,
@@ -103,23 +102,15 @@ async function fillsIn(client: PublicClient, card: CardFacts, from: bigint, to: 
 
 /** Refusals in the signed record since `since` (unix seconds); null when the record cannot be read or does not verify. */
 export async function refusalsIn(dir: string, since: number, key?: string): Promise<Refusal[] | null> {
-  let text: string;
-  try {
-    const files = readdirSync(dir)
-      .filter((f) => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(f))
-      .sort();
-    text = files.map((f) => readFileSync(join(dir, f), "utf8")).join("");
-  } catch {
-    return null;
-  }
-  const entries = parseRecord(text);
-  const verdict = await verifyRecord(entries, key);
-  if (!verdict.ok) return null; // a record that does not verify is not evidence of anything
+  const entries = await readSignedRecord({ dir, ...(key === undefined ? {} : { key }) });
+  if (entries === null) return null; // a record that does not verify is not evidence of anything
   return entries
     .filter((e) => e.kind === "ruling" && e.body.refused === true && Date.parse(e.at) / 1000 >= since)
     .map((e) => ({
-      reason: String(e.body.bindingGate ?? e.body.bindingReason ?? "refused"),
+      // the kernel's own words for the binding gate (`bindingReason`), and the gate's number
+      reason: typeof e.body.bindingReason === "string" ? e.body.bindingReason : "refused",
       entry: Number(e.seq),
+      ...(typeof e.body.bindingGate === "string" ? { gate: Number(e.body.bindingGate) } : {}),
     }));
 }
 

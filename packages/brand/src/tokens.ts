@@ -47,6 +47,13 @@ export interface Palette {
   readonly refuse: string;
   /** Neutral information: links to the chain, the block dot. */
   readonly info: string;
+  /**
+   * The two series of a chart, in fixed order: the first is the vault's own line (equity, the pool's price), the second
+   * the reference beside it (the world price). Checked with the dataviz validator against this theme's surface: inside
+   * the lightness band, above the chroma floor, apart for every kind of colour blindness (2026-11-29).
+   */
+  readonly series1: string;
+  readonly series2: string;
   /** The keyboard focus ring. */
   readonly focus: string;
   /** Tints behind badges and chips; text on them uses the matching role. */
@@ -82,6 +89,8 @@ export const PALETTES: Readonly<Record<Theme, Palette>> = {
     allow: "#1A5C4A",
     refuse: "#7B1E3A",
     info: "#2D4F7C",
+    series1: "#B5261E",
+    series2: "#3468B4",
     focus: "#2D4F7C",
     gainTint: "#E3F0E9",
     lossTint: "#FBE3DF",
@@ -111,6 +120,8 @@ export const PALETTES: Readonly<Record<Theme, Palette>> = {
     allow: "#2F6B3F",
     refuse: "#7A2E4F",
     info: "#2C5A8A",
+    series1: "#B8361C",
+    series2: "#3468B4",
     focus: "#2C5A8A",
     gainTint: "#E4EFE4",
     lossTint: "#F8E1DE",
@@ -140,6 +151,8 @@ export const PALETTES: Readonly<Record<Theme, Palette>> = {
     allow: "#1F6B57",
     refuse: "#6D3FA0",
     info: "#2F5F9E",
+    series1: "#C93D68",
+    series2: "#3468B4",
     focus: "#2F5F9E",
     gainTint: "#E2F3EC",
     lossTint: "#FDE3EA",

@@ -86,4 +86,56 @@ describe("the ask route on the testnet vault", () => {
     // no record directory is configured in this test, so refusals cannot be known and the reply must say so
     expect(r.lines.some((l) => l.tag.kind === "missing" && /signed record/.test(l.text.en))).toBe(true);
   }, 180_000);
+
+  it("why, on the testnet vault: says it cannot name a gate without the record, and reads trades from the chain", async () => {
+    const refused = await question("why didn't you trade");
+    expect(refused.kind).toBe("why");
+    expect(refused.lines.map((l) => l.tag.kind)).toEqual(["missing"]);
+    const traded = await question("why did you buy");
+    expect(traded.replaced).toBe(false);
+    // the testnet vault has not traded (B8 waits on testnet HSK): the reply says what the chain shows
+    expect(traded.lines[0]?.text.en).toBe("The chain shows no trade by the vault in the last day.");
+    expect(traded.lines[0]?.tag.kind).toBe("live");
+  }, 180_000);
+
+  it("charts equity and the pool's price over the last day from readings at past blocks, each one the chain's", async () => {
+    const res = await ask(new NextRequest(`http://127.0.0.1/api/ask?q=${encodeURIComponent("chart my equity")}`));
+    const r = (await res.json()) as Reply & {
+      chart: { series: { points: { block: string; value: number }[] }[] } | null;
+    };
+    expect(r.kind).toBe("chart");
+    expect(r.replaced).toBe(false);
+    const points = r.chart?.series[0]?.points ?? [];
+    // the testnet vault was deployed at block 36,346,332 (deployments/133.json), less than a day ago: the readings
+    // before it are left out, never filled in
+    expect(points.length).toBeGreaterThanOrEqual(2);
+    expect(points.length).toBeLessThanOrEqual(24);
+    for (const pt of points) expect(BigInt(pt.block)).toBeGreaterThanOrEqual(36_346_332n);
+    // one reading, recomputed from the vault's own balance at its block (no position is open on testnet)
+    const p = points[Math.floor(points.length / 2)];
+    if (p === undefined) throw new Error("no middle reading");
+    const blockNumber = BigInt(p.block);
+    const quote = await client.readContract({
+      address: config.vault,
+      abi: mandateVaultAbi,
+      functionName: "QUOTE",
+      blockNumber,
+    });
+    const [cash, decimals] = await Promise.all([
+      client.readContract({
+        address: quote,
+        abi: erc20Abi,
+        functionName: "balanceOf",
+        args: [config.vault],
+        blockNumber,
+      }),
+      client.readContract({ address: quote, abi: erc20Abi, functionName: "decimals", blockNumber }),
+    ]);
+    expect(p.value).toBe(Number(formatUnits(cash, decimals).replace(/,/g, "")));
+    const price = await ask(new NextRequest(`http://127.0.0.1/api/ask?q=${encodeURIComponent("WHSK 가격 그래프")}`));
+    const pr = (await price.json()) as Reply & { chart: { series: unknown[] } | null };
+    expect(pr.kind).toBe("chart");
+    expect(pr.chart?.series.length).toBeGreaterThanOrEqual(1);
+    expect(pr.replaced).toBe(false);
+  }, 300_000);
 });

@@ -5,6 +5,7 @@
  * something the turn could not read.
  */
 import type { Bilingual } from "../controls/proposal";
+import type { Chart } from "./chart";
 import type { Known } from "./numbers";
 
 export type Tag =
@@ -33,6 +34,8 @@ export interface Source {
 /** A trade the chain shows: confirmed by its event. */
 export interface Fill {
   readonly kind: "buy" | "sell" | "stop" | "ownerExit";
+  /** The decision a trade executed (`Traded.decisionId`); exits carry none. */
+  readonly decisionId?: bigint;
   readonly symbol: string;
   /** Quote-token base units paid or received. */
   readonly quote: bigint;
@@ -45,7 +48,10 @@ export interface Fill {
 
 /** A trade the agent wanted and was refused, by its own kernel (in the record) or by the vault. */
 export interface Refusal {
+  /** The kernel's own words for the gate that refused it. */
   readonly reason: string;
+  /** That gate's number. */
+  readonly gate?: number;
   readonly entry?: number;
   readonly block?: bigint;
 }
@@ -66,6 +72,8 @@ export interface Activity {
 }
 
 export type AnswerKind =
+  | "why"
+  | "chart"
   | "positions"
   | "pnl"
   | "limits"
@@ -83,4 +91,6 @@ export interface Answer {
   /** Every value the turn's tools produced: what a figure in the reply may be grounded in. */
   readonly known: readonly Known[];
   readonly activity: Activity | null;
+  /** A chart drawn by the app from readings at past blocks, when one was asked for. */
+  readonly chart?: Chart | null;
 }

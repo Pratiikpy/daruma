@@ -6,6 +6,8 @@ import { answer, route } from "../../../lib/answer/ask";
 import { finalize } from "../../../lib/answer/reply";
 import { toJson } from "../../../lib/controls/wire";
 import { readActivity } from "../../../server/activity";
+import { readWhyFacts } from "../../../server/why";
+import { readHistory } from "../../../server/history";
 import { readCardFacts } from "../../../server/read";
 import { readControlFacts } from "../../../server/controls";
 import { gatewayFromEnv } from "../../../server/relay";
@@ -43,7 +45,16 @@ export async function GET(req: NextRequest): Promise<Response> {
             gateway: gatewayFromEnv(),
           })
         : null;
-    const a = answer(q, { card, built: buildCard(card), vault, activity });
+    const why = kind === "why" ? await readWhyFacts(l.client, card) : undefined;
+    const history = kind === "chart" ? await readHistory(l.client, card) : undefined;
+    const a = answer(q, {
+      card,
+      built: buildCard(card),
+      vault,
+      activity,
+      ...(why === undefined ? {} : { why }),
+      ...(history === undefined ? {} : { history }),
+    });
     const r = finalize(a, card.quoteDecimals);
     return reply({ lang: /[가-힣]/.test(q) ? "ko" : "en", block, ...r });
   } catch (e) {

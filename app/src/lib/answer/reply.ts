@@ -8,12 +8,15 @@
 import type { Bilingual } from "../controls/proposal";
 import { sameFigures } from "./numbers";
 import { screen, summary, type Violation } from "./screen";
+import type { Chart } from "./chart";
 import type { Answer, Line, Source } from "./types";
 
 export interface Reply {
   readonly kind: Answer["kind"];
   readonly lines: readonly Line[];
   readonly receipt: readonly Source[];
+  /** The chart the app drew; a replaced reply keeps it, since no writer touched it. */
+  readonly chart: Chart | null;
   /** Whether the reply was replaced, and what the screens found. */
   readonly replaced: boolean;
   readonly violations: readonly Violation[];
@@ -33,7 +36,9 @@ function gate(a: Answer, lines: readonly Line[], quoteDecimals: number): Reply {
     const s = screen(whole, a.known, activity);
     if (!s.ok) violations.push(...s.violations);
   }
-  if (violations.length === 0) return { kind: a.kind, lines: checked, receipt: a.receipt, replaced: false, violations };
+  const chart = a.chart ?? null;
+  if (violations.length === 0)
+    return { kind: a.kind, lines: checked, receipt: a.receipt, chart, replaced: false, violations };
   const r: Bilingual = summary(a.activity, quoteDecimals);
   return {
     kind: a.kind,
@@ -44,6 +49,7 @@ function gate(a: Answer, lines: readonly Line[], quoteDecimals: number): Reply {
       },
     ],
     receipt: a.receipt,
+    chart,
     replaced: true,
     violations,
   };

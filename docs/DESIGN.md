@@ -46,6 +46,9 @@ least 4.5:1; control edges (`lineStrong`), the focus ring and the accent at leas
 decoration and are never the only edge of a control. In Pastel pop the soft pink (`mascotBody`, `#FF7A93`) is kept for
 the character; controls use the deeper raspberry so they stand off the page.
 
+**Charts** draw their two series in fixed order with `series1` (the theme's accent: the vault's own line) and `series2`
+(#3468B4: the reference beside it), each pair checked with the dataviz validator against its theme's surface.
+
 **Focus** is a two-tone ring, a light band inside the focus colour, so it shows on light grounds, the dark paper banner
 and the vermilion strip alike.
 
