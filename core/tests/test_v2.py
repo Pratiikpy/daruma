@@ -1,4 +1,4 @@
-"""A1 (PRD W4): the other DEXs on HSK Chain read exactly. The math to the wei; on mainnet, the reserves are the pair's
+"""AR1 (PRD W4): the other DEXs on HSK Chain read exactly. The math to the wei; on mainnet, the reserves are the pair's
 own ``getReserves`` and WoofSwap's output is its own ``getAmountOut`` at the same block; on a mainnet fork, a real swap
 on each venue pays exactly the computed amount, and on HyperIndex one wei more is refused by the pair's K check."""
 

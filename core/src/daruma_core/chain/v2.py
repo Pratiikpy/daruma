@@ -1,6 +1,6 @@
 """The other DEXs on HSK Chain (PRD W4): the constant-product venues beside HSKSwap, read pinned to one block.
 
-Two venues on mainnet, each verified from its explorer-verified source (``research/hsk/HSK_FACTS.md``, A1):
+Two venues on mainnet, each verified from its explorer-verified source (``research/hsk/HSK_FACTS.md``, AR1):
 
 - **HyperIndex**, a Uniswap V2 fork. ``HyperindexV2Factory`` charges a fixed 0.30%: its pair's K check is
   ``balance·1000 - amountIn·3``, so the output is ``in·997·rOut / (rIn·1000 + in·997)``, Uniswap V2's formula.
@@ -40,7 +40,7 @@ VENUES: dict[int, tuple[Venue, ...]] = {
     ),
     133: (),
 }
-"""The venues of each chain, from their factories' verified sources (A1, 2026-11-29)."""
+"""The venues of each chain, from their factories' verified sources (AR1, 2026-11-29)."""
 
 
 @dataclass(frozen=True)
