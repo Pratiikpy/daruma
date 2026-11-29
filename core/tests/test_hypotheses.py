@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from daruma_core.hypotheses.backtest import MIN_TRADES, judge, series, trades
-from daruma_core.hypotheses.registry import DECIMALS, HYPOTHESES, evaluate, register
+from daruma_core.hypotheses.registry import DECIMALS, HYPOTHESES, dataset_hash, evaluate, register
 from daruma_core.ledger.chain import Ledger, Signer, verify_directory
 from daruma_core.validation.trial_ledger import TrialLedger
 
@@ -115,3 +115,44 @@ def test_a_hypothesis_is_registered_before_it_is_tested_and_its_verdict_is_recor
     assert evaluate(four_days, frames, [data], lg, trials).outcome == "survived"
     assert verify_directory(lg.dir, Signer(key).public_key).ok
     lg.close()
+
+
+def test_a_run_card_is_written_with_its_trials_and_named_in_the_verdict(tmp_path: Path) -> None:
+    """PRD Q2: the run card holds the hypothesis as registered, the data, the costs, the trial count and how many runs
+    of the hypothesis came before, and the overfitting checks; the verdict in the record names it by hash."""
+    import json as _json
+
+    from daruma_core.hashing import content_hash
+
+    lg = Ledger(tmp_path / "record", Signer(bytes(range(32))))
+    lg.genesis(chain_id=177, vault="0x" + "00" * 20, book="0x" + "00" * 20, policy_hash="00" * 32)
+    trials = TrialLedger.open(tmp_path / "trials.jsonl")
+    register(lg, H)
+    runs = tmp_path / "runs"
+    for n, day in enumerate(("2026-11-30", "2026-12-01")):
+        data = tmp_path / f"{day}.jsonl.gz"
+        data.write_bytes(day.encode())
+        evaluate(H, planted(5, 5), [data], lg, trials, run_dir=runs)
+        card_file = runs / f"{H.name}-{dataset_hash([data])[:12]}.json"
+        card = _json.loads(card_file.read_text(encoding="utf-8"))
+        body = lg.entry(lg.count() - 1).body
+        assert body["runCard"] == content_hash(card)
+        assert card["trials"]["thisRun"] == str(len(H.grid)) and card["trials"]["runsOfThisHypothesis"] == str(n + 1)
+        assert card["hypothesis"]["id"] == H.id and card["data"]["files"] == [data.name]
+        assert set(card["overfitting"]) == {"deflatedSharpe", "pbo", "dsrMin", "pboMax"}
+    lg.close()
+
+
+def test_no_decision_reads_a_price_recorded_after_it() -> None:
+    """PRD Q2's look-ahead test: changing every price after a moment leaves every entry decided before it unchanged
+    (timestamps kept, so exits land where they did)."""
+    pts = series(planted(2, 7), "HSK", DECIMALS)
+    base = trades(pts, 100, 300)
+    for cut_index in (len(pts) // 4, len(pts) // 2, 3 * len(pts) // 4):
+        cut = pts[cut_index].at_ms
+        scrambled = pts[: cut_index + 1] + [
+            replace(p, buy_out=p.buy_out * 3, sell_out=p.sell_out // 3, world_mid=p.world_mid * 2)
+            for p in pts[cut_index + 1 :]
+        ]
+        again = trades(scrambled, 100, 300)
+        assert [t.entry_ms for t in base if t.entry_ms <= cut] == [t.entry_ms for t in again if t.entry_ms <= cut]

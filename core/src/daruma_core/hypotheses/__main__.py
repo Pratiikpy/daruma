@@ -1,7 +1,8 @@
 """``python -m daruma_core.hypotheses``: register Daruma's hypotheses, and test them on the recorded frames.
 
     register        write every hypothesis not yet in the record (``evidence/registry/record``)
-    test            run every registered hypothesis on every recorded frame and record each verdict
+    test            run every registered hypothesis on every recorded frame, record each verdict and write its run
+                    card (``evidence/registry/runs``)
     show            the latest verdict of each hypothesis, as recorded
 
 The record is signed with the research key (``--seed-file``, ``RESEARCH_SEED=<64 hex>``). The trial ledger beside it
@@ -49,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
             frames = list(recorded(raw))
             trials = TrialLedger.open(a.evidence / "registry" / "trials.jsonl")
             for h in HYPOTHESES:
-                v = evaluate(h, frames, files, lg, trials)
+                v = evaluate(h, frames, files, lg, trials, run_dir=a.evidence / "registry" / "runs")
                 print(f"{h.name}: {v.outcome}: {'; '.join(v.reasons) or 'every kill condition passed'}")
         else:
             latest: dict[str, dict[str, object]] = {}

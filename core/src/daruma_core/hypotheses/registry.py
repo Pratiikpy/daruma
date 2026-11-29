@@ -18,8 +18,8 @@ from typing import Any
 
 import numpy as np
 
-from daruma_core.hashing import content_hash
-from daruma_core.hypotheses.backtest import DSR_MIN, MIN_TRADES, PBO_MAX, Verdict, judge, series
+from daruma_core.hashing import canonical_json, content_hash
+from daruma_core.hypotheses.backtest import DSR_MIN, GAS_PER_SWAP, MIN_TRADES, PBO_MAX, Verdict, judge, series
 from daruma_core.ledger.chain import Ledger
 from daruma_core.validation.trial_ledger import ResearchFamily, TrialLedger
 
@@ -107,8 +107,35 @@ def _exact(v: Any) -> Any:
     return v
 
 
+def run_card(h: Hypothesis, verdict: Verdict, trials: TrialLedger, family_hash: str) -> dict[str, Any]:
+    """PRD Q2: everything a reader needs to judge one test run, in one document: the hypothesis as registered, the data
+    it ran on, the cost model, how many trials it took and how many runs of this hypothesis came before, and the
+    overfitting checks with the verdict."""
+    runs = [f for f in trials.families.values() if f.get("boundary") == h.name]
+    return {
+        "hypothesis": {"id": h.id, **asdict(h)},
+        "data": verdict.window,
+        "costs": {
+            "gasPerSwap": GAS_PER_SWAP,
+            "fees": "inside the recorded quotes at the trading size",
+            "worldPrice": "the fused reference, as recorded in each frame",
+        },
+        "trials": {
+            "thisRun": trials.n_trials(family_hash=family_hash),
+            "familyHash": family_hash,
+            "runsOfThisHypothesis": len(runs),
+            "trialLedgerHead": trials.ledger_hash(),
+        },
+        "best": verdict.best,
+        "overfitting": {"deflatedSharpe": verdict.dsr, "pbo": verdict.pbo, "dsrMin": DSR_MIN, "pboMax": PBO_MAX},
+        "outcome": verdict.outcome,
+        "reasons": verdict.reasons,
+        "code": family(h, verdict.window.get("dataset", "")).code_hash,
+    }
+
+
 def evaluate(h: Hypothesis, frames: list[dict[str, Any]], files: list[Path], ledger: Ledger,
-             trials: TrialLedger) -> Verdict:  # fmt: skip
+             trials: TrialLedger, run_dir: Path | None = None) -> Verdict:  # fmt: skip
     """Run ``h`` on the frames, count every grid point as a trial, and record the verdict. ``h`` must be registered."""
     if h.id not in registered(ledger):
         raise ValueError(f"{h.name} is not registered: a hypothesis is registered before it is tested")
@@ -125,8 +152,14 @@ def evaluate(h: Hypothesis, frames: list[dict[str, Any]], files: list[Path], led
         with trials.trial({"thresholdBps": t["thresholdBps"], "holdS": t["holdS"]}, family_hash=fam) as handle:
             handle.record(objective=float(t["sharpeAnnual"]), trades=int(t["trades"]))
     verdict.window = {**verdict.window, "dataset": data, "files": sorted(p.name for p in files)}
+    card = _exact(run_card(h, verdict, trials, fam))
+    card_hash = content_hash(card)
+    if run_dir is not None:
+        run_dir.mkdir(parents=True, exist_ok=True)
+        path = run_dir / f"{h.name}-{data[:12]}.json"
+        path.write_text(canonical_json(card).decode("utf-8") + "\n", encoding="utf-8", newline="\n")
     ledger.append("verdict", _exact({"hypothesis": h.id, "name": h.name, "outcome": verdict.outcome,
                               "reasons": verdict.reasons, "best": verdict.best, "trials": verdict.trials,
                               "dsr": verdict.dsr, "pbo": verdict.pbo, "window": verdict.window,
-                              "trialLedger": trials.ledger_hash()}))  # fmt: skip
+                              "trialLedger": trials.ledger_hash(), "runCard": card_hash}))  # fmt: skip
     return verdict

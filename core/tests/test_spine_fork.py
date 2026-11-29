@@ -23,6 +23,7 @@ from daruma_core.deploy.__main__ import main as deploy
 from daruma_core.deploy.owner import main as owner
 from daruma_core.deploy.tool import Manifest
 from daruma_core.ledger.chain import verify_directory
+from daruma_core.ledger.replay import replay_directory
 from daruma_core.spine.__main__ import main as spine
 from fork import anvil
 from test_deploy import TESTNET_BLOCK, TESTNET_RPC, _cli_args, _fresh_key, _warp_past
@@ -142,6 +143,10 @@ def test_one_decision_runs_the_whole_path_on_a_testnet_fork(chain: Rpc, tmp_path
         ]
         for kind in ("genesis", "safety", "snapshot", "ruling", "approval", "decision", "intent", "fill", "settlement"):
             assert kind in kinds, f"the record holds a {kind}"
+        # PRD W5: every ruling on the real path is reproduced byte for byte from its recorded snapshot
+        report = replay_directory(record)
+        assert report.ok, report.differences
+        assert report.rulings == kinds.count("ruling") >= 2
     finally:
         gw.terminate()
         log.close()
