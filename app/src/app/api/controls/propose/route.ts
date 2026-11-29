@@ -1,6 +1,7 @@
 // A setting in plain words to a proposal card (PRD C5, C5'): parsed with no model, proposed against the vault as read at
-// the latest block. Nothing changes here; the owner's wallet makes the change.
-import { NextRequest } from "next/server";
+// the latest block. A read: nothing changes here (so it is a GET, and needs no signature); the owner's wallet makes the
+// change.
+import type { NextRequest } from "next/server";
 import { parse } from "../../../../lib/controls/parse";
 import { propose } from "../../../../lib/controls/proposal";
 import { walletCall } from "../../../../lib/controls/calls";
@@ -8,6 +9,7 @@ import { toJson } from "../../../../lib/controls/wire";
 import { readControlFacts } from "../../../../server/controls";
 import { MAX_SIGNATURE_LIFE_S } from "../../../../server/relay";
 import { live } from "../../../../server/live";
+import { limited } from "../../../../server/limit";
 
 export const dynamic = "force-dynamic";
 
@@ -17,11 +19,12 @@ const reply = (v: unknown, status = 200): Response =>
 /** A signature asked for now stays valid for this long: time to read the card and sign on a phone. */
 const SIGN_WINDOW_S = 15 * 60;
 
-export async function POST(req: NextRequest): Promise<Response> {
-  const body = (await req.json().catch(() => null)) as { text?: unknown } | null;
-  const text = body?.text;
-  if (typeof text !== "string" || text.length === 0 || text.length > 280) {
-    return reply({ error: { code: "INVALID_PARAMS", message: "send { text } of 1 to 280 characters" } }, 400);
+export async function GET(req: NextRequest): Promise<Response> {
+  const slow = limited(req);
+  if (slow !== null) return slow;
+  const text = req.nextUrl.searchParams.get("text");
+  if (text === null || text.length === 0 || text.length > 280) {
+    return reply({ error: { code: "INVALID_PARAMS", message: "send ?text= of 1 to 280 characters" } }, 400);
   }
   const l = live();
   const f = await readControlFacts(l.client, l.config.vault).catch((e: unknown) => e as Error);

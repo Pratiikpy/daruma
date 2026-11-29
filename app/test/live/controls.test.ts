@@ -3,7 +3,10 @@
 // made from the vault's state as read.
 import { encodeFunctionData, type Hex } from "viem";
 import { privateKeyToAccount, generatePrivateKey } from "viem/accounts";
-import { describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+import { describe, expect, it, vi } from "vitest";
+import { POST as relayRoute } from "../../src/app/api/controls/relay/route";
+import { toJson } from "../../src/lib/controls/wire";
 import { mandateVaultAbi } from "@daruma/abi";
 import { digest, typedData } from "../../src/lib/controls/mandate";
 import { parse } from "../../src/lib/controls/parse";
@@ -64,3 +67,40 @@ function findData(e: unknown): Hex | null {
   }
   return null;
 }
+
+describe("the relay route on testnet (C11)", () => {
+  it("the relay route refuses a stranger's well-formed signature, and nothing reaches the gateway (C11)", async () => {
+    const f = await readControlFacts(client, config.vault);
+    const p = propose(parse("use smaller trades"), f);
+    if (!p.ok || p.route.kind !== "sign") throw new Error("expected a signed proposal");
+    const deadline = BigInt(f.blockTime + 600);
+    const stranger = privateKeyToAccount(generatePrivateKey());
+    const signature = await stranger.signTypedData(
+      typedData(p.route.mandate, { chainId: f.chainId, vault: f.vault, nonce: f.sigNonce, deadline }),
+    );
+    const sent: string[] = [];
+    const realFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      // the chain may be read; the gateway may not be reached
+      if (url.includes(":15888") || url.includes("/v1/")) sent.push(url);
+      return realFetch(input, init);
+    });
+    try {
+      const res = await relayRoute(
+        new NextRequest("http://127.0.0.1/api/controls/relay", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: toJson({ mandate: p.route.mandate, deadline, signature }),
+        }),
+      );
+      expect(res.status).toBe(422);
+      expect(((await res.json()) as { error: { message: string } }).error.message).toBe(
+        "The signature is not the vault owner's over these limits.",
+      );
+      expect(sent).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }, 120_000);
+});

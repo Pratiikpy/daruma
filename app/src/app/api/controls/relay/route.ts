@@ -5,15 +5,32 @@ import type { Hex } from "viem";
 import { mandateFromWire, toJson } from "../../../../lib/controls/wire";
 import { readControlFacts } from "../../../../server/controls";
 import { checkSigned, gatewayFromEnv, relay, RelayRefused } from "../../../../server/relay";
+import { BodyTooLarge, readJson } from "../../../../server/body";
 import { live } from "../../../../server/live";
+import { limited } from "../../../../server/limit";
 
 export const dynamic = "force-dynamic";
 
 const reply = (v: unknown, status = 200): Response =>
   new Response(toJson(v), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
+/** A mandate, a deadline and a signature (an ERC-1271 wallet's at most 1 KB) fit well inside this. */
+const MAX_BODY = 8_192;
+
 export async function POST(req: NextRequest): Promise<Response> {
-  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  const slow = limited(req);
+  if (slow !== null) return slow;
+  let body: Record<string, unknown> | null;
+  try {
+    const parsed = await readJson(req, MAX_BODY);
+    body =
+      parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : null;
+  } catch (e) {
+    if (e instanceof BodyTooLarge) return reply({ error: { code: "PAYLOAD_TOO_LARGE", message: e.message } }, 413);
+    throw e;
+  }
   let mandate, deadline: bigint, signature: Hex;
   try {
     if (body === null) throw new Error("send { mandate, deadline, signature }");

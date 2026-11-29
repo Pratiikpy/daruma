@@ -2,10 +2,13 @@
 import type { Hex } from "viem";
 import { toJson } from "../../../../../lib/controls/wire";
 import { gatewayFromEnv, relayStatus } from "../../../../../server/relay";
+import { limited } from "../../../../../server/limit";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
+export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
+  const slow = limited(req);
+  if (slow !== null) return slow;
   const { id } = await ctx.params;
   const headers = { "content-type": "application/json", "cache-control": "no-store" };
   if (!/^0x[0-9a-fA-F]{64}$/.test(id)) {

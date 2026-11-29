@@ -4,10 +4,13 @@ import { queuedChanges } from "../../../../lib/controls/queued";
 import { toJson } from "../../../../lib/controls/wire";
 import { readControlFacts } from "../../../../server/controls";
 import { live } from "../../../../server/live";
+import { limited } from "../../../../server/limit";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(): Promise<Response> {
+export async function GET(req: Request): Promise<Response> {
+  const slow = limited(req);
+  if (slow !== null) return slow;
   const headers = { "content-type": "application/json", "cache-control": "no-store" };
   const l = live();
   try {

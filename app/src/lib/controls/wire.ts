@@ -25,6 +25,7 @@ const big = (v: unknown, name: string): bigint => {
 
 /** A mandate from its wire form, every field checked for its type. */
 export function mandateFromWire(w: Record<string, unknown>): Mandate {
+  if (w === null || typeof w !== "object" || Array.isArray(w)) throw new Error("the mandate is missing");
   const out: Record<string, unknown> = {};
   const fields = [
     "version",

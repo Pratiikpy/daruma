@@ -102,11 +102,7 @@ export function Controls() {
     setPhase({ kind: "idle" });
     setEdits({});
     try {
-      const res = await fetch("/api/controls/propose", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text }),
-      });
+      const res = await fetch(`/api/controls/propose?text=${encodeURIComponent(text)}`, { cache: "no-store" });
       const j = (await res.json()) as Record<string, unknown>;
       if (!res.ok) throw new Error((j.error as { message?: string } | undefined)?.message ?? String(res.status));
       const s = j.sign as { chainId: number; vault: string; nonce: string; deadline: string };
