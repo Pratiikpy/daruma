@@ -13,7 +13,7 @@ import { createSor } from "./quote/sor.js";
 import type { QuoteDeps } from "./quote/service.js";
 import { SafetyCache } from "./sim/safetyCache.js";
 import { verifyNetwork, type Check, type Readiness } from "./startup/verify.js";
-import { mandateVaultAbi, referenceFeedAbi } from "./abi/contracts.js";
+import { mandateVaultAbi, referenceFeedAbi } from "@daruma/abi";
 import { Engine } from "./engine/engine.js";
 import { Journal } from "./engine/journal.js";
 import { AGENT_KINDS, KEEPER_KINDS, type Wiring } from "./engine/calls.js";

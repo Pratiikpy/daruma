@@ -45,6 +45,9 @@ importers:
 
   gateway:
     dependencies:
+      '@daruma/abi':
+        specifier: workspace:*
+        version: link:../packages/abi
       '@ethersproject/providers':
         specifier: 5.7.2
         version: 5.7.2
@@ -79,9 +82,20 @@ importers:
         specifier: 2.57.19
         version: 2.57.19(typescript@5.9.3)(zod@4.6.7)
 
+  packages/abi: {}
+
   packages/brand: {}
 
   packages/verify: {}
+
+  packages/watch:
+    dependencies:
+      '@daruma/abi':
+        specifier: workspace:*
+        version: link:../abi
+      viem:
+        specifier: 2.57.19
+        version: 2.57.19(typescript@5.9.3)(zod@4.6.7)
 
 packages:
 

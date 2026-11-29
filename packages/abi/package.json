@@ -1,0 +1,13 @@
+{
+  "name": "@daruma/abi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The contracts' ABIs, generated from the Foundry build by scripts/export-abis.mts; shared by the gateway and the watcher.",
+  "exports": {
+    ".": "./src/contracts.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

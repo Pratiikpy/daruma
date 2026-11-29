@@ -12,7 +12,7 @@
 // defect that made Kairos buy twice (research/harvest/own-kairos.md section 8, defect 5).
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { decodeErrorResult, keccak256, type Address, type Hex, type LocalAccount, type TransactionReceipt } from "viem";
-import { decisionBookAbi, mandateVaultAbi, referenceFeedAbi } from "../abi/contracts.js";
+import { decisionBookAbi, mandateVaultAbi, referenceFeedAbi } from "@daruma/abi";
 import type { ChainClient } from "../chain/client.js";
 import {
   AGENT_KINDS,

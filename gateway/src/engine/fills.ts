@@ -3,7 +3,7 @@
 // in the same receipt, and the vault's balance change between the block before and the inclusion block. All three must
 // agree to the unit; any difference is DISAGREED and halts the engine. Nothing is ever taken from a quote.
 import { decodeEventLog, getAddress, parseAbiItem, type Address, type TransactionReceipt } from "viem";
-import { mandateVaultAbi } from "../abi/contracts.js";
+import { mandateVaultAbi } from "@daruma/abi";
 import { erc20Abi, v3PoolAbi } from "../chain/abis.js";
 import type { ChainClient } from "../chain/client.js";
 import type { Terms, Wiring } from "./calls.js";

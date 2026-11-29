@@ -1,0 +1,20 @@
+{
+  "name": "@daruma/watch",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The outside watcher: reads the vault, the reference feed and the decision book from the chain alone and says whether the agent and the keeper are alive.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "status": "tsx src/cli.ts",
+    "test": "vitest run --dir test/unit",
+    "test:live": "vitest run --dir test/live",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@daruma/abi": "workspace:*",
+    "viem": "2.57.19"
+  }
+}

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { encodeErrorResult, getAddress, keccak256, type Address, type Hex, type TransactionReceipt } from "viem";
 import type { ChainClient } from "../../src/chain/client.js";
 import { reconcileFill } from "../../src/engine/fills.js";
-import { decisionBookAbi, mandateVaultAbi } from "../../src/abi/contracts.js";
+import { decisionBookAbi, mandateVaultAbi } from "@daruma/abi";
 import {
   buildCall,
   termsFromJson,

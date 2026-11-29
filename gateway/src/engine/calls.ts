@@ -2,7 +2,7 @@
 // exactly what was approved (invariant I4 of research/harvest/CHAIN_LAYER_SPEC.md). The agent key can reach two
 // contracts, the vault and the decision book, plus a zero-value transfer to itself to retire a nonce (I10).
 import { decodeFunctionData, encodeFunctionData, getAddress, type Address, type Hex } from "viem";
-import { decisionBookAbi, mandateVaultAbi, referenceFeedAbi } from "../abi/contracts.js";
+import { decisionBookAbi, mandateVaultAbi, referenceFeedAbi } from "@daruma/abi";
 
 export interface TradeTerms {
   readonly pool: Address;

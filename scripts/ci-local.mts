@@ -31,6 +31,13 @@ const steps: Step[] = [
     args: ["--filter", "@daruma/gateway", "test:live"],
     when: "gateway/package.json",
   },
+  {
+    // the outside watcher reads the testnet deployment through the public RPC and must agree with the raw views
+    name: "Watcher live read",
+    cmd: pnpm,
+    args: ["--filter", "@daruma/watch", "test:live"],
+    when: "packages/watch/package.json",
+  },
   { name: "Contract format", cmd: "forge", args: ["fmt", "--check"], cwd: "contracts", when: "contracts/foundry.toml" },
   {
     // --sizes fails the build when any contract is over the 24,576-byte limit the chain enforces (EIP-170)

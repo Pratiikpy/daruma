@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "description": "The only Daruma process that talks to HSK Chain: block-pinned reads, pool discovery and quotes.",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "tsx src/main.ts",
     "test": "vitest run --dir test/unit",
@@ -14,6 +16,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@daruma/abi": "workspace:*",
     "@ethersproject/providers": "5.7.2",
     "@fastify/type-provider-typebox": "6.3.0",
     "@hskswap/sdk-core": "1.0.3",

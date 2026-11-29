@@ -17,7 +17,7 @@ import {
   type Hex,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { decisionBookAbi, mandateVaultAbi } from "../../src/abi/contracts.js";
+import { decisionBookAbi, mandateVaultAbi } from "@daruma/abi";
 import { chainOf, createChainClient, type ChainClient } from "../../src/chain/client.js";
 import { MAINNET, type NetworkConfig } from "../../src/config/networks.js";
 import type { Wiring } from "../../src/engine/calls.js";

@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import { encodeFunctionData, keccak256, parseAbi, type Hex } from "viem";
-import { decisionBookAbi } from "../../src/abi/contracts.js";
+import { decisionBookAbi } from "@daruma/abi";
 import { approvalIdFor, Engine } from "../../src/engine/engine.js";
 import { Journal, type IntentState } from "../../src/engine/journal.js";
 import { ACCOUNTS, approvalId, Chain, tempJournalPath, USDT, WHSK } from "./harness.js";
