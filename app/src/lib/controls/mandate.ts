@@ -3,7 +3,7 @@
  * field for field from the contract (`contracts/src/libraries/MandateRules.sol`): `looserField`, `validate` and the
  * EIP-712 type, so the app tells the owner exactly what the vault will do with a change before it is signed.
  */
-import { hashTypedData, type Address, type Hex } from "viem";
+import { hashStruct, hashTypedData, type Address, type Hex } from "viem";
 
 export interface Mandate {
   readonly version: bigint;
@@ -171,4 +171,9 @@ export function typedData(m: Mandate, t: SignTarget) {
 /** The digest the vault checks (`mandateDigest`), computed here so a test can compare it with the vault's own view. */
 export function digest(m: Mandate, t: SignTarget): Hex {
   return hashTypedData(typedData(m, t));
+}
+
+/** The vault's `mandateHash()`: the mandate's EIP-712 struct hash with nonce and deadline zero (`MandateRules.structHash`). */
+export function mandateHash(m: Mandate): Hex {
+  return hashStruct({ types: MANDATE_TYPES, primaryType: "Mandate", data: { ...m, nonce: 0n, deadline: 0n } });
 }

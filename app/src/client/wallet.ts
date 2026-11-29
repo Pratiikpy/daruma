@@ -4,6 +4,7 @@
  * account (the owner, where only the owner may act) and the chain, ask the vault first with `eth_call` so a refusal is
  * explained before anything is signed, send, and wait for the block. Every failure comes back as one plain sentence.
  */
+import { CHAINS } from "../lib/chains";
 import {
   createPublicClient,
   createWalletClient,
@@ -74,15 +75,6 @@ export interface Connected {
 }
 
 /** Connect, and switch to the vault's chain; with `owner`, refuse any other account. */
-/** HSK Chain as a wallet adds it: the public RPC and the explorer, each checked against the other (HSK_FACTS.md). */
-const CHAINS: Readonly<Record<number, { name: string; rpc: string; explorer: string }>> = {
-  133: {
-    name: "HashKey Chain Testnet",
-    rpc: "https://testnet.hsk.xyz",
-    explorer: "https://testnet-explorer.hskchain.net",
-  },
-  177: { name: "HashKey Chain", rpc: "https://mainnet.hsk.xyz", explorer: "https://hsk.blockscout.com" },
-};
 
 /** Whose wallet may make a call: the owner alone, the owner or the guardian, or anyone (a ready change). */
 export interface Who {
