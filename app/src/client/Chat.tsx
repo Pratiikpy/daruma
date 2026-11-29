@@ -51,7 +51,11 @@ const EXAMPLES: Readonly<Record<Lang, readonly string[]>> = {
   ko: ["뭘 갖고 있어?", "수익 어때?", "한도 알려줘", "지금 WHSK 싸?", "오늘 뭐 했어?"],
 };
 
-export function Chat() {
+/**
+ * `pageLang` is the page's own language: its headings stay in it. Each answer is in the language it was asked in, and the
+ * place to type follows what is being typed.
+ */
+export function Chat({ pageLang = "en" }: { pageLang?: Lang } = {}) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [turns, setTurns] = useState<readonly Turn[]>([]);
@@ -116,7 +120,7 @@ export function Chat() {
   return (
     <section className="card chat" aria-labelledby="chat-title">
       <h2 id="chat-title" className="controls-title">
-        {lang === "en" ? "Ask Daruma" : "다루마에게 묻기"}
+        {pageLang === "en" ? "Ask Daruma" : "다루마에게 묻기"}
       </h2>
       <ol className="turns" aria-live="polite">
         {turns.map((t) => (
@@ -178,6 +182,8 @@ export function Chat() {
           ))}
         </div>
       )}
+      {/* the proposal card and the queued changes belong to the conversation, above the place to type */}
+      <Controls embedded {...(setting === undefined ? {} : { request: setting })} />
       <form onSubmit={onSubmit} className="ask">
         <input
           value={text}
@@ -194,7 +200,6 @@ export function Chat() {
           {busy ? "…" : lang === "en" ? "Send" : "보내기"}
         </button>
       </form>
-      <Controls embedded {...(setting === undefined ? {} : { request: setting })} />
     </section>
   );
 }

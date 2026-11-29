@@ -43,7 +43,8 @@ export interface ChartReading {
 }
 
 const bi = (en: string, ko: string): Bilingual => ({ en, ko });
-const PRICE_PLACES = 6;
+// four places, as the answer beside the chart writes a price
+const PRICE_PLACES = 4;
 
 export type ChartAsk = "equity" | "price";
 

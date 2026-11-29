@@ -51,8 +51,8 @@ const T = {
     ko: "모든 면에서 더 엄격해집니다. 메시지에 서명하면(가스 없음) 바로 적용됩니다.",
   },
   queueRoute: {
-    en: "Looser somewhere: your wallet sends one transaction, and the vault waits before it can apply.",
-    ko: "어딘가 완화됩니다. 지갑이 거래 하나를 보내고, 금고는 기다린 뒤 적용합니다.",
+    en: "Looser somewhere: your wallet sends one transaction, and the vault waits before it can apply; you can cancel it until then.",
+    ko: "어딘가 완화됩니다. 지갑이 거래 하나를 보내고, 금고는 기다린 뒤 적용합니다. 그전까지 취소할 수 있습니다.",
   },
   txRoute: { en: "Your wallet sends one transaction to the vault.", ko: "지갑이 금고에 거래 하나를 보냅니다." },
   looser: { en: "looser", ko: "완화" },
@@ -340,9 +340,12 @@ export function Controls({
                 : T.txRoute[lang]}
           </p>
           <ul className="notes">
-            {current.notes.map((n) => (
-              <li key={n.en}>{n[lang]}</li>
-            ))}
+            {current.notes
+              // the route line above already says the vault waits; the note would repeat it
+              .filter((n) => !n.en.startsWith("This loosens a limit"))
+              .map((n) => (
+                <li key={n.en}>{n[lang]}</li>
+              ))}
           </ul>
           <div className="actions">
             <button

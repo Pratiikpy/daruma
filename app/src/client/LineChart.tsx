@@ -6,14 +6,16 @@
  * the series colour; a crosshair that snaps to the nearest reading, with one tooltip for every series, on pointer and
  * keyboard alike; and a table view, so nothing depends on hovering or on colour.
  */
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { Chart } from "../lib/answer/chart";
 
 type Lang = "en" | "ko";
 
-const W = 640;
-const H = 240;
-const PAD = { top: 16, right: 92, bottom: 28, left: 56 };
+/** Drawn at the width it is shown at, so its text stays at its own size on a phone and on a wide screen. */
+const DEFAULT_W = 640;
+/** Room for the axis and the end labels; less of it on a phone, where the plot needs the width. */
+const padFor = (w: number) =>
+  w < 480 ? { top: 16, right: 68, bottom: 28, left: 44 } : { top: 16, right: 92, bottom: 28, left: 56 };
 const COLORS = ["var(--dm-series1)", "var(--dm-series2)"] as const;
 
 /** Clean ticks: a step of 1, 2 or 5 times a power of ten, about four of them across the range. */
@@ -28,10 +30,26 @@ function ticks(lo: number, hi: number): number[] {
 }
 
 const timeOf = (t: number) => new Date(t * 1000).toISOString().slice(11, 16) + " UTC";
+/** The axis's own time: the hour and minute; UTC is said in the tooltip and the table. */
+const clockOf = (t: number) => new Date(t * 1000).toISOString().slice(11, 16);
 
 export function LineChart({ chart, lang }: { chart: Chart; lang: Lang }) {
   const id = useId();
   const svg = useRef<SVGSVGElement>(null);
+  const plot = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(DEFAULT_W);
+  useEffect(() => {
+    const el = plot.current;
+    if (el === null) return;
+    const ro = new ResizeObserver(([e]) => {
+      if (e !== undefined) setW(Math.max(260, Math.round(e.contentRect.width)));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const H = W < 480 ? 200 : 240;
+  const PAD = padFor(W);
+  const narrow = W < 480;
   const [at, setAt] = useState<number | null>(null);
   const all = chart.series.flatMap((s) => s.points);
   const t0 = Math.min(...all.map((p) => p.time));
@@ -47,6 +65,11 @@ export function LineChart({ chart, lang }: { chart: Chart; lang: Lang }) {
   const fmt = (v: number) =>
     v.toLocaleString("en-US", { minimumFractionDigits: chart.places, maximumFractionDigits: chart.places });
   const grid = useMemo(() => ticks(lo, hi), [lo, hi]);
+  // a tick is written with as many places as its step needs: 77.5, not 77.500000
+  const step = grid.length > 1 ? Math.abs((grid[1] ?? 0) - (grid[0] ?? 0)) : 1;
+  const tickPlaces = Math.min(chart.places, Math.max(0, -Math.floor(Math.log10(step) + 1e-9)));
+  const tickText = (v: number) =>
+    v.toLocaleString("en-US", { minimumFractionDigits: tickPlaces, maximumFractionDigits: tickPlaces });
   const times = chart.series[0]?.points.map((p) => p.time) ?? [];
 
   /** The reading nearest the pointer, by time. */
@@ -88,7 +111,7 @@ export function LineChart({ chart, lang }: { chart: Chart; lang: Lang }) {
           ))}
         </ul>
       )}
-      <div className="chart-plot">
+      <div className="chart-plot" ref={plot}>
         <svg
           ref={svg}
           viewBox={`0 0 ${W} ${H}`}
@@ -104,15 +127,15 @@ export function LineChart({ chart, lang }: { chart: Chart; lang: Lang }) {
             <g key={g}>
               <line x1={PAD.left} x2={W - PAD.right} y1={y(g)} y2={y(g)} className="chart-grid" />
               <text x={PAD.left - 8} y={y(g)} className="chart-axis" textAnchor="end" dominantBaseline="middle">
-                {fmt(g)}
+                {tickText(g)}
               </text>
             </g>
           ))}
           <text x={PAD.left} y={H - 8} className="chart-axis">
-            {timeOf(t0)}
+            {clockOf(t0)}
           </text>
           <text x={W - PAD.right} y={H - 8} className="chart-axis" textAnchor="end">
-            {timeOf(t1)}
+            {clockOf(t1)}
           </text>
           {chart.series.map((s, i) => {
             const d = s.points
@@ -150,7 +173,11 @@ export function LineChart({ chart, lang }: { chart: Chart; lang: Lang }) {
           {t !== null && <line x1={x(t)} x2={x(t)} y1={PAD.top} y2={H - PAD.bottom} className="chart-crosshair" />}
         </svg>
         {t !== null && at !== null && (
-          <div className="chart-tip" role="status" style={{ left: `${(x(t) / W) * 100}%` }}>
+          <div
+            className={narrow ? "chart-tip wide" : "chart-tip"}
+            role="status"
+            style={narrow ? {} : x(t) > W / 2 ? { right: `${W - x(t) + 8}px` } : { left: `${x(t) + 8}px` }}
+          >
             <div className="dm-source">
               {timeOf(t)} · {lang === "en" ? "block" : "블록"} {chart.series[0]?.points[at]?.block}
             </div>

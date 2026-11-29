@@ -534,7 +534,8 @@ h1 {
 .chart-plot {
   position: relative;
 }
-.chart-plot svg {
+/* the plot's own drawing only: the tooltip's line keys are svgs too */
+.chart-plot > svg {
   display: block;
   width: 100%;
   height: auto;
@@ -563,7 +564,10 @@ h1 {
 .chart-tip {
   position: absolute;
   top: 0;
-  transform: translateX(-50%);
+  /* figures never break: the tooltip sits beside the crosshair, on whichever side has room */
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
   background: var(--dm-surface);
   border: 1px solid var(--dm-line-strong);
   border-radius: var(--dm-radius-control);
@@ -644,4 +648,9 @@ h1 {
   .step .dm-source {
     grid-column: 2;
   }
+}
+.chart-tip.wide {
+  left: 0;
+  right: 0;
+  min-width: 0;
 }
