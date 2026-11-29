@@ -5,7 +5,7 @@
  * keeper carries (no gas, applied at once); anything looser is a transaction the vault queues for its delay. Nothing is
  * sent without the owner's wallet, and every refusal comes back as one plain sentence.
  */
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { getAddress, type Address, type Hex } from "viem";
 import { sentence } from "../lib/controls/errors";
 import { connect, failure, NO_WALLET, provider, send } from "./wallet";
@@ -57,7 +57,15 @@ const T = {
 
 const bi = (en: string, ko: string): Bilingual => ({ en, ko });
 
-export function Controls() {
+/**
+ * `request`, when given, is a setting the conversation read in the owner's words: the panel proposes it at once.
+ * `embedded` puts the panel inside the conversation: no card of its own, no title and no input, so there is one place
+ * to type.
+ */
+export function Controls({
+  request,
+  embedded = false,
+}: { request?: { readonly text: string; readonly n: number }; embedded?: boolean } = {}) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [got, setGot] = useState<Proposed | null>(null);
@@ -97,6 +105,19 @@ export function Controls() {
 
   async function onPropose(e: FormEvent) {
     e.preventDefault();
+    await propose(text);
+  }
+
+  // a setting handed over by the conversation is proposed as soon as it arrives
+  useEffect(() => {
+    if (request !== undefined && request.text.trim().length > 0) {
+      setText(request.text);
+      void propose(request.text);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- propose reads only state set here; run once per request
+  }, [request?.n]);
+
+  async function propose(text: string) {
     if (text.trim().length === 0 || busy) return;
     setBusy(true);
     setPhase({ kind: "idle" });
@@ -214,23 +235,25 @@ export function Controls() {
     ? { decimals: got.state.quoteDecimals, symbol: got.state.quoteSymbol }
     : { decimals: 18, symbol: "USDT" };
   return (
-    <section className="card controls" aria-labelledby="controls-title">
-      <h2 id="controls-title" className="controls-title">
+    <section className={embedded ? "controls embedded" : "card controls"} aria-labelledby="controls-title">
+      <h2 id="controls-title" className={embedded ? "sr-only" : "controls-title"}>
         {lang === "en" ? "Change a setting" : "설정 바꾸기"}
       </h2>
-      <form onSubmit={onPropose} className="ask">
-        <input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          maxLength={280}
-          placeholder={T.placeholder[lang]}
-          aria-label={T.placeholder[lang]}
-          lang={lang}
-        />
-        <button type="submit" disabled={busy || text.trim().length === 0}>
-          {busy ? "…" : T.propose[lang]}
-        </button>
-      </form>
+      {!embedded && (
+        <form onSubmit={onPropose} className="ask">
+          <input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            maxLength={280}
+            placeholder={T.placeholder[lang]}
+            aria-label={T.placeholder[lang]}
+            lang={lang}
+          />
+          <button type="submit" disabled={busy || text.trim().length === 0}>
+            {busy ? "…" : T.propose[lang]}
+          </button>
+        </form>
+      )}
 
       {current !== null && !current.ok && (
         <p className="reason" role="status">

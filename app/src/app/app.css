@@ -369,3 +369,135 @@ h1 {
 .queued-item.superseded .queued-state {
   color: var(--dm-risk);
 }
+
+/* The conversation: questions and answers, each line with its source, a receipt beneath. */
+.chat {
+  margin-top: var(--dm-space-6);
+  padding: var(--dm-space-5);
+  display: grid;
+  gap: var(--dm-space-4);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.turns {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--dm-space-4);
+}
+.turn {
+  display: grid;
+  gap: var(--dm-space-2);
+}
+.you {
+  justify-self: end;
+  max-width: 85%;
+  margin: 0;
+  padding: var(--dm-space-2) var(--dm-space-3);
+  border-radius: var(--dm-radius-control);
+  background: var(--dm-sunk);
+}
+.reply {
+  border: 1px solid var(--dm-line);
+  border-radius: var(--dm-radius-doc);
+  background: var(--dm-ground);
+  padding: var(--dm-space-3) var(--dm-space-4);
+  display: grid;
+  gap: var(--dm-space-2);
+}
+.lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--dm-space-2);
+}
+.tag {
+  display: inline-block;
+  font-family: var(--dm-font-figure);
+  font-size: var(--dm-text-xs);
+  color: var(--dm-muted);
+  border: 1px solid var(--dm-line-strong);
+  border-radius: var(--dm-radius-pill);
+  padding: 0 8px;
+  white-space: nowrap;
+}
+.tag.live {
+  color: var(--dm-live);
+  border-color: currentColor;
+}
+.tag.missing {
+  color: var(--dm-risk);
+  border-color: currentColor;
+}
+.replaced {
+  margin: 0;
+  color: var(--dm-risk);
+  font-size: var(--dm-text-sm);
+}
+.receipt summary {
+  cursor: pointer;
+  font-family: var(--dm-font-figure);
+  font-size: var(--dm-text-xs);
+  color: var(--dm-muted);
+}
+.receipt ul {
+  margin: var(--dm-space-2) 0 0;
+  padding-left: 1.1em;
+}
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dm-space-2);
+}
+.examples button,
+.chat .ask button {
+  min-height: var(--dm-touch);
+  padding: 0 var(--dm-space-3);
+  border-radius: var(--dm-radius-pill);
+  border: 1.5px solid var(--dm-line-strong);
+  background: var(--dm-surface);
+  color: var(--dm-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.chat .ask input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--dm-touch);
+  padding: 0 var(--dm-space-3);
+  border: 1.5px solid var(--dm-line-strong);
+  border-radius: var(--dm-radius-control);
+  background: var(--dm-surface);
+  color: var(--dm-ink);
+  font: inherit;
+}
+.chat .ask button {
+  background: var(--dm-accent);
+  border-color: var(--dm-accent);
+  color: var(--dm-on-accent);
+  font-weight: 700;
+  border-radius: var(--dm-radius-control);
+}
+.chat :is(button, input, summary):focus-visible {
+  outline: 2px solid var(--dm-focus);
+  outline-offset: 2px;
+}
+.controls.embedded {
+  display: grid;
+  gap: var(--dm-space-4);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+@media (max-width: 759px) {
+  .chat .ask {
+    flex-direction: column;
+  }
+}
