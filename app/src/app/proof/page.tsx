@@ -266,7 +266,10 @@ function Decision({ d, facts, lang, theme }: { d: DecisionFacts; facts: ProofFac
       />
       <div className="decision-body">
         <p className="proof-decision-head">
-          <span className="dm-figure">#{d.id}</span> <strong>{T.status[d.status][lang]}</strong>
+          <Link href={`/proof/decision/${d.id}`} prefetch={false} className="dm-figure">
+            #{d.id}
+          </Link>{" "}
+          <strong>{T.status[d.status][lang]}</strong>
         </p>
         {d.note !== null && pool !== null ? (
           <p>{noteSentence(d.note, pool, quote, d.committedAt, lang)}</p>

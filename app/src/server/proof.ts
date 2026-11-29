@@ -104,10 +104,20 @@ interface Events {
   settler: Address | null;
 }
 
+/** One `Anchored` event: the record's entries `fromRecord` to `toRecord` under `root`. */
+export interface AnchorFacts {
+  readonly index: number;
+  readonly root: Hex;
+  readonly fromRecord: number;
+  readonly toRecord: number;
+  readonly tx: Hex;
+}
+
 interface Scan {
   from: bigint;
   to: bigint;
   readonly byId: Map<number, Events>;
+  readonly anchors: AnchorFacts[];
 }
 
 const scans: Map<string, Scan> = ((globalThis as unknown as { __darumaProof?: Map<string, Scan> }).__darumaProof ??=
@@ -129,7 +139,7 @@ async function scanEvents(client: PublicClient, vault: Address, book: Address, h
   let s = scans.get(key);
   if (s === undefined) {
     const from = await birthBlock(client, vault, head);
-    s = { from, to: from - 1n, byId: new Map() };
+    s = { from, to: from - 1n, byId: new Map(), anchors: [] };
     scans.set(key, s);
   }
   for (let start = s.to + 1n; start <= head; start += LOG_CHUNK) {
@@ -141,6 +151,16 @@ async function scanEvents(client: PublicClient, vault: Address, book: Address, h
     ]);
     for (const l of [...bl, ...vl]) {
       const a = l.args as Record<string, unknown>;
+      if (l.eventName === "Anchored" && l.transactionHash !== null) {
+        s.anchors.push({
+          index: Number(a.index as bigint),
+          root: a.root as Hex,
+          fromRecord: Number(a.fromRecord as bigint),
+          toRecord: Number(a.toRecord as bigint),
+          tx: l.transactionHash,
+        });
+        continue;
+      }
       const raw = a.id ?? a.decisionId;
       if (raw === undefined || l.transactionHash === null) continue;
       const id = Number(raw as bigint);
@@ -200,59 +220,13 @@ export async function readProofFacts(client: PublicClient, vaultIn: Address): Pr
   const n = Number(count);
   const ids = Array.from({ length: Math.min(n, SHOWN) }, (_, i) => n - 1 - i);
   const [raws, events] = await Promise.all([
-    Promise.all(ids.map((id) => client.readContract({ ...b, functionName: "decision", args: [BigInt(id)] }))),
+    Promise.all(ids.map((id) => readDecisionRaw(client, book, id, head))),
     scanEvents(client, vault, book, head),
   ]);
-  const decisions = raws.map((d, i): DecisionFacts => {
-    const id = ids[i] as number;
-    const status = STATUS[Number(d.status)] ?? "committed";
-    const e = events.byId.get(id) ?? blank();
-    const revealed = status === "revealed" || status === "settled";
-    return {
-      id,
-      status,
-      commitBlock: d.commitBlock,
-      committedAt: Number(d.committedAt),
-      consumed: d.consumed,
-      note: revealed
-        ? {
-            pool: getAddress(d.note.pool),
-            above: d.note.above,
-            levelTick: Number(d.note.levelTick),
-            probBps: Number(d.note.probBps),
-            horizon: Number(d.note.horizon),
-            trade: d.note.trade,
-          }
-        : null,
-      text: e.text,
-      commitTick: Number(d.commitTick),
-      settled:
-        status === "settled" || status === "unrevealed"
-          ? {
-              poolOutcome: d.poolOutcome,
-              poolTick: Number(d.poolTick),
-              refOutcome: d.refOutcome,
-              refTick: Number(d.refTick),
-              refFresh: d.refFresh,
-              late: d.late,
-              squaredErrorBps2: Number(d.squaredErrorBps2),
-              settler: e.settler,
-            }
-          : null,
-      tx: { commit: e.commit, reveal: e.reveal, swap: e.swap, settle: e.settle },
-      swapBlock: e.swapBlock,
-    };
-  });
+  const decisions = raws.map((d, i) => toDecision(ids[i] as number, d, events));
   const pools: Record<string, PoolInfo> = {};
-  for (const pool of new Set(decisions.flatMap((d) => (d.note === null ? [] : [d.note.pool])))) {
-    const cfg = await client.readContract({ ...v, functionName: "pools", args: [pool] });
-    const asset = getAddress(cfg.asset);
-    const [symbol, decimals] = await Promise.all([
-      client.readContract({ address: asset, abi: erc20Abi, functionName: "symbol", ...at }),
-      client.readContract({ address: asset, abi: erc20Abi, functionName: "decimals", ...at }),
-    ]);
-    pools[pool] = { asset, symbol, decimals, assetIsToken0: cfg.assetIsToken0 };
-  }
+  for (const pool of new Set(decisions.flatMap((d) => (d.note === null ? [] : [d.note.pool]))))
+    pools[pool] = await poolInfo(client, vault, pool, head);
   const [oldestId, oldestAt] = oldest;
   return {
     block: head,
@@ -281,6 +255,130 @@ export async function readProofFacts(client: PublicClient, vaultIn: Address): Pr
     pools,
     trades: decisions.filter((d) => d.note?.trade === true).length,
     refusals: decisions.filter((d) => d.note !== null && !d.note.trade).length,
+  };
+}
+
+type DecisionRaw = Awaited<ReturnType<typeof readDecisionRaw>>;
+
+function readDecisionRaw(client: PublicClient, book: Address, id: number, head: bigint) {
+  return client.readContract({
+    address: book,
+    abi: decisionBookAbi,
+    functionName: "decision",
+    args: [BigInt(id)],
+    blockNumber: head,
+  });
+}
+
+/** One decision as the book holds it, with its transactions from the book's and the vault's events. */
+function toDecision(id: number, d: DecisionRaw, events: Scan): DecisionFacts {
+  const status = STATUS[Number(d.status)] ?? "committed";
+  const e = events.byId.get(id) ?? blank();
+  const revealed = status === "revealed" || status === "settled";
+  return {
+    id,
+    status,
+    commitBlock: d.commitBlock,
+    committedAt: Number(d.committedAt),
+    consumed: d.consumed,
+    note: revealed
+      ? {
+          pool: getAddress(d.note.pool),
+          above: d.note.above,
+          levelTick: Number(d.note.levelTick),
+          probBps: Number(d.note.probBps),
+          horizon: Number(d.note.horizon),
+          trade: d.note.trade,
+        }
+      : null,
+    text: e.text,
+    commitTick: Number(d.commitTick),
+    settled:
+      status === "settled" || status === "unrevealed"
+        ? {
+            poolOutcome: d.poolOutcome,
+            poolTick: Number(d.poolTick),
+            refOutcome: d.refOutcome,
+            refTick: Number(d.refTick),
+            refFresh: d.refFresh,
+            late: d.late,
+            squaredErrorBps2: Number(d.squaredErrorBps2),
+            settler: e.settler,
+          }
+        : null,
+    tx: { commit: e.commit, reveal: e.reveal, swap: e.swap, settle: e.settle },
+    swapBlock: e.swapBlock,
+  };
+}
+
+/** A pool the vault lists: its asset, the asset's symbol and decimals, and the token order. */
+async function poolInfo(client: PublicClient, vault: Address, pool: Address, head: bigint): Promise<PoolInfo> {
+  const at = { blockNumber: head } as const;
+  const cfg = await client.readContract({
+    address: vault,
+    abi: mandateVaultAbi,
+    functionName: "pools",
+    args: [pool],
+    ...at,
+  });
+  const asset = getAddress(cfg.asset);
+  const [symbol, decimals] = await Promise.all([
+    client.readContract({ address: asset, abi: erc20Abi, functionName: "symbol", ...at }),
+    client.readContract({ address: asset, abi: erc20Abi, functionName: "decimals", ...at }),
+  ]);
+  return { asset, symbol, decimals, assetIsToken0: cfg.assetIsToken0 };
+}
+
+export interface OneDecision {
+  readonly block: bigint;
+  readonly blockTime: number;
+  readonly chainId: number;
+  readonly vault: Address;
+  readonly book: Address;
+  readonly count: number;
+  readonly quoteSymbol: string;
+  readonly quoteDecimals: number;
+  readonly decision: DecisionFacts | null;
+  readonly pool: PoolInfo | null;
+  /** The anchors the book holds; the one covering a record entry is found by its range. */
+  readonly anchors: readonly AnchorFacts[];
+}
+
+/** One decision by its number, read from the book and the vault at the latest block; null decision when it does not exist. */
+export async function readOneDecision(client: PublicClient, vaultIn: Address, id: number): Promise<OneDecision> {
+  const vault = getAddress(vaultIn);
+  const head = await client.getBlockNumber();
+  const at = { blockNumber: head } as const;
+  const v = { address: vault, abi: mandateVaultAbi, ...at } as const;
+  const [bookRaw, quoteRaw, block, chainId] = await Promise.all([
+    client.readContract({ ...v, functionName: "BOOK" }),
+    client.readContract({ ...v, functionName: "QUOTE" }),
+    client.getBlock(at),
+    client.getChainId(),
+  ]);
+  const book = getAddress(bookRaw);
+  const quote = getAddress(quoteRaw);
+  const [count, qSym, qDec, events] = await Promise.all([
+    client.readContract({ address: book, abi: decisionBookAbi, functionName: "count", ...at }),
+    client.readContract({ address: quote, abi: erc20Abi, functionName: "symbol", ...at }),
+    client.readContract({ address: quote, abi: erc20Abi, functionName: "decimals", ...at }),
+    scanEvents(client, vault, book, head),
+  ]);
+  const exists = Number.isInteger(id) && id >= 0 && id < Number(count);
+  const decision = exists ? toDecision(id, await readDecisionRaw(client, book, id, head), events) : null;
+  const pool = decision?.note ? await poolInfo(client, vault, decision.note.pool, head) : null;
+  return {
+    block: head,
+    blockTime: Number(block.timestamp),
+    chainId,
+    vault,
+    book,
+    count: Number(count),
+    quoteSymbol: qSym,
+    quoteDecimals: qDec,
+    decision,
+    pool,
+    anchors: [...events.anchors].sort((a, b) => a.index - b.index),
   };
 }
 
