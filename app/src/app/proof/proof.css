@@ -215,12 +215,122 @@
   padding-left: var(--dm-space-5);
 }
 
+/* did the limits earn their keep */
+.twin-chart {
+  margin: 0;
+  display: grid;
+  gap: var(--dm-space-2);
+}
+.twin-row {
+  display: grid;
+  grid-template-columns: minmax(9rem, 14rem) minmax(0, 1fr) 7.5rem;
+  gap: var(--dm-space-3);
+  align-items: center;
+}
+.twin-label {
+  font-size: var(--dm-text-sm);
+}
+.twin-value {
+  font-size: var(--dm-text-sm);
+  text-align: right;
+}
+.twin-track {
+  position: relative;
+  height: 1.25rem;
+}
+.twin-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 4px;
+}
+.twin-zero {
+  position: absolute;
+  top: -0.25rem;
+  bottom: -0.25rem;
+  width: 1px;
+  background: var(--dm-line-strong);
+}
+.twin-unchecked {
+  background: var(--dm-series2);
+}
+.twin-governed {
+  background: var(--dm-series1);
+}
+.twin-band {
+  position: absolute;
+  top: 0.45rem;
+  height: 0.35rem;
+  border-radius: 99px;
+  background: var(--dm-muted);
+}
+.twin-median {
+  position: absolute;
+  top: 0.2rem;
+  width: 0.85rem;
+  height: 0.85rem;
+  margin-left: -0.425rem;
+  border-radius: 50%;
+  border: 2px solid var(--dm-ink);
+  background: var(--dm-surface);
+}
+.twin-caveat {
+  padding: var(--dm-space-2) var(--dm-space-3);
+  border-left: 3px solid var(--dm-ornament);
+  background: var(--dm-sunk);
+}
+.twin-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.twin-table th,
+.twin-table td {
+  padding: var(--dm-space-2);
+  border-bottom: 1px solid var(--dm-line);
+  text-align: left;
+  vertical-align: top;
+}
+.twin-table .block {
+  display: block;
+}
+
 @media (max-width: 1023px) {
   .proof-tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 759px) {
+  .twin-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .twin-row .twin-track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .twin-table thead {
+    display: none;
+  }
+  .twin-table tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--dm-space-1) var(--dm-space-3);
+    padding: var(--dm-space-2) 0;
+    border-bottom: 1px solid var(--dm-line);
+  }
+  .twin-table th,
+  .twin-table td {
+    border: 0;
+    padding: 0;
+  }
+  .twin-table th[scope="row"] {
+    grid-column: 1 / -1;
+  }
+  .twin-table td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: var(--dm-text-xs);
+    color: var(--dm-muted);
+  }
   .proof-tiles {
     grid-template-columns: minmax(0, 1fr);
   }

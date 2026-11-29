@@ -14,7 +14,7 @@ import pytest
 from daruma_core.hashing import canonical_json
 from daruma_core.kernel.kernel import facts_hash, facts_plain, rule
 from daruma_core.kernel.types import Protection
-from daruma_core.ledger.chain import Ledger, Signer
+from daruma_core.ledger.chain import Ledger, Signer, read_record
 from daruma_core.ledger.recorder import Recorder
 from daruma_core.ledger.replay import facts_from_plain, replay_directory
 from kbuild import facts, proposal, vault
@@ -112,3 +112,46 @@ def test_the_command_line_replays_and_verifies(record: Path, capsys: pytest.Capt
     assert out == {"ok": True, "rulings": 3, "reproduced": 3, "differences": []}
     assert main(["verify", str(record)]) == 0
     assert json.loads(capsys.readouterr().out)["ok"] is True
+
+
+def test_the_downloaded_record_is_read_as_one_file(
+    record: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Z6: the site serves the day files joined into one; the command on the screen names that file."""
+    from daruma_core.ledger.__main__ import main
+
+    joined = tmp_path / "daruma-record.jsonl"
+    joined.write_bytes(b"".join(f.read_bytes() for f in sorted(record.glob("????-??-??.jsonl"))))
+    assert main(["verify", str(joined)]) == 0
+    assert json.loads(capsys.readouterr().out)["count"] > 0
+    assert main(["replay", str(joined)]) == 0
+    assert json.loads(capsys.readouterr().out)["reproduced"] == 3
+
+
+def test_nothing_checked_is_not_a_pass(record: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Z6: an empty folder, a missing path or a window with no ruling in it answers not ok, with the reason."""
+    from daruma_core.ledger.__main__ import main
+
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert main(["verify", str(empty)]) == 1
+    assert json.loads(capsys.readouterr().out)["problems"] == ["the record holds no entries"]
+    assert main(["replay", str(tmp_path / "missing.jsonl")]) == 1
+    assert "there is no record" in json.loads(capsys.readouterr().out)["error"]
+    assert main(["replay", str(record), "--since", "1999-01-01T00:00:00Z", "--until", "1999-01-02T00:00:00Z"]) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is False and out["rulings"] == 0 and "no ruling in the record" in out["error"]
+
+
+def test_one_ruling_is_replayed_by_its_entry(record: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Z6: a decision's page names its ruling by entry; a window bounded by one second on both sides holds nothing,
+    because ``--until`` itself is outside the window."""
+    from daruma_core.ledger.__main__ import main
+
+    seqs = [e.seq for e in read_record(record)[0] if e.kind == "ruling"]
+    for seq in seqs:
+        assert main(["replay", str(record), "--seq", str(seq)]) == 0
+        assert json.loads(capsys.readouterr().out) == {"ok": True, "rulings": 1, "reproduced": 1, "differences": []}
+    snapshot = next(e.seq for e in read_record(record)[0] if e.kind == "snapshot")
+    assert main(["replay", str(record), "--seq", str(snapshot)]) == 1
+    assert json.loads(capsys.readouterr().out)["error"] == f"entry {snapshot} of the record is not a ruling"

@@ -93,6 +93,14 @@ const steps: Step[] = [
     when: "core/pyproject.toml",
   },
   { name: "Claims", cmd: pnpm, args: ["claims:check"] },
+  {
+    // PRD V12: every command published on a screen or in a document is known, and runs as written on the committed
+    // evidence (the twin, the spread watch, the record's replay, the deployment check)
+    name: "Published commands",
+    cmd: pnpm,
+    args: ["commands:check"],
+    when: "core/pyproject.toml",
+  },
   { name: "Secrets scan", cmd: pnpm, args: ["secrets:scan"] },
 ];
 

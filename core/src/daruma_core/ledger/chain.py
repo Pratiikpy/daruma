@@ -149,6 +149,10 @@ def signature_ok(hash_hex: str, sig_hex: str, public_key_hex: str) -> bool:
 
 
 def day_files(directory: Path) -> list[Path]:
+    """The record's day files in order. A single file is a downloaded record (the site serves the day files joined into
+    one, ``daruma-record.jsonl``) and is read as it is."""
+    if directory.is_file():
+        return [directory]
     return sorted(directory.glob("????-??-??.jsonl"))
 
 

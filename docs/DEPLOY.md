@@ -22,10 +22,11 @@ can only be given its own addresses.
 
 ## Running it
 
+From the repository's root:
+
 ```sh
-cd core
-uv run python -m daruma_core.deploy testnet \
-  --key-file ../../.secrets/testnet-deployer.env \
+uv run --project core python -m daruma_core.deploy testnet \
+  --key-file ../.secrets/testnet-deployer.env \
   --key-var TESTNET_DEPLOYER_KEY --address-var TESTNET_DEPLOYER_ADDRESS \
   --guardian 0x... --keeper 0x... --follow
 ```
@@ -56,11 +57,13 @@ code hashes, pools and source links.
 
 ## Checking a deployment
 
+From the repository's root:
+
 ```sh
-cd core
-uv run python -m daruma_core.deploy.check ../deployments/133.json ../deployments/177.json
+uv run --project core python -m daruma_core.deploy.check deployments/133.json
 ```
 
 It reads only the manifest, the compiled artifacts and the chain. It confirms that every contract and library is the
-compiled code, that the wiring is as recorded, and that every pool called listed is listed. Given both files, it also
-confirms that testnet and mainnet run the same compiled code. `pnpm claims:check` runs it.
+compiled code, that the wiring is as recorded, and that every pool called listed is listed. Once mainnet is deployed,
+give it both manifests (`deployments/133.json deployments/177.json`) and it also confirms that testnet and mainnet run
+the same compiled code. `pnpm claims:check` runs it, and CI runs the command above as written.

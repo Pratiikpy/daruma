@@ -28,10 +28,14 @@ deployments/broadcast-*/
 
 # the record writer's lock, local only
 evidence/registry/record/ledger.lock
+# the agent's record as a visitor downloads it, to run the decision page's commands on
+daruma-record.jsonl
 
 # the app's build output
 app/.next/
 app/next-env.d.ts
 app/tsconfig.tsbuildinfo
 # the desk's spread watch, written by the recorder after each frame; regenerated, not committed
-evidence/view/
+evidence/view/*
+# the twin's view is published on the proof screen and checked against the committed frames (Z6)
+!evidence/view/twin.json

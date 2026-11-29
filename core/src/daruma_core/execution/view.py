@@ -75,7 +75,6 @@ def spread_view(
         "rows": rows,
         "skipped": skipped,
         "registry": registry_state,
-        "reproduce": "python -m daruma_core.execution evidence/raw/177 --at <atMs>",
     }
 
 

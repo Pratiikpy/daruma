@@ -11,6 +11,7 @@ import Link from "next/link";
 import { mascotSvg, type MascotState } from "@daruma/brand";
 import { formatUnits } from "../../../../lib/card";
 import { explorerAddress, explorerTx } from "../../../../lib/chains";
+import { RECORD_FILE, replayCommand, verifyRecordCommand } from "../../../../lib/commands";
 import { assemble, GATES, type DecisionRecord, type Ruling, type Snapshot } from "../../../../lib/decision";
 import type { Bilingual, Lang, Theme } from "../../../../lib/i18n";
 import { noteSentence, outcomeLines, tickPrice, UNREVEALED, type PoolIn } from "../../../../lib/proof";
@@ -419,12 +420,19 @@ function RecordParts({ r, one, lang }: { r: DecisionRecord; one: OneDecision; la
             <span className="dm-source">({T.kernelWords[lang]})</span>
           </p>
           <Gates r={ruling} lang={lang} />
-          <p className="dm-source">
-            {lang === "en" ? "Replay it from the record:" : "기록에서 다시 판정하기:"}{" "}
-            <code>
-              python -m daruma_core.ledger replay &lt;record&gt; --since {ruling.at} --until {ruling.at}
-            </code>
-          </p>
+          <div className="dm-source replay">
+            <p>
+              {lang === "en" ? "Rule it again yourself: download " : "직접 다시 판정하기: "}
+              <a href="/api/record" download={RECORD_FILE}>
+                {lang === "en" ? "the agent's record" : "에이전트의 기록"}
+              </a>
+              {lang === "en"
+                ? ", then, in a copy of Daruma's repository, check its signatures and replay this ruling:"
+                : "을 내려받은 뒤, 다루마 저장소 사본에서 서명을 확인하고 이 판정을 다시 실행하세요:"}
+            </p>
+            <code className="dm-command">{verifyRecordCommand()}</code>
+            <code className="dm-command">{replayCommand(ruling.entry)}</code>
+          </div>
         </section>
       )}
 

@@ -9,6 +9,7 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "claims:check": "tsx scripts/claims-check.mts",
+    "commands:check": "tsx scripts/commands-check.mts",
     "secrets:scan": "gitleaks dir . --no-banner --redact --config .gitleaks.toml",
     "abis": "tsx scripts/export-abis.mts",
     "ci:local": "tsx scripts/ci-local.mts"

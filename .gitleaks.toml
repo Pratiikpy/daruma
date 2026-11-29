@@ -4,8 +4,13 @@
 useDefault = true
 
 [allowlist]
-description = "installed dependencies, build output and the gateway's pool index (all git-ignored)"
-paths = ['''node_modules''', '''contracts[\\/](lib|out|cache)[\\/]''', '''gateway[\\/]\.cache[\\/]''', '''\.venv''']
+description = "installed dependencies, build output and the gateway's pool index (all git-ignored); public chain values"
+paths = ['''node_modules''', '''contracts[\\/](lib|out|cache)[\\/]''', '''gateway[\\/]\.cache[\\/]''', '''\.venv''',
+         '''app[\\/]\.next[\\/]''']
+# The agent's record names the tokens it quotes and swaps by their contract address and the token's code by its hash: public
+# values on the chain, which the generic rule reads as a "token" secret. Only those two exact shapes are allowed.
+regexTarget = "match"
+regexes = ['''(?i)"?(quote_?token|token(_?in|_?out)?)"\s*:\s*"0x[0-9a-f]{40}"''', '''(?i)"?token_?code_?hash"\s*:\s*"0x[0-9a-f]{64}"''']
 
 # An EVM private key is 32 bytes of hex. A transaction or record hash has the same shape, so the rule fires only when
 # the value sits beside a word that names a key.

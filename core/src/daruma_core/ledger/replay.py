@@ -105,14 +105,16 @@ def ruling_body(r: Ruling, snapshot_seq: int) -> dict[str, Any]:
             "bindingReason": r.binding_reason, "refused": not r.approved}  # fmt: skip
 
 
-def replay(entries: list[Entry], since: str = "", until: str = "~") -> Report:
+def replay(entries: list[Entry], since: str = "", until: str = "~", seq: int | None = None) -> Report:
     """Every ruling recorded at or after ``since`` and before ``until`` (UTC ``YYYY-MM-DDTHH:MM:SSZ``, compared as
-    text), ruled again from its snapshot. ``entries`` is the whole record in order."""
+    text; ``until`` itself is outside), or the one ruling at entry ``seq``, ruled again from its snapshot. ``entries``
+    is the whole record in order."""
     report = Report()
+    only = seq
     by_seq = {e.seq: e for e in entries}
     for e in entries:
         seq = e.seq
-        if e.kind != "ruling" or not (since <= e.at < until):
+        if e.kind != "ruling" or not (since <= e.at < until) or (only is not None and e.seq != only):
             continue
         report.rulings += 1
         recorded = e.body
@@ -138,9 +140,9 @@ def replay(entries: list[Entry], since: str = "", until: str = "~") -> Report:
     return report
 
 
-def replay_directory(directory: Path, since: str = "", until: str = "~") -> Report:
+def replay_directory(directory: Path, since: str = "", until: str = "~", seq: int | None = None) -> Report:
     """Replay a record on disk, read only; a record whose lines cannot all be read is refused, not replayed in part."""
     entries, problems = read_record(directory)
     if problems:
         raise ReplayError(f"the record has unreadable lines: {problems[:3]}")
-    return replay(entries, since, until)
+    return replay(entries, since, until, seq)

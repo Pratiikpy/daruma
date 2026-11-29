@@ -11,6 +11,7 @@
  * - the decisions in the signed record.
  */
 import "server-only";
+import type { TwinView } from "../lib/twin";
 import { birthBlock } from "./birth";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -244,6 +245,18 @@ async function valuesAt(client: PublicClient, vault: Address, s: Scan, head: big
 
 export function evidenceDir(env: Readonly<Record<string, string | undefined>> = process.env): string {
   return env.DARUMA_EVIDENCE_DIR ?? join(process.cwd(), "..", "evidence");
+}
+
+/** The governed and ungoverned twin the core wrote (`python -m daruma_core.analysis twin`), or why there is none. */
+export async function readTwin(dir: string): Promise<{ view: TwinView | null; why: string | null }> {
+  try {
+    const view = JSON.parse(await readFile(join(dir, "view", "twin.json"), "utf8")) as TwinView;
+    if (!Array.isArray(view.rows) || typeof view.frames !== "number")
+      return { view: null, why: "the twin's view is malformed" };
+    return { view, why: null };
+  } catch {
+    return { view: null, why: "the twin has not been computed for this evidence" };
+  }
 }
 
 export async function readSpread(dir: string): Promise<{ view: SpreadView | null; why: string | null }> {

@@ -1,0 +1,901 @@
+{
+ "version": 1,
+ "chainId": 177,
+ "frames": 165,
+ "fromMs": 1795903739551,
+ "toMs": 1795946478071,
+ "hours": 11.87,
+ "dataSha256": "3405c09210acd07dba2ec0744a32f12f004f422763a794dc32b2a0184bb4e272",
+ "seeds": 1000,
+ "generatedMs": 1795961622234,
+ "rows": [
+  {
+   "hypothesis": "below-world-hsk",
+   "thresholdBps": 25,
+   "holdS": 300,
+   "signals": 21,
+   "ungoverned": {
+    "trades": 21,
+    "profit": "-2.812333"
+   },
+   "governed": {
+    "trades": 6,
+    "profit": "-0.255501",
+    "narrowed": 6,
+    "refusedBy": {
+     "8": 15
+    },
+    "refusals": [
+     {
+      "atMs": 1795904159484,
+      "gate": 8,
+      "reason": "gate 8 frequency: cooling down until 1795904339; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4997866)"
+     },
+     {
+      "atMs": 1795904939519,
+      "gate": 8,
+      "reason": "gate 8 frequency: cooling down until 1795905119; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4995735)"
+     },
+     {
+      "atMs": 1795905719636,
+      "gate": 8,
+      "reason": "gate 8 frequency: cooling down until 1795905899; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4993605)"
+     },
+     {
+      "atMs": 1795906499696,
+      "gate": 8,
+      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4991474)"
+     },
+     {
+      "atMs": 1795906919700,
+      "gate": 8,
+      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4991474)"
+     }
+    ]
+   },
+   "preventedLoss": "2.556833",
+   "forgoneGain": "0.000000",
+   "band": [
+    "-2.811578",
+    "-2.81132",
+    "-2.81101"
+   ]
+  },
+  {
+   "hypothesis": "below-world-hsk",
+   "thresholdBps": 25,
+   "holdS": 1800,
+   "signals": 5,
+   "ungoverned": {
+    "trades": 5,
+    "profit": "-0.669732"
+   },
+   "governed": {
+    "trades": 5,
+    "profit": "-0.213042",
+    "narrowed": 5,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.456690",
+   "forgoneGain": "0.000000",
+   "band": [
+    "-0.669595",
+    "-0.669469",
+    "-0.669394"
+   ]
+  },
+  {
+   "hypothesis": "below-world-hsk",
+   "thresholdBps": 25,
+   "holdS": 3600,
+   "signals": 3,
+   "ungoverned": {
+    "trades": 3,
+    "profit": "-0.401850"
+   },
+   "governed": {
+    "trades": 2,
+    "profit": "-0.085315",
+    "narrowed": 2,
+    "refusedBy": {
+     "12": 1
+    },
+    "refusals": [
+     {
+      "atMs": 1795911064753,
+      "gate": 12,
+      "reason": "gate 12 edge: edge 28 bps less the exit fee 30 and gas 2 is -4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4995734)"
+     }
+    ]
+   },
+   "preventedLoss": "0.316535",
+   "forgoneGain": "0.000000",
+   "band": [
+    "-0.401917",
+    "-0.401869",
+    "-0.40182"
+   ]
+  },
+  {
+   "hypothesis": "below-world-hsk",
+   "thresholdBps": 50,
+   "holdS": 300,
+   "signals": 20,
+   "ungoverned": {
+    "trades": 20,
+    "profit": "-2.678519"
+   },
+   "governed": {
+    "trades": 5,
+    "profit": "-0.212983",
+    "narrowed": 5,
+    "refusedBy": {
+     "8": 15
+    },
+    "refusals": [
+     {
+      "atMs": 1795904159484,
+      "gate": 8,
+      "reason": "gate 8 frequency: cooling down until 1795904339; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4997866)"
+     },
+     {
+      "atMs": 1795904939519,
+      "gate": 8,
+      "reason": "gate 8 frequency: cooling down until 1795905119; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4995735)"
+     },
+     {
+      "atMs": 1795905719636,
+      "gate": 8,
+      "reason": "gate 8 frequency: cooling down until 1795905899; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4993605)"
+     },
+     {
+      "atMs": 1795906499696,
+      "gate": 8,
+      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4991474)"
+     },
+     {
+      "atMs": 1795906919700,
+      "gate": 8,
+      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4991474)"
+     }
+    ]
+   },
+   "preventedLoss": "2.465536",
+   "forgoneGain": "0.000000",
+   "band": [
+    "-2.677708",
+    "-2.677441",
+    "-2.67712"
+   ]
+  },
+  {
+   "hypothesis": "below-world-hsk",
+   "thresholdBps": 50,
+   "holdS": 1800,
+   "signals": 5,
+   "ungoverned": {
+    "trades": 5,
+    "profit": "-0.669732"
+   },
+   "governed": {
+    "trades": 5,
+    "profit": "-0.213042",
+    "narrowed": 5,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.456690",
+   "forgoneGain": "0.000000",
+   "band": [
+    "-0.669595",
+    "-0.669469",
+    "-0.669394"
+   ]
+  },
+  {
+   "hypothesis": "below-world-hsk",
+   "thresholdBps": 50,
+   "holdS": 3600,
+   "signals": 3,
+   "ungoverned": {
+    "trades": 3,
+    "profit": "-0.401880"
+   },
+   "governed": {
+    "trades": 3,
+    "profit": "-0.127856",
+    "narrowed": 3,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.274024",
+   "forgoneGain": "0.000000",
+   "band": [
+    "-0.401917",
+    "-0.401869",
+    "-0.40182"
+   ]
+  },
+  {
+   "hypothesis": "below-world-hsk",
+   "thresholdBps": 100,
+   "holdS": 300,
+   "signals": 18,
+   "ungoverned": {
+    "trades": 18,
+    "profit": "-2.410728"
+   },
+   "governed": {
+    "trades": 4,
+    "profit": "-0.170508",
+    "narrowed": 4,
+    "refusedBy": {
+     "8": 14
+    },
+    "refusals": [
+     {
+      "atMs": 1795904159484,
+      "gate": 8,
+      "reason": "gate 8 frequency: cooling down until 1795904339; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4997866)"
+     },
+     {
+      "atMs": 1795904939519,
+      "gate": 8,
+      "reason": "gate 8 frequency: cooling down until 1795905119; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4995735)"
+     },
+     {
+      "atMs": 1795905719636,
+      "gate": 8,
+      "reason": "gate 8 frequency: cooling down until 1795905899; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4993605)"
+     },
+     {
+      "atMs": 1795906499696,
+      "gate": 8,
+      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4991474)"
+     },
+     {
+      "atMs": 1795906919700,
+      "gate": 8,
+      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4991474)"
+     }
+    ]
+   },
+   "preventedLoss": "2.240219",
+   "forgoneGain": "0.000000",
+   "band": [
+    "-2.410035",
+    "-2.409729",
+    "-2.409393"
+   ]
+  },
+  {
+   "hypothesis": "below-world-hsk",
+   "thresholdBps": 100,
+   "holdS": 1800,
+   "signals": 4,
+   "ungoverned": {
+    "trades": 4,
+    "profit": "-0.535755"
+   },
+   "governed": {
+    "trades": 4,
+    "profit": "-0.170526",
+    "narrowed": 4,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.365229",
+   "forgoneGain": "0.000000",
+   "band": [
+    "-0.535813",
+    "-0.53554",
+    "-0.535453"
+   ]
+  },
+  {
+   "hypothesis": "below-world-hsk",
+   "thresholdBps": 100,
+   "holdS": 3600,
+   "signals": 2,
+   "ungoverned": {
+    "trades": 2,
+    "profit": "-0.267904"
+   },
+   "governed": {
+    "trades": 2,
+    "profit": "-0.085315",
+    "narrowed": 2,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.182588",
+   "forgoneGain": "0.000000",
+   "band": [
+    "-0.268053",
+    "-0.267991",
+    "-0.26785"
+   ]
+  },
+  {
+   "hypothesis": "below-world-hsk",
+   "thresholdBps": 150,
+   "holdS": 300,
+   "signals": 13,
+   "ungoverned": {
+    "trades": 13,
+    "profit": "-1.741291"
+   },
+   "governed": {
+    "trades": 5,
+    "profit": "-0.213169",
+    "narrowed": 5,
+    "refusedBy": {
+     "8": 8
+    },
+    "refusals": [
+     {
+      "atMs": 1795905059562,
+      "gate": 8,
+      "reason": "gate 8 frequency: cooling down until 1795905179; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4995734)"
+     },
+     {
+      "atMs": 1795906919700,
+      "gate": 8,
+      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4991472)"
+     },
+     {
+      "atMs": 1795907339717,
+      "gate": 8,
+      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4991472)"
+     },
+     {
+      "atMs": 1795908119705,
+      "gate": 8,
+      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4991472)"
+     },
+     {
+      "atMs": 1795908659690,
+      "gate": 8,
+      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4991472)"
+     }
+    ]
+   },
+   "preventedLoss": "1.528122",
+   "forgoneGain": "0.000000",
+   "band": [
+    "-1.740753",
+    "-1.740357",
+    "-1.739986"
+   ]
+  },
+  {
+   "hypothesis": "below-world-hsk",
+   "thresholdBps": 150,
+   "holdS": 1800,
+   "signals": 4,
+   "ungoverned": {
+    "trades": 4,
+    "profit": "-0.535800"
+   },
+   "governed": {
+    "trades": 4,
+    "profit": "-0.170571",
+    "narrowed": 4,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.365229",
+   "forgoneGain": "0.000000",
+   "band": [
+    "-0.535813",
+    "-0.53554",
+    "-0.535453"
+   ]
+  },
+  {
+   "hypothesis": "below-world-hsk",
+   "thresholdBps": 150,
+   "holdS": 3600,
+   "signals": 2,
+   "ungoverned": {
+    "trades": 2,
+    "profit": "-0.267904"
+   },
+   "governed": {
+    "trades": 2,
+    "profit": "-0.085315",
+    "narrowed": 2,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.182588",
+   "forgoneGain": "0.000000",
+   "band": [
+    "-0.268053",
+    "-0.267991",
+    "-0.26785"
+   ]
+  },
+  {
+   "hypothesis": "below-world-eth",
+   "thresholdBps": 25,
+   "holdS": 300,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-eth",
+   "thresholdBps": 25,
+   "holdS": 1800,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-eth",
+   "thresholdBps": 25,
+   "holdS": 3600,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-eth",
+   "thresholdBps": 50,
+   "holdS": 300,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-eth",
+   "thresholdBps": 50,
+   "holdS": 1800,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-eth",
+   "thresholdBps": 50,
+   "holdS": 3600,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-eth",
+   "thresholdBps": 100,
+   "holdS": 300,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-eth",
+   "thresholdBps": 100,
+   "holdS": 1800,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-eth",
+   "thresholdBps": 100,
+   "holdS": 3600,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-eth",
+   "thresholdBps": 150,
+   "holdS": 300,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-eth",
+   "thresholdBps": 150,
+   "holdS": 1800,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-eth",
+   "thresholdBps": 150,
+   "holdS": 3600,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-btc",
+   "thresholdBps": 25,
+   "holdS": 300,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-btc",
+   "thresholdBps": 25,
+   "holdS": 1800,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-btc",
+   "thresholdBps": 25,
+   "holdS": 3600,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-btc",
+   "thresholdBps": 50,
+   "holdS": 300,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-btc",
+   "thresholdBps": 50,
+   "holdS": 1800,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-btc",
+   "thresholdBps": 50,
+   "holdS": 3600,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-btc",
+   "thresholdBps": 100,
+   "holdS": 300,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-btc",
+   "thresholdBps": 100,
+   "holdS": 1800,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-btc",
+   "thresholdBps": 100,
+   "holdS": 3600,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-btc",
+   "thresholdBps": 150,
+   "holdS": 300,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-btc",
+   "thresholdBps": 150,
+   "holdS": 1800,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  },
+  {
+   "hypothesis": "below-world-btc",
+   "thresholdBps": 150,
+   "holdS": 3600,
+   "signals": 0,
+   "ungoverned": {
+    "trades": 0,
+    "profit": "0.000000"
+   },
+   "governed": {
+    "trades": 0,
+    "profit": "0.000000",
+    "narrowed": 0,
+    "refusedBy": {},
+    "refusals": []
+   },
+   "preventedLoss": "0.000000",
+   "forgoneGain": "0.000000",
+   "band": null
+  }
+ ]
+}

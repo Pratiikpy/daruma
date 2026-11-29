@@ -66,6 +66,10 @@
 .decision-page .dm-source code {
   word-break: break-all;
 }
+/* hashes break anywhere; a command breaks between its words */
+.decision-page .dm-source code.dm-command {
+  word-break: normal;
+}
 .saw caption {
   caption-side: bottom;
   text-align: left;
@@ -135,4 +139,9 @@
   .saw th {
     width: 45%;
   }
+}
+
+/* the commands to rule it again */
+.replay p {
+  margin: 0 0 var(--dm-space-2);
 }

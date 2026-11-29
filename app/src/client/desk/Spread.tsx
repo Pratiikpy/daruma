@@ -5,6 +5,7 @@
  * and in the worst case, the cause the recorder gives, the verdict on the hypothesis that would make it tradable, and
  * the action. Every figure is the core's (`pool_costs`), from the frame named here, and reproducible from it.
  */
+import { spreadCommand } from "../../lib/commands";
 import { causeText, stateText } from "../../lib/desk/causes";
 import type { Lang } from "../../lib/i18n";
 import type { SpreadView } from "../../server/desk";
@@ -207,8 +208,10 @@ export function Spread({
             </p>
           )}
           <p className="dm-source">
-            {lang === "en" ? "Reproduce any figure: " : "어떤 수치든 재현: "}
-            <code>python -m daruma_core.execution evidence/raw/177 --at {view.atMs}</code>
+            {lang === "en"
+              ? "Reproduce any figure, in a copy of Daruma's repository: "
+              : "다루마 저장소 사본에서 어떤 수치든 재현: "}
+            <code className="dm-command">{spreadCommand(view.atMs)}</code>
           </p>
         </>
       )}

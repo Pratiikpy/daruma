@@ -11,6 +11,8 @@ import { CHAINS, explorerAddress, explorerTx } from "../../lib/chains";
 import { VerifyPanel } from "../../client/proof/VerifyPanel";
 import { AttackPanel } from "../../client/proof/AttackPanel";
 import { SayPanel } from "../../client/proof/SayPanel";
+import { TwinSection } from "./TwinSection";
+import { evidenceDir, readTwin } from "../../server/desk";
 import type { Lang, Theme } from "../../lib/i18n";
 import {
   calibrationLines,
@@ -88,7 +90,7 @@ const FACE: Readonly<Record<DecisionFacts["status"], MascotState>> = {
 export default async function ProofPage() {
   const { lang, theme } = await readPrefs();
   const l = live();
-  const r = await readProof(l.client, l.config.vault);
+  const [r, twin] = await Promise.all([readProof(l.client, l.config.vault), readTwin(evidenceDir())]);
   const facts = r.ok ? r.facts : r.last;
   return (
     <main className="shell limits desk proof">
@@ -113,6 +115,7 @@ export default async function ProofPage() {
         </p>
       )}
       {facts === null ? null : <Record facts={facts} lang={lang} theme={theme} now={facts.blockTime} />}
+      <TwinSection view={twin.view} why={twin.why} lang={lang} />
     </main>
   );
 }
