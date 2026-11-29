@@ -1,7 +1,9 @@
 """One evidence frame: what Daruma could see of the market at one block, read pinned to that block by its hash.
 
 For each pool: the price and tick from ``slot0``, the liquidity in range, the average tick over 300 and 450 seconds,
-and HSKSwap's QuoterV2 quotes at the agent's trade size in both directions. For each asset the venues quote: the fused
+and HSKSwap's QuoterV2 quotes at the agent's trade size in both directions. For each pool's asset, the other DEXs' pairs
+(``chain/v2.py``, PRD W4): reserves, fee, paused state and the output at the same trade size both ways, by each venue's
+own integer math. For each asset the venues quote: the fused
 world price with every venue's raw answer and APRO's check (``reference/snapshot.py``, so a frame's world price
 recomputes from the frame itself). And the gas price. A source that cannot be read is recorded as missing with why;
 it never stops the frame.
@@ -16,6 +18,7 @@ from typing import Any
 
 from daruma_core.chain.quote import quote_exact_input
 from daruma_core.chain.reader import POOL_VIEWS, ChainError, Reverted, Rpc, call_view, mean_tick
+from daruma_core.chain.v2 import Pair, pairs_for
 from daruma_core.hashing import content_hash
 from daruma_core.reference import snapshot, venues
 from daruma_core.reference.assets import WorldPool, world_pool
@@ -73,6 +76,26 @@ def pool_part(
     return out, wp
 
 
+def venues_part(rpc: Rpc, chain_id: int, spec: PoolSpec, at: str, quote_decimals: int) -> list[dict[str, Any]]:
+    """The other DEXs' pairs for the pool's asset against the same quote token, at block ``at``."""
+    size = int(TRADE_QUOTE * 10**quote_decimals)
+    out: list[dict[str, Any]] = []
+    for p in pairs_for(rpc, chain_id, spec.asset, spec.quote, at):
+        if not isinstance(p, Pair):
+            venue, why = p
+            out.append({"venue": venue.name, "asset": spec.asset, "missing": why})
+            continue
+        bought = p.amount_out(size, spec.quote)
+        out.append({
+            "venue": p.venue.name, "kind": p.venue.kind, "pair": p.pair, "asset": spec.asset,
+            "token0": p.token0, "token1": p.token1, "reserve0": p.reserve0, "reserve1": p.reserve1,
+            "feeBps": p.fee_bps, "paused": p.paused,
+            "buy": {"in": size, "out": bought},
+            "sell": {"in": bought, "out": p.amount_out(bought, spec.asset)},
+        })  # fmt: skip
+    return out
+
+
 def reference_part(rpc: Rpc, at: str, now_ms: int, wp: WorldPool) -> dict[str, Any]:
     """The world price for the pool's asset: every venue's answer, the fusion, APRO's round."""
     if wp.asset is None or wp.form is None:
@@ -98,12 +121,14 @@ def build(rpc: Rpc, chain_id: int, pools: tuple[PoolSpec, ...] = MAINNET_POOLS) 
         "block": {"number": int(head["number"], 16), "hash": at, "timestamp": int(head["timestamp"], 16)},
         "gasPriceWei": int(rpc.request("eth_gasPrice", []), 16),
         "pools": [],
+        "venues": [],
         "references": {},
     }
     for spec in pools:
         (decimals,) = call_view(rpc, spec.quote, "decimals", (), ("uint8",), (), at)
         part, wp = pool_part(rpc, chain_id, spec, at, int(decimals))
         frame["pools"].append(part)
+        frame["venues"].extend(venues_part(rpc, chain_id, spec, at, int(decimals)))
         if wp.asset is not None and wp.asset not in frame["references"]:
             frame["references"][wp.asset] = reference_part(rpc, at, now_ms, wp)
     frame["hash"] = content_hash(frame)
