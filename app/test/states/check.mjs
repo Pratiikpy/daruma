@@ -63,6 +63,18 @@ for (const r of rows) {
     failed += 1;
     console.log(`FAIL ${r.name}: the Korean page has no Korean text`);
   }
+  if (!("a11y" in r) && !r.fault) {
+    failed += 1;
+    console.log(`FAIL ${r.name}: taken without axe`);
+  }
+  if ((r.offsite ?? []).length > 0) {
+    failed += 1;
+    console.log(`FAIL ${r.name}: requests beyond the app's origin: ${r.offsite.slice(0, 3).join(" ")}`);
+  }
+  if ((r.a11y ?? []).length > 0) {
+    failed += 1;
+    console.log(`FAIL ${r.name}: axe ${JSON.stringify(r.a11y).slice(0, 300)}`);
+  }
   if ((r.errors ?? []).length > 0 || r.overflow || r.fault) {
     failed += 1;
     console.log(

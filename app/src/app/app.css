@@ -1,3 +1,9 @@
+/* the brand's faces, self-hosted by next/font (layout.tsx), in the brand's order of fallbacks */
+:root {
+  --dm-font-display: var(--dm-face-display), var(--dm-face-serif-kr), serif;
+  --dm-font-ui: var(--dm-face-ui), var(--dm-face-sans-kr), system-ui, sans-serif;
+  --dm-font-figure: var(--dm-face-figure), var(--dm-face-sans-kr), ui-monospace, monospace;
+}
 /* The app's own layout on top of the brand kit (docs/DESIGN.md). */
 html,
 body {
@@ -825,7 +831,7 @@ h1 {
   color: var(--dm-refuse);
   font-weight: 700;
 }
-.strip .controls {
+.strip .strip-acts {
   display: flex;
   gap: var(--dm-space-2);
   margin-left: auto;

@@ -216,7 +216,7 @@ export function StatusStrip({
         </span>
         <span className={`agent ${beat.kind === "alive" ? "alive" : "stopped"}`}>{heartbeatText(beat, lang)}</span>
         {/* the controls are one group: on a narrow screen they move to their own row together, never split */}
-        <span className="controls">
+        <span className="strip-acts">
           {halted || entries ? (
             <button type="button" onClick={(e) => ask("resume", e)} disabled={busy}>
               {T.resume[lang]}

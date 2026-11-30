@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
+import { DM_Mono, Noto_Sans_KR, Noto_Serif_KR, Shippori_Mincho, Zen_Kaku_Gothic_New } from "next/font/google";
 import type { ReactNode } from "react";
 import "@daruma/brand/brand.css";
 import "./app.css";
@@ -22,8 +23,36 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 
 export const dynamic = "force-dynamic";
 
-const FONTS =
-  "https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@600;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=DM+Mono:wght@400;500&family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@600&display=swap";
+// the brand's five faces, downloaded when the app is built and served from its own origin: a page's type never waits on,
+// or tells, a third party. Only the Latin faces are preloaded; the Korean ones arrive in unicode-range slices on use
+const display = Shippori_Mincho({
+  weight: ["600", "800"],
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--dm-face-display",
+});
+const ui = Zen_Kaku_Gothic_New({
+  weight: ["400", "500", "700"],
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--dm-face-ui",
+});
+const figure = DM_Mono({ weight: ["400", "500"], subsets: ["latin"], display: "swap", variable: "--dm-face-figure" });
+const sansKr = Noto_Sans_KR({
+  weight: ["400", "500", "700"],
+  subsets: ["latin"],
+  display: "swap",
+  preload: false,
+  variable: "--dm-face-sans-kr",
+});
+const serifKr = Noto_Serif_KR({
+  weight: ["600"],
+  subsets: ["latin"],
+  display: "swap",
+  preload: false,
+  variable: "--dm-face-serif-kr",
+});
+const FACES = [display, ui, figure, sansKr, serifKr].map((f) => f.variable).join(" ");
 
 /** How long a page waits for the chain's first reading before it is sent without it. */
 const FIRST_READ_WAIT_MS = 3_000;
@@ -49,12 +78,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const now = Math.floor(Date.now() / 1000);
   const paperSync = card?.mode === "paper" ? await readPaperSync() : null;
   return (
-    <html lang={lang} data-theme={theme}>
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link rel="stylesheet" href={FONTS} />
-      </head>
+    <html lang={lang} data-theme={theme} className={FACES}>
       <body className="dm-texture">
         <LiveProvider
           initial={card ? wire(card) : null}

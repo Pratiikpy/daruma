@@ -68,6 +68,19 @@ const VARIANTS = [
   { lang: "ko", theme: "charm" },
 ];
 
+// axe-core (4.10, installed beside Playwright) run in each shot: WCAG 2.2 A and AA, and the serious or critical
+// findings kept with the shot
+const AXE = readFileSync(join(process.env.APPDATA, "npm", "node_modules", "axe-core", "axe.min.js"), "utf8");
+async function axe(p) {
+  await p.addScriptTag({ content: AXE });
+  const r = await p.evaluate(() =>
+    window.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] }),
+  );
+  return r.violations
+    .filter((v) => v.impact === "serious" || v.impact === "critical")
+    .map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.slice(0, 3).map((n) => n.target.join(" ")) }));
+}
+
 const setMode = (mode) =>
   fetch(`${PROXY}/__state`, { method: "POST", body: JSON.stringify({ mode }) }).then((r) => r.json());
 
@@ -153,6 +166,11 @@ try {
             p.on("response", (r) => {
               if (r.status() >= 400) failed.push(`${r.status()} ${r.url().replace(BASE, "")}`);
             });
+            // every request the page makes beyond its own origin: a visit must not depend on, or tell, a third party
+            const offsite = [];
+            p.on("request", (r) => {
+              if (!r.url().startsWith(BASE) && !r.url().startsWith("data:")) offsite.push(r.url().slice(0, 160));
+            });
             p.on("requestfailed", (r) => {
               if (!r.url().includes("/api/events")) failed.push(`${r.url()} ${r.failure()?.errorText}`);
             });
@@ -179,7 +197,21 @@ try {
                   .catch(() => "")
               ).replace(/\s+/g, " ");
               const overflow = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-              keep({ name, state: state.name, screen, device, ...v, strip, text, errors, failed, overflow });
+              const a11y = await axe(p);
+              keep({
+                name,
+                state: state.name,
+                screen,
+                device,
+                ...v,
+                strip,
+                text,
+                errors,
+                failed,
+                offsite,
+                overflow,
+                a11y,
+              });
             } catch (e) {
               keep({ name, state: state.name, screen, device, ...v, fault: String(e).slice(0, 300) });
             }
@@ -196,7 +228,10 @@ try {
   kill(proxy);
   rmSync(scratch, { recursive: true, force: true });
 }
-const bad = report.filter((r) => r.fault || r.overflow || (r.errors ?? []).length);
-console.log(`${report.length} shots; ${bad.length} with a fault, console error or overflow`);
+const bad = report.filter((r) => r.fault || r.overflow || (r.errors ?? []).length || (r.a11y ?? []).length);
+console.log(`${report.length} shots; ${bad.length} with a fault, console error, overflow or axe finding`);
 for (const r of bad.slice(0, 25))
-  console.log(r.name, JSON.stringify({ fault: r.fault, overflow: r.overflow, errors: (r.errors ?? []).slice(0, 2) }));
+  console.log(
+    r.name,
+    JSON.stringify({ fault: r.fault, overflow: r.overflow, errors: (r.errors ?? []).slice(0, 2), a11y: r.a11y }),
+  );
