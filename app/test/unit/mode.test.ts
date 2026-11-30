@@ -1,5 +1,5 @@
 // Paper or live (F1, Q1): read from the node's own name, and carried by every API answer.
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { modeOf } from "../../src/lib/mode";
 
 vi.mock("server-only", () => ({}));
@@ -19,6 +19,14 @@ describe("the mode is the node's own word", () => {
 });
 
 describe("every API answer carries the mode", () => {
+  // each test imports the modules afresh (they hold the node's mode), so the first import's transform is paid here,
+  // once, instead of inside whichever test runs first
+  beforeAll(async () => {
+    await import("../../src/server/nodeMode");
+    await import("../../src/server/mode");
+    vi.resetModules();
+  }, 60_000);
+
   afterEach(() => {
     delete (globalThis as { __darumaLive?: unknown }).__darumaLive;
     vi.resetModules();
