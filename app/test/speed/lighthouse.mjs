@@ -5,11 +5,13 @@
 //
 // SPEED_SCREENS ("home" for the landing page) takes part of it.
 import { spawn, execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const APP_DIR = process.cwd();
 const OUT = process.argv[2];
+if (!OUT) throw new Error("usage: node test/speed/lighthouse.mjs <out dir> [runs]");
+mkdirSync(OUT, { recursive: true });
 const RUNS = Number(process.argv[3] ?? 3);
 const PORT = 3_325;
 const BASE = `http://127.0.0.1:${PORT}`;
