@@ -17,6 +17,7 @@ import os
 import re
 import secrets
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -41,6 +42,8 @@ BLOCK_S = 2
 FUND_HSK = "12500"
 """The paper vault's starting balance, in HSK sold for USDT by the owner's own ``fund`` command: about 1,000 USDT."""
 PORTS = {"node": 18_745, "gateway": 15_890, "app": 3_100}
+FORK_CUPS = 100
+"""The fork's read budget from mainnet, in anvil's compute units a second (see ``start``)."""
 
 
 NPX = "npx.cmd" if sys.platform == "win32" else "npx"
@@ -239,12 +242,27 @@ def _warp_past(rpc: Rpc, until: int) -> None:
 # ------------------------------------------------------------------------------------------------ start
 
 
+def ports_taken(ports: dict[str, int] = PORTS, host: str = "127.0.0.1") -> list[str]:
+    """Each service whose port something already listens on, checked before anything starts: found late, a taken port
+    costs the whole setup (about 8 minutes of fork and deploy) and leaves a run that cannot finish."""
+    taken = []
+    for name, port in ports.items():
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.settimeout(1)
+            if s.connect_ex((host, port)) == 0:
+                taken.append(f"{name} ({host}:{port})")
+    return taken
+
+
 def start(root: Path, mainnet: str = MAINNET_RPC, with_app: bool = True) -> dict[str, Any]:
     f = Files(root)
     if root.resolve().is_relative_to(REPO.resolve()):
         raise LaunchError(f"{root} is inside the repository: a run's keys must never sit where they could be committed")
     if f.state.exists():
         raise LaunchError(f"paper mode is already running from {root}: stop or reset it first")
+    taken = ports_taken() if with_app else ports_taken({k: v for k, v in PORTS.items() if k != "app"})
+    if taken:
+        raise LaunchError(f"something already listens on {', '.join(taken)}: stop it first (nothing was started)")
     root.mkdir(parents=True, exist_ok=True)
     _private(root)
     main = Rpc(mainnet, timeout_s=30)
@@ -257,6 +275,11 @@ def start(root: Path, mainnet: str = MAINNET_RPC, with_app: bool = True) -> dict
                                    str(PORTS["node"]), "--chain-id", "177", "--block-time", str(BLOCK_S),
                                    # an upstream request that hangs is given up, never left to wedge the node
                                    "--timeout", "20000", "--retries", "3",
+                                   # mainnet's public RPC sits behind Cloudflare, which bans an IP for a while once
+                                   # it reads too fast (error 1015, seen 2026-11-30 during a deploy). Its limit is not
+                                   # published; anvil's default budget (330 CU/s, about 20 reads a second) tripped it,
+                                   # so the fork reads at under a third of that
+                                   "--compute-units-per-second", str(FORK_CUPS),
                                    # mainnet's base fee from the first block, and no tip of anvil's own: paper pays
                                    # mainnet's gas (the sync loop then holds the base fee every block)
                                    "--base-fee", str(base_fee(main)), "--disable-min-priority-fee"],
