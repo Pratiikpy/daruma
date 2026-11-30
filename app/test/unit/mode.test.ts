@@ -79,8 +79,21 @@ describe("every API answer carries the mode", () => {
     expect(r.headers.get("x-daruma-mode")).toBe("paper");
   });
 
-  it("asks the node again after it did not answer, rather than keeping a guess", async () => {
-    const r = await label(json({}), null);
-    expect(r.headers.get("x-daruma-mode")).toBe("unread");
+  it("never takes a node that did not answer for live, and asks again next time", async () => {
+    let answers = 0;
+    const client = {
+      request: async () => {
+        answers += 1;
+        if (answers === 1) throw new Error("timed out");
+        return "anvil/v1.10.1";
+      },
+    };
+    (globalThis as { __darumaLive?: unknown }).__darumaLive = { client };
+    const { readMode } = await import("../../src/server/nodeMode");
+    await expect(readMode(client as never)).rejects.toThrow("the node did not say what it is");
+    const { labelled } = await import("../../src/server/mode");
+    expect((await labelled(json({}))).headers.get("x-daruma-mode")).toBe("unread");
+    await expect(readMode(client as never)).resolves.toBe("paper");
+    expect(answers).toBe(2);
   });
 });

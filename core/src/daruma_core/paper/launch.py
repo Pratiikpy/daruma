@@ -129,8 +129,9 @@ SPECS: dict[str, dict[str, Any]] = {}
 """Every service started in this process, as it was started: ``restart`` starts one again exactly the same way."""
 
 
-def _spawn(name: str, cmd: list[str], cwd: Path, env: dict[str, str], logs: Path) -> int:
-    SPECS[name] = {"cmd": cmd, "cwd": str(cwd), "env": env, "logs": str(logs)}
+def _spawn(name: str, cmd: list[str], cwd: Path, env: dict[str, str], logs: Path, config: str | None = None) -> int:
+    # the state file names the configuration a service reads (config.json), never copies its secrets
+    SPECS[name] = {"cmd": cmd, "cwd": str(cwd), "config": config, "logs": str(logs)}
     logs.mkdir(parents=True, exist_ok=True)
     out = (logs / f"{name}.log").open("ab")
     # a log written as it happens, so a service's state can be read while it runs
@@ -142,16 +143,65 @@ def _spawn(name: str, cmd: list[str], cwd: Path, env: dict[str, str], logs: Path
     else:
         proc = subprocess.Popen(cmd, cwd=cwd, env=full, stdout=out, stderr=subprocess.STDOUT,
                                 start_new_session=True)  # fmt: skip
+    CREATED[proc.pid] = created_at(proc.pid)
     return proc.pid
 
 
-def stop_pid(pid: int) -> None:
-    """Stop one process this launcher started, with its children."""
+CREATED: dict[int, str | None] = {}
+"""When each process this launcher started was created, as the system reports it: a stop checks it is still ours."""
+
+
+class Unknown(LaunchError):
+    """The system could not be asked about a process (out of memory, a timeout): nothing is concluded from it."""
+
+
+def created_at(pid: int) -> str | None:
+    """The process's creation time as the system reports it, or None when there is no such process. Raises Unknown
+    when the question itself fails, so a failure to ask is never read as "gone" or "not ours"."""
+    try:
+        if sys.platform == "win32":
+            done = subprocess.run(["powershell", "-NoProfile", "-Command",
+                                   f"$p = Get-Process -Id {int(pid)} -ErrorAction SilentlyContinue; "
+                                   "if ($p) { $p.StartTime.ToFileTimeUtc() } else { 'gone' }"],
+                                  capture_output=True, text=True, check=False, timeout=60)  # fmt: skip
+        else:
+            done = subprocess.run(["ps", "-o", "lstart=", "-p", str(int(pid))], capture_output=True, text=True,
+                                  check=False, timeout=60)  # fmt: skip
+            if done.returncode == 1 and not done.stdout.strip():
+                return None
+    except (OSError, subprocess.SubprocessError) as error:
+        raise Unknown(f"process {pid} could not be looked up: {error}") from error
+    out = done.stdout.strip()
+    if out == "gone":
+        return None
+    if not out:
+        raise Unknown(f"process {pid} could not be looked up (exit {done.returncode}): {done.stderr.strip()[:200]}")
+    return out
+
+
+def stop_pid(pid: int, created: str | None) -> bool:
+    """Stop one process this launcher started, with its children, only if it is still that process: a PID reused
+    after a crash or a reboot belongs to someone else and is left alone. True when it was stopped."""
+    if created is None:
+        return False
+    now = created_at(pid)  # raises Unknown when the system cannot be asked
+    if now is None or now != created:
+        return False
     if sys.platform == "win32":
         subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, check=False)
-    else:
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(os.getpgid(pid), signal.SIGTERM)
+        return True
+    with contextlib.suppress(ProcessLookupError):
+        # its own session's leader, as it was started: never another group
+        if os.getpgid(pid) == pid:
+            os.killpg(pid, signal.SIGTERM)
+            return True
+    return False
+
+
+def _private(path: Path) -> None:
+    """Readable by its owner only. On Windows the user's profile already keeps others out; POSIX needs the mode."""
+    if sys.platform != "win32":
+        os.chmod(path, 0o700 if path.is_dir() else 0o600)
 
 
 def _wait_rpc(url: str, seconds: int = 120) -> Rpc:
@@ -191,9 +241,12 @@ def _warp_past(rpc: Rpc, until: int) -> None:
 
 def start(root: Path, mainnet: str = MAINNET_RPC, with_app: bool = True) -> dict[str, Any]:
     f = Files(root)
+    if root.resolve().is_relative_to(REPO.resolve()):
+        raise LaunchError(f"{root} is inside the repository: a run's keys must never sit where they could be committed")
     if f.state.exists():
         raise LaunchError(f"paper mode is already running from {root}: stop or reset it first")
     root.mkdir(parents=True, exist_ok=True)
+    _private(root)
     main = Rpc(mainnet, timeout_s=30)
     head = int(main.request("eth_blockNumber", []), 16)
     fork_block = head - SETUP_BACK_S // BLOCK_S
@@ -209,7 +262,7 @@ def start(root: Path, mainnet: str = MAINNET_RPC, with_app: bool = True) -> dict
                                    "--base-fee", str(base_fee(main)), "--disable-min-priority-fee"],
                           REPO, {}, f.logs)  # fmt: skip
     state: dict[str, Any] = {"root": str(root), "pids": pids, "endpoint": url, "forkBlock": fork_block}
-    f.state.write_text(json.dumps(state, indent=2), encoding="utf-8")
+    _save(f, state)
     rpc = _wait_rpc(url)
 
     keys = {name: _key() for name in ("deployer", "agent", "keeper", "guardian")}
@@ -259,28 +312,55 @@ def start(root: Path, mainnet: str = MAINNET_RPC, with_app: bool = True) -> dict
     m = Manifest.load(f.manifest).data
     # everything a service reads from the state is written before the first service starts
     state.update({"contracts": m["contracts"], "tracked": tracked(main, rpc, m), "startedAt": wall})
-    f.state.write_text(json.dumps(state, indent=2), encoding="utf-8")
+    _save(f, state)
     cfg = configs(url, m, f, {"token": token, "relay": relay})
     (root / "config.json").write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+    for secret in (*root.glob("*.env"), root / "config.json"):
+        _private(secret)
+    try:
+        _services(root, f, state, pids, cfg, mainnet, token, with_app)
+    except (subprocess.CalledProcessError, LaunchError) as error:
+        # nothing is left running untracked: everything started so far is stopped, and the run is cleared
+        stop(root)
+        detail = getattr(error, "stderr", b"") or b""
+        tail = detail.decode("utf-8", "replace")[-1500:] if isinstance(detail, bytes) else str(detail)[-1500:]
+        raise LaunchError(f"a service did not start: {error} {tail}".strip()) from error
+    return state
+
+
+def _save(f: Files, state: dict[str, Any]) -> None:
+    state["services"] = SPECS
+    state["created"] = {name: CREATED.get(pid) for name, pid in state["pids"].items()}
+    f.state.write_text(json.dumps(state, indent=2), encoding="utf-8")
+    _private(f.state)
+
+
+def _services(root: Path, f: Files, state: dict[str, Any], pids: dict[str, int], cfg: dict[str, dict[str, str]],
+              mainnet: str, token: str, with_app: bool) -> None:  # fmt: skip
+    """The gateway, recorder, sync trader, agent and app, the state saved after each one starts."""
     py = sys.executable
     pids["gateway"] = _spawn("gateway", ["node", "--import", "tsx", "src/main.ts"], REPO / "gateway", cfg["gateway"],
-                             f.logs)  # fmt: skip
+                             f.logs, "gateway")  # fmt: skip
+    _save(f, state)
     _wait_http(f"http://127.0.0.1:{PORTS['gateway']}/v1/ready", {"authorization": f"Bearer {token}"})
     pids["recorder"] = _spawn("recorder", [py, "-m", "daruma_core.evidence", "run", "--out", str(f.evidence / "raw"),
                                            "--rpc", mainnet], REPO / "core", {}, f.logs)  # fmt: skip
+    _save(f, state)
     pids["sync"] = _spawn("sync", [py, "-m", "daruma_core.paper", "sync", "--root", str(root), "--mainnet", mainnet],
                           REPO / "core", {}, f.logs)  # fmt: skip
+    _save(f, state)
     agent_args = [x for kv in cfg["agent"].items() for x in kv]
     pids["agent"] = _spawn("agent", [py, "-m", "daruma_core.agent", *agent_args], REPO / "core", {}, f.logs)
+    _save(f, state)
     if with_app:
         app = REPO / "app"
         # built every start: a build left from older source would show something other than this code
         subprocess.run([NPX, "next", "build"], cwd=app, check=True, capture_output=True)
-        pids["app"] = _spawn("app", [NPX, "next", "start", "-p", str(PORTS["app"])], app, cfg["app"], f.logs)
+        pids["app"] = _spawn("app", [NPX, "next", "start", "-p", str(PORTS["app"])], app, cfg["app"], f.logs, "app")
+        _save(f, state)
         _wait_http(f"http://127.0.0.1:{PORTS['app']}/")
-    state.update({"pids": pids, "services": SPECS, "app": f"http://127.0.0.1:{PORTS['app']}" if with_app else None})
-    f.state.write_text(json.dumps(state, indent=2), encoding="utf-8")
-    return state
+    state["app"] = f"http://127.0.0.1:{PORTS['app']}" if with_app else None
+    _save(f, state)
 
 
 def tracked(main: Rpc, fork: Rpc, m: dict[str, Any]) -> dict[str, Any]:
@@ -311,12 +391,16 @@ def restart(root: Path, name: str) -> int:
     spec = state.get("services", {}).get(name)
     if spec is None or name == "node":
         raise LaunchError(f"{name!r} cannot be restarted on its own (the node holds the paper chain: use reset)")
-    stop_pid(int(state["pids"][name]))
+    stop_pid(int(state["pids"][name]), state.get("created", {}).get(name))
     if name == "app":
         subprocess.run([NPX, "next", "build"], cwd=spec["cwd"], check=True, capture_output=True)
-    pid = _spawn(name, spec["cmd"], Path(spec["cwd"]), spec["env"], Path(spec["logs"]))
+    cfg = json.loads((root / "config.json").read_text(encoding="utf-8"))
+    env = cfg[spec["config"]] if spec.get("config") else {}
+    SPECS.update(state.get("services", {}))
+    CREATED.update({int(state["pids"][n]): c for n, c in state.get("created", {}).items()})
+    pid = _spawn(name, spec["cmd"], Path(spec["cwd"]), env, Path(spec["logs"]), spec.get("config"))
     state["pids"][name] = pid
-    f.state.write_text(json.dumps(state, indent=2), encoding="utf-8")
+    _save(f, state)
     if name == "app":
         _wait_http(f"http://127.0.0.1:{PORTS['app']}/")
     return pid
@@ -328,8 +412,21 @@ def stop(root: Path) -> list[str]:
         return []
     state = json.loads(f.state.read_text(encoding="utf-8"))
     stopped = []
+    created = state.get("created", {})
+    unsure: dict[str, int] = {}
     for name, pid in reversed(list(state.get("pids", {}).items())):
-        stop_pid(int(pid))
-        stopped.append(f"{name} ({pid})")
+        try:
+            if stop_pid(int(pid), created.get(name)):
+                stopped.append(f"{name} ({pid})")
+            else:
+                stopped.append(f"{name} ({pid}: already gone, or no longer ours, left alone)")
+        except Unknown as error:
+            unsure[name] = int(pid)
+            stopped.append(f"{name} ({pid}: not checked, {error})")
+    if unsure:
+        # the record stays while any process could not be checked, so the next stop can finish the job
+        state["pids"] = {n: p for n, p in state["pids"].items() if n in unsure}
+        f.state.write_text(json.dumps(state, indent=2), encoding="utf-8")
+        raise LaunchError("not every process could be checked: " + "; ".join(stopped) + ". Run stop again.")
     f.state.unlink()
     return stopped

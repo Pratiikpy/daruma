@@ -20,6 +20,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 from daruma_core.chain.reader import Rpc, call_view
 from daruma_core.chain.v2 import VENUES
@@ -52,6 +53,15 @@ def sync_loop(root: Path, mainnet: str) -> None:
     state = json.loads(f.state.read_text(encoding="utf-8"))
     fork = Rpc(state["endpoint"], timeout_s=30)
     main = Rpc(mainnet, timeout_s=30)
+    # impersonating an account and setting balances are only ever done to a local fork of mainnet
+    host = urlparse(state["endpoint"]).hostname
+    version = str(fork.request("web3_clientVersion", []))
+    if (
+        host not in {"127.0.0.1", "localhost"}
+        or not version.lower().startswith("anvil")
+        or int(fork.request("eth_chainId", []), 16) != 177
+    ):
+        raise SystemExit(f"the sync trader runs only on a local anvil fork of chain 177, not {state['endpoint']}")
     fee = [base_fee(main)]
     threading.Thread(target=hold_fee_forever, args=(state["endpoint"], fee), daemon=True).start()
     by_name = {v.name: v for v in VENUES[177]}

@@ -22,11 +22,11 @@ export function readMode(client: PublicClient): Promise<Mode> {
         KNOWN.set(client, mode);
         return mode;
       })
-      // no answer from the node: it is not one of the local forks paper mode runs on, so it is a live network;
-      // the next read asks again rather than keeping a guess
-      .catch(() => {
+      // no answer is never taken for "live": a stalled paper node must not relabel paper figures as real. The read
+      // fails, so no figure is shown until the node has said what it is; the next read asks again
+      .catch((e: unknown) => {
         MODES.delete(client);
-        return "live" as const;
+        throw new Error(`the node did not say what it is (web3_clientVersion): ${(e as Error).message.split("\n")[0]}`);
       });
     MODES.set(client, m);
   }

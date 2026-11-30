@@ -272,6 +272,41 @@ describe("the relay and the record route", () => {
     spy.mockRestore();
   });
 
+  it("bounds what it relays: a log range, a body sent without a length, a slow chain", async () => {
+    const spy = vi.spyOn(globalThis, "fetch");
+    const logs = (f: Record<string, unknown>) => post([{ jsonrpc: "2.0", id: 1, method: "eth_getLogs", params: [f] }]);
+    const book = "0x" + "ab".repeat(20);
+    expect((await logs({ address: book, fromBlock: "0x1", toBlock: "0x2712" })).status).toBe(400); // 10,001 blocks
+    expect((await logs({ fromBlock: "0x1", toBlock: "0x10" })).status).toBe(400);
+    expect((await logs({ address: book, fromBlock: "earliest", toBlock: "latest" })).status).toBe(400);
+    expect((await logs({ address: book, fromBlock: "0x10", toBlock: "0x1" })).status).toBe(400);
+    // a body streamed with no length is counted as it arrives, and cut off past the limit
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        for (let i = 0; i < 40; i++) c.enqueue(new TextEncoder().encode("x".repeat(8_000)));
+        c.close();
+      },
+    });
+    const chunked = await rpcPost(
+      new NextRequest("http://localhost/api/rpc", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: stream,
+        duplex: "half",
+      } as RequestInit & { duplex: "half" }),
+    );
+    expect(chunked.status).toBe(413);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+    // a chain that does not answer in time: a 502 that names no address
+    const timeout = Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+    const slow = vi.spyOn(globalThis, "fetch").mockRejectedValue(timeout);
+    const r = await post([{ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }]);
+    expect(r.status).toBe(502);
+    expect(((await r.json()) as { error: { message: string } }).error.message).toBe("HSK Chain did not answer in time");
+    slow.mockRestore();
+  });
+
   it("says when this site publishes no record", async () => {
     vi.stubEnv("DARUMA_RECORD_DIR", "");
     const r = await recordRoute(new NextRequest("http://localhost/api/record"));

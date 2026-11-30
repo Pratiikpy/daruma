@@ -99,7 +99,7 @@ export default async function ProofPage() {
   const [r, twin, mode] = await Promise.all([
     readProof(l.client, l.config.vault),
     readTwin(evidenceDir()),
-    readMode(l.client),
+    readMode(l.client).catch(() => null),
   ]);
   const facts = r.ok ? r.facts : r.last;
   const executor = l.config.arb;
@@ -124,6 +124,13 @@ export default async function ProofPage() {
           <p className="lead">{T.lead[lang]}</p>
         </div>
       </header>
+      {mode === null ? (
+        <p className="paper-note" role="note" data-testid="proof-mode-unknown">
+          {lang === "en"
+            ? "The node did not say whether it is HSK Chain or paper mode's copy just now, so this record is not labelled either way. Reload to ask again."
+            : "노드가 지금 HSK Chain인지 모의 모드의 복사본인지 답하지 않아, 이 기록은 어느 쪽으로도 표시되지 않습니다. 다시 불러와 물어보세요."}
+        </p>
+      ) : null}
       {mode === "paper" ? (
         <p className="paper-note" role="note" data-testid="proof-paper">
           {lang === "en"
@@ -168,7 +175,7 @@ function Record({
   lang: Lang;
   theme: Theme;
   now: number;
-  mode: Mode;
+  mode: Mode | null;
 }) {
   const { right, called } = rightCount(facts.decisions);
   const [beat, open] = livenessLines(facts, now, lang);
@@ -232,7 +239,7 @@ function Record({
         book={facts.book}
         fromBlock={facts.fromBlock.toString()}
         publicRpc={CHAINS[facts.chainId]?.rpc ?? ""}
-        paper={mode === "paper"}
+        paper={mode !== "live"}
         recordKey={process.env.DARUMA_RECORD_KEY ?? null}
         published={recordPublished()}
       />
@@ -242,7 +249,7 @@ function Record({
         chainId={facts.chainId}
         vault={facts.vault}
         publicRpc={CHAINS[facts.chainId]?.rpc ?? ""}
-        paper={mode === "paper"}
+        paper={mode !== "live"}
       />
 
       <SayPanel lang={lang} />

@@ -45,4 +45,12 @@ describe("rate limits", () => {
       callerOf(new Request("http://x/", { headers: { "x-forwarded-for": "<script>" } }), { DARUMA_TRUST_PROXY: "1" }),
     ).toBeNull();
   });
+
+  it("charges the chain relay one token a call, in its own bucket", () => {
+    const l = new RateLimiter({ burst: 100, perSecond: 100 }, { burst: 10, perSecond: 1 }, 10, () => 0);
+    expect(l.check(null, "chain", 8)).toBe(0);
+    expect(l.check(null, "chain", 8)).toBe(8);
+    // the app's own reads keep their own allowance
+    expect(l.check(null, "read")).toBe(0);
+  });
 });

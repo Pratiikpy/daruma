@@ -8,7 +8,9 @@
  * trusted proxy callers cannot be told apart and only the overall bucket applies.
  *
  * Two classes of route have separate overall buckets, so a flood of questions cannot lock the owner out of relaying a
- * signed change: "read" (questions, proposals, queued changes) and "relay" (a signed change and its status).
+ * signed change: "read" (questions, proposals, queued changes) and "relay" (a signed change and its status). The
+ * chain relay (`/api/rpc`) has a third, "chain", charged one token for each call in its batch, so a visitor's batches
+ * can neither starve the app's own pages nor spend more of the RPC's allowance than one call each.
  */
 import "server-only";
 
@@ -34,7 +36,7 @@ export class RateLimiter {
     private readonly now: () => number = () => Date.now(),
   ) {}
 
-  private take(key: string, l: Limit): boolean {
+  private take(key: string, l: Limit, cost = 1): boolean {
     const t = this.now();
     const b = this.buckets.get(key) ?? { tokens: l.burst, at: t };
     b.tokens = Math.min(l.burst, b.tokens + ((t - b.at) / 1000) * l.perSecond);
@@ -45,16 +47,16 @@ export class RateLimiter {
       const oldest = this.buckets.keys().next().value;
       if (oldest !== undefined) this.buckets.delete(oldest);
     }
-    if (b.tokens < 1) return false;
-    b.tokens -= 1;
+    if (b.tokens < cost) return false;
+    b.tokens -= cost;
     return true;
   }
 
   /** Seconds to wait, or 0 when this request may go ahead. */
-  check(caller: string | null, cls = "read"): number {
-    if (caller !== null && !this.take(`caller:${cls}:${caller}`, this.perCaller))
-      return Math.ceil(1 / this.perCaller.perSecond);
-    if (!this.take(`overall:${cls}`, this.overall)) return Math.ceil(1 / this.overall.perSecond);
+  check(caller: string | null, cls = "read", cost = 1): number {
+    if (caller !== null && !this.take(`caller:${cls}:${caller}`, this.perCaller, cost))
+      return Math.ceil(cost / this.perCaller.perSecond);
+    if (!this.take(`overall:${cls}`, this.overall, cost)) return Math.ceil(cost / this.overall.perSecond);
     return 0;
   }
 }
@@ -77,8 +79,8 @@ export function limiter(): RateLimiter {
 }
 
 /** A 429 for a refused request, with the wait in `Retry-After`, or null when it may go ahead. */
-export function limited(req: Request, cls: "read" | "relay" = "read"): Response | null {
-  const wait = limiter().check(callerOf(req), cls);
+export function limited(req: Request, cls: "read" | "relay" | "chain" = "read", cost = 1): Response | null {
+  const wait = limiter().check(callerOf(req), cls, cost);
   if (wait === 0) return null;
   return new Response(
     JSON.stringify({ error: { code: "RATE_LIMITED", message: `too many requests; try again in ${wait} s` } }),

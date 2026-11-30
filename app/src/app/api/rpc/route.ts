@@ -14,8 +14,15 @@ export const dynamic = "force-dynamic";
 const READS = new Set(["eth_chainId", "eth_blockNumber", "eth_getBlockByNumber", "eth_call", "eth_getLogs"]);
 const MAX_BATCH = 8;
 const MAX_QUERY = 8_000;
-/** A POST body's limit: eleven attack scenarios with their code overrides fit in well under it. */
+/** A POST body's limit, in bytes: eleven attack scenarios with their code overrides fit in well under it. */
 const MAX_BODY = 256_000;
+/** The widest `eth_getLogs` relayed, in blocks: the verifier reads in chunks of 5,000 (`lib/verify/run.ts`). */
+const MAX_LOG_SPAN = 10_000n;
+/** How long the chain may take, and the most it may send back. */
+const UPSTREAM_TIMEOUT_MS = 10_000;
+const MAX_ANSWER = 4_000_000;
+const HEX = /^0x[0-9a-fA-F]{1,16}$/;
+const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 
 const refuse = (message: string, status = 400): Response =>
   new Response(JSON.stringify({ error: { code: "INVALID_PARAMS", message } }), {
@@ -38,8 +45,42 @@ function check(batch: unknown): Response | null {
       return refuse("each call must be a JSON-RPC 2.0 call with a numeric id and params");
     if (typeof c.method !== "string" || !READS.has(c.method))
       return refuse(`only reads are relayed: ${[...READS].join(", ")}`, 403);
+    if (c.method === "eth_getLogs") {
+      const f = c.params[0] as { address?: unknown; fromBlock?: unknown; toBlock?: unknown } | undefined;
+      if (
+        f === undefined ||
+        typeof f.address !== "string" ||
+        !ADDRESS.test(f.address) ||
+        typeof f.fromBlock !== "string" ||
+        !HEX.test(f.fromBlock) ||
+        typeof f.toBlock !== "string" ||
+        !HEX.test(f.toBlock)
+      )
+        return refuse("eth_getLogs needs one contract address and numbered fromBlock and toBlock");
+      const span = BigInt(f.toBlock) - BigInt(f.fromBlock);
+      if (span < 0n || span > MAX_LOG_SPAN) return refuse(`eth_getLogs may span at most ${MAX_LOG_SPAN} blocks`);
+    }
   }
   return null;
+}
+
+/** The body read up to MAX_BODY bytes and no further, whatever its declared length; null when it is longer. */
+async function bounded(req: Request): Promise<string | null> {
+  if (req.body === null) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
 function parse(raw: string): unknown {
@@ -51,27 +92,35 @@ function parse(raw: string): unknown {
 }
 
 async function handleGET(req: NextRequest): Promise<Response> {
-  const slow = limited(req);
+  const slow = limited(req, "chain");
   if (slow !== null) return slow;
   const raw = req.nextUrl.searchParams.get("b");
   if (raw === null || raw.length === 0 || raw.length > MAX_QUERY) return refuse("send ?b= with a JSON-RPC batch");
   const batch = parse(raw);
   if (batch === undefined) return refuse("the batch is not JSON");
-  return check(batch) ?? relay(batch);
+  return check(batch) ?? charged(req, batch) ?? relay(batch);
+}
+
+/** The rest of the batch's cost, one token for each call after the first (taken before it was read). */
+function charged(req: Request, batch: unknown): Response | null {
+  const n = Array.isArray(batch) ? batch.length : 1;
+  return n > 1 ? limited(req, "chain", n - 1) : null;
 }
 
 async function handlePOST(req: NextRequest): Promise<Response> {
-  const slow = limited(req);
+  const slow = limited(req, "chain");
   if (slow !== null) return slow;
   if (!(req.headers.get("content-type") ?? "").startsWith("application/json"))
     return refuse("send the batch as application/json");
-  const declared = Number(req.headers.get("content-length") ?? "0");
-  if (declared > MAX_BODY) return refuse(`a body of at most ${MAX_BODY} bytes`, 413);
-  const raw = await req.text();
-  if (raw.length === 0 || raw.length > MAX_BODY) return refuse(`a body of 1 to ${MAX_BODY} bytes`, 413);
+  const declared = req.headers.get("content-length");
+  if (declared !== null && (!/^[0-9]+$/.test(declared) || Number(declared) > MAX_BODY))
+    return refuse(`a body of at most ${MAX_BODY} bytes`, 413);
+  // counted as it arrives: a body sent without a length, or with a false one, is cut off at the limit
+  const raw = await bounded(req);
+  if (raw === null || raw.length === 0) return refuse(`a body of 1 to ${MAX_BODY} bytes`, 413);
   const batch = parse(raw);
   if (batch === undefined) return refuse("the batch is not JSON");
-  return check(batch) ?? relay(batch);
+  return check(batch) ?? charged(req, batch) ?? relay(batch);
 }
 
 async function relay(batch: unknown): Promise<Response> {
@@ -81,18 +130,23 @@ async function relay(batch: unknown): Promise<Response> {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(batch),
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
     const text = await res.text();
+    if (text.length > MAX_ANSWER) return refuse("HSK Chain's answer was too large to relay", 502);
     return new Response(text, {
       status: res.status,
       headers: {
         "content-type": "application/json",
         "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
         ...(res.headers.get("retry-after") ? { "retry-after": res.headers.get("retry-after") as string } : {}),
       },
     });
   } catch (e) {
-    return refuse(`HSK Chain could not be reached: ${(e as Error).message.split("\n")[0]}`, 502);
+    // the node's own error is not echoed: its address may carry a key
+    const timedOut = (e as Error).name === "TimeoutError";
+    return refuse(timedOut ? "HSK Chain did not answer in time" : "HSK Chain could not be reached", 502);
   }
 }
 
