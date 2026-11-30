@@ -56,7 +56,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <link rel="stylesheet" href={FONTS} />
       </head>
       <body className="dm-texture">
-        <LiveProvider initial={card ? wire(card) : null} seq={l.bus.head()} epoch={l.bus.epoch}>
+        <LiveProvider
+          initial={card ? wire(card) : null}
+          initialError={l.error ?? null}
+          seq={l.bus.head()}
+          epoch={l.bus.epoch}
+        >
           <div className="frame">
             <Nav lang={lang} />
             <div className="content">

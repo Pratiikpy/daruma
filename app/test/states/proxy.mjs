@@ -3,14 +3,16 @@
 //
 //   node proxy.mjs <port> <upstream>          then POST /__state with {"mode": "pass" | "delay" | "busy" | "down"}
 //
-// pass:  every request forwarded.     delay: held 25 s, then forwarded (a chain too slow for the first read).
+// pass:  every request forwarded.     delay: held 5 s, then forwarded (a chain slow but answering).
 // busy:  429 with Retry-After: 40 (the public RPC refusing a burst).   down: the connection is dropped unanswered.
 // GET /__state answers the mode and how many requests reached the proxy in each mode.
 import http from "node:http";
 
 const [port, upstream] = [Number(process.argv[2] ?? 18_790), process.argv[3] ?? "https://testnet.hsk.xyz"];
 const MODES = new Set(["pass", "delay", "busy", "down"]);
-const DELAY_MS = 25_000;
+// slow but answering: well inside the app's 10 s RPC timeout (8 s let upstream jitter tip some reads over it), and
+// past a page's deadline once it makes a few reads. A longer hold is a chain that does not answer: the down states
+const DELAY_MS = 5_000;
 let mode = "pass";
 const counts = { pass: 0, delay: 0, busy: 0, down: 0 };
 

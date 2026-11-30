@@ -16,6 +16,7 @@ import { STRIP_EVENT } from "../lib/chat/commands";
 import { MODE_TEXT, syncLine, type PaperSync } from "../lib/mode";
 import { useLive } from "./LiveProvider";
 import { connect, failure, ownerOnly, ownerOrGuardian, send, type Connected } from "./wallet";
+import { isFresh } from "../lib/fresh";
 
 const bi = (en: string, ko: string): Bilingual => ({ en, ko });
 
@@ -66,7 +67,6 @@ async function resumeCalls(c: Connected, vault: Address): Promise<Hex[]> {
 
 const RESULT_SHOWN_MS = 8_000;
 /** HSK Chain makes a block about every 2 s; a reading older than this is shown as stale, with its age. */
-const STALE_AFTER_S = 30;
 
 export function StatusStrip({
   lang,
@@ -131,7 +131,7 @@ export function StatusStrip({
   const s = card.strip;
   // the block is the chain's, not the page's: stale once it is older than a few blocks or the last read failed
   const blockAge = Math.max(0, now - card.blockTime);
-  const fresh = status === "live" && error === null && blockAge <= STALE_AFTER_S;
+  const fresh = isFresh(card, status, error, now);
   const q = card.quoteDecimals;
   const live = {
     ...card,
@@ -215,22 +215,24 @@ export function StatusStrip({
           {fresh ? null : <> · {ago(blockAge, lang)}</>}
         </span>
         <span className={`agent ${beat.kind === "alive" ? "alive" : "stopped"}`}>{heartbeatText(beat, lang)}</span>
-        <span className="spacer" />
-        {halted || entries ? (
-          <button type="button" onClick={(e) => ask("resume", e)} disabled={busy}>
-            {T.resume[lang]}
-          </button>
-        ) : (
-          <button type="button" className="pause" onClick={(e) => ask("pause", e)} disabled={busy}>
-            {T.pause[lang]}
-          </button>
-        )}
-        {/* Halt stays reachable from a pause: stopping everything must never need a resume first */}
-        {halted ? null : (
-          <button type="button" className="halt" onClick={(e) => ask("halt", e)} disabled={busy}>
-            {T.halt[lang]}
-          </button>
-        )}
+        {/* the controls are one group: on a narrow screen they move to their own row together, never split */}
+        <span className="controls">
+          {halted || entries ? (
+            <button type="button" onClick={(e) => ask("resume", e)} disabled={busy}>
+              {T.resume[lang]}
+            </button>
+          ) : (
+            <button type="button" className="pause" onClick={(e) => ask("pause", e)} disabled={busy}>
+              {T.pause[lang]}
+            </button>
+          )}
+          {/* Halt stays reachable from a pause: stopping everything must never need a resume first */}
+          {halted ? null : (
+            <button type="button" className="halt" onClick={(e) => ask("halt", e)} disabled={busy}>
+              {T.halt[lang]}
+            </button>
+          )}
+        </span>
       </div>
       {card.mode === "paper" && (
         // never in the banner slot: the slot shows one message at a time, and paper must never be hidden by another

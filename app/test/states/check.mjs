@@ -3,10 +3,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const rows = readFileSync(join(process.argv[2], "report.jsonl"), "utf8")
-  .split("\n")
-  .filter(Boolean)
-  .map((l) => JSON.parse(l));
+// the latest record of each shot: a state taken again in pieces replaces what an earlier, stopped run saw
+const byName = new Map();
+for (const line of readFileSync(join(process.argv[2], "report.jsonl"), "utf8").split("\n").filter(Boolean)) {
+  const r = JSON.parse(line);
+  byName.set(r.name, r);
+}
+const rows = [...byName.values()];
 
 // [state, screen, language, what the page must say] (a regular expression over the page's text)
 const EXPECT = [
@@ -20,7 +23,9 @@ const EXPECT = [
   ["loading", "desk", "en", /Still reading the desk from HSK Chain/],
   ["loading", "limits", "en", /Still reading your vault from HSK Chain/],
   ["loading", "proof", "en", /Still reading the decision book from HSK Chain/],
-  ["loading", "", "en", /Reading the vault/],
+  // the home page shows the reading in progress, or the card once it has landed: both are its loading state, by timing
+  ["loading", "", "en", /Reading the vault|block [\d,]+ · \d+ s ago/],
+  ["loading", "proof/decision/0", "en", /Still reading this decision from HSK Chain|holds no decision #0/],
   ["loading", "desk", "ko", /아직 읽는 중입니다/],
   ["degraded", "", "en", /Behind: this block was read \d+ s ago/],
   ["degraded", "proof", "en", /last reading is shown, as of block/],
@@ -60,7 +65,9 @@ for (const r of rows) {
   }
   if ((r.errors ?? []).length > 0 || r.overflow || r.fault) {
     failed += 1;
-    console.log(`FAIL ${r.name}: ${JSON.stringify({ errors: r.errors, overflow: r.overflow, fault: r.fault }).slice(0, 300)}`);
+    console.log(
+      `FAIL ${r.name}: ${JSON.stringify({ errors: r.errors, overflow: r.overflow, fault: r.fault }).slice(0, 300)}`,
+    );
   }
 }
 console.log(`${rows.length} shots checked over ${seen.size} states; ${failed} failures`);

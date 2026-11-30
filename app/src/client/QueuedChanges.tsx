@@ -11,6 +11,7 @@ import { stateText, type Queued } from "../lib/controls/queued";
 import type { Bilingual } from "../lib/controls/proposal";
 import { connect, failure, ownerOrGuardian, send } from "./wallet";
 import { useLive } from "./LiveProvider";
+import { isFresh } from "../lib/fresh";
 
 type Lang = "en" | "ko";
 
@@ -46,12 +47,18 @@ export function QueuedChanges({ lang, refresh }: { lang: Lang; refresh: number }
 
   // while the page's own live stream says HSK Chain is not answering, the list is not asked for: the answer would be a
   // failed request, and the stream's own banner already says the chain is unreachable
-  const { status, error } = useLive();
-  const chainAnswering = useRef(true);
-  chainAnswering.current = status === "live" && error === null;
+  const { card, status, error } = useLive();
+  // the stream's latest state, judged when each poll is due, not when this panel last rendered: once the chain stops
+  // answering nothing renders the panel again, so a flag computed at render would stay "answering"
+  const latest = useRef({ card, status, error });
+  latest.current = { card, status, error };
+  // answering means a fresh card: none on a cold start (the stream connects before the chain answers), and an old one
+  // once the chain has stopped answering, by the same rule the card and the strip show
+  const answering = isFresh(card, status, error, Math.floor(Date.now() / 1000));
 
   const load = useCallback(async () => {
-    if (!chainAnswering.current) return;
+    const l = latest.current;
+    if (!isFresh(l.card, l.status, l.error, Math.floor(Date.now() / 1000))) return;
     try {
       const res = await fetch("/api/controls/queued", { cache: "no-store" });
       if (!res.ok) return;
@@ -74,7 +81,8 @@ export function QueuedChanges({ lang, refresh }: { lang: Lang; refresh: number }
     void load();
     const id = setInterval(() => void load(), POLL_MS);
     return () => clearInterval(id);
-  }, [load, refresh]);
+    // asked again as soon as the chain answers, not at the next poll
+  }, [load, refresh, answering]);
 
   if (list === null || (list.queued.length === 0 && result === null)) return null;
   const d = { decimals: list.quoteDecimals, symbol: list.quoteSymbol };

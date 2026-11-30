@@ -61,6 +61,8 @@ export async function readRecord(src: RecordSource, deployment: Deployment = con
   const entries = parseRecord(text);
   const verdict = await verifyRecord(entries, src.key);
   if (!verdict.ok) return { ok: false, why: "unverified", detail: "the chain of hashes or a signature does not hold" };
+  // a record with no entries yet names no vault: it is empty, not another vault's
+  if (entries.length === 0) return { ok: true, entries: [] };
   const genesis = (entries[0] as unknown as { kind?: string; body?: { chainId?: unknown; vault?: unknown } }) ?? {};
   const chain = Number(genesis.body?.chainId);
   const vault = String(genesis.body?.vault ?? "").toLowerCase();

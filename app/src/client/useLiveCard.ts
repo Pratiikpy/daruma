@@ -32,8 +32,18 @@ export type Wire<T> = T extends bigint
 const FIRST_RETRY_MS = 1_000;
 const MAX_RETRY_MS = 30_000;
 
-export function useLiveCard(initial: Wire<LiveCard> | null, initialSeq = 0, initialEpoch = ""): LiveState {
-  const [state, setState] = useState<LiveState>({ card: initial, status: "connecting", error: null, seq: initialSeq });
+export function useLiveCard(
+  initial: Wire<LiveCard> | null,
+  initialSeq = 0,
+  initialEpoch = "",
+  initialError: string | null = null,
+): LiveState {
+  const [state, setState] = useState<LiveState>({
+    card: initial,
+    status: "connecting",
+    error: initialError,
+    seq: initialSeq,
+  });
   const seqRef = useRef(initialSeq);
   const epochRef = useRef(initialEpoch);
 

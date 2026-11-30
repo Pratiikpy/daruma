@@ -45,6 +45,12 @@ describe("refusals from the signed record", () => {
     expect(await refusalsIn(asDailyFiles(record), Date.parse("2026-11-29T00:00:00Z") / 1000, publicKey)).toEqual([]);
   });
 
+  it("reads an empty record as empty, not as another vault's", async () => {
+    const empty = mkdtempSync(join(tmpdir(), "daruma-record-"));
+    dirs.push(empty);
+    expect(await refusalsIn(empty, 0, publicKey)).toEqual([]);
+  });
+
   it("believes nothing from a record that verifies but is another vault's", async () => {
     vi.stubEnv("DARUMA_VAULT", "0x2222222222222222222222222222222222222222");
     expect(await refusalsIn(asDailyFiles(record), 0, publicKey)).toBeNull();

@@ -17,7 +17,8 @@ import type { Bilingual, Lang, Theme } from "../../../../lib/i18n";
 import { noteSentence, outcomeLines, tickPrice, UNREVEALED, type PoolIn } from "../../../../lib/proof";
 import { live } from "../../../../server/live";
 import { readPrefs } from "../../../../server/prefs";
-import { readOneDecision, type DecisionFacts, type OneDecision } from "../../../../server/proof";
+import { readOneDecisionWithin, type DecisionFacts, type OneDecision } from "../../../../server/proof";
+import { PendingRead } from "../../../../client/PendingRead";
 import { readSignedRecord, recordFromEnv } from "../../../../server/record";
 import type { Entry } from "../../../../lib/answer/record";
 
@@ -92,13 +93,9 @@ export default async function DecisionPage({ params }: { params: Promise<{ id: s
   const { id: raw } = await params;
   const id = /^\d{1,9}$/.test(raw) ? Number(raw) : -1;
   const l = live();
-  let one: OneDecision | null = null;
-  let failed = false;
-  try {
-    one = await readOneDecision(l.client, l.config.vault, id);
-  } catch {
-    failed = true;
-  }
+  const read = await readOneDecisionWithin(l.client, l.config.vault, id);
+  const one: OneDecision | null = read.kind === "ok" ? read.one : null;
+  const failed = read.kind === "failed";
   const src = recordFromEnv();
   const entries: Entry[] | null = src === null ? null : await readSignedRecord(src);
   const d = one?.decision ?? null;
@@ -114,6 +111,7 @@ export default async function DecisionPage({ params }: { params: Promise<{ id: s
         </Link>
       </p>
       {failed ? <p className="banner refuse">{T.failed[lang]}</p> : null}
+      {read.kind === "pending" ? <PendingRead what={{ en: "this decision", ko: "이 결정" }} lang={lang} /> : null}
       {one !== null && d === null ? <p className="empty">{fill(T.none[lang], { id: raw.slice(0, 12) })}</p> : null}
       {one !== null && d !== null ? (
         <>

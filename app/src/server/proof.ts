@@ -396,3 +396,45 @@ export function readProof(client: PublicClient, vault: Address, deadlineMs?: num
 export function warmProof(client: PublicClient, vault: Address): void {
   reader.warm(client, vault);
 }
+
+/** The decision page waits this long for its reading; past it the page says it is still reading and asks again. */
+export const DECISION_DEADLINE_MS = 12_000;
+
+type DecisionRead =
+  | { readonly kind: "ok"; readonly one: OneDecision }
+  | { readonly kind: "pending" }
+  | { readonly kind: "failed" };
+
+const decisionReads: Map<string, Promise<OneDecision>> = ((
+  globalThis as unknown as { __darumaDecisionReads?: Map<string, Promise<OneDecision>> }
+).__darumaDecisionReads ??= new Map());
+
+/**
+ * One decision read within the page's deadline (PRODUCT 9, loading): a slow chain gives "pending", never a page that
+ * hangs, and the page asking again joins the read already on its way instead of starting another.
+ */
+export async function readOneDecisionWithin(
+  client: PublicClient,
+  vault: Address,
+  id: number,
+  deadlineMs = DECISION_DEADLINE_MS,
+): Promise<DecisionRead> {
+  const key = `${vault.toLowerCase()}:${id}`;
+  let p = decisionReads.get(key);
+  if (p === undefined) {
+    p = readOneDecision(client, vault, id).finally(() => decisionReads.delete(key));
+    decisionReads.set(key, p);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((resolve) => {
+    timer = setTimeout(() => resolve("late"), deadlineMs);
+  });
+  try {
+    const r = await Promise.race([p, late]);
+    return r === "late" ? { kind: "pending" } : { kind: "ok", one: r };
+  } catch {
+    return { kind: "failed" };
+  } finally {
+    clearTimeout(timer);
+  }
+}

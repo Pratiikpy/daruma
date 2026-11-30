@@ -825,8 +825,10 @@ h1 {
   color: var(--dm-refuse);
   font-weight: 700;
 }
-.strip .spacer {
-  flex: 1;
+.strip .controls {
+  display: flex;
+  gap: var(--dm-space-2);
+  margin-left: auto;
 }
 .strip button,
 .confirm button,

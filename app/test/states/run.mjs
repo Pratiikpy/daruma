@@ -50,8 +50,17 @@ const STATES = [
   { name: "down-from-start", start: "down", record: null, cold: true },
 ].filter((s) => ONLY.size === 0 || ONLY.has(s.name));
 
-const SCREENS = ["", "chat", "desk", "limits", "proof", "proof/decision/0"];
-const DEVICES = { phone: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } };
+// STATES_SCREENS (comma separated, "home" for the landing page) runs part of the screens, so a slow state can be
+// taken in pieces short enough for a machine low on memory
+const ALL_SCREENS = ["", "chat", "desk", "limits", "proof", "proof/decision/0"];
+const SCREENS = process.env.STATES_SCREENS
+  ? ALL_SCREENS.filter((x) => process.env.STATES_SCREENS.split(",").includes(x || "home"))
+  : ALL_SCREENS;
+const ALL_DEVICES = { phone: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } };
+// STATES_DEVICES ("phone" or "desktop") halves a slow screen's run, for the same reason as STATES_SCREENS
+const DEVICES = process.env.STATES_DEVICES
+  ? Object.fromEntries(Object.entries(ALL_DEVICES).filter(([d]) => process.env.STATES_DEVICES.split(",").includes(d)))
+  : ALL_DEVICES;
 // every theme in English, and both languages in one theme: the words of every state in both, the look of every state
 // in all three
 const VARIANTS = [
@@ -64,7 +73,8 @@ const setMode = (mode) =>
 
 function kill(proc) {
   if (!proc || proc.exitCode !== null) return;
-  if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(proc.pid), "/T", "/F"], { stdio: "ignore" });
+  if (process.platform === "win32")
+    execFileSync("taskkill", ["/PID", String(proc.pid), "/T", "/F"], { stdio: "ignore" });
   else proc.kill("SIGTERM");
 }
 
@@ -82,7 +92,9 @@ async function waitFor(url, ms) {
   throw new Error(`${url} did not answer in ${ms} ms`);
 }
 
-const proxy = spawn(process.execPath, [join(APP_DIR, "test", "states", "proxy.mjs"), String(PROXY_PORT)], { stdio: "ignore" });
+const proxy = spawn(process.execPath, [join(APP_DIR, "test", "states", "proxy.mjs"), String(PROXY_PORT)], {
+  stdio: "ignore",
+});
 const browser = await chromium.launch({
   executablePath: join(process.env.LOCALAPPDATA, "ms-playwright", "chromium-1248", "chrome-win64", "chrome.exe"),
 });
@@ -107,7 +119,11 @@ try {
     if (state.record === null) delete env.DARUMA_RECORD_DIR;
     // Next's own entry point run by Node: a `.cmd` shim cannot be spawned without a shell on current Node
     const next = join(APP_DIR, "node_modules", "next", "dist", "bin", "next");
-    const app = spawn(process.execPath, [next, "start", "-p", String(APP_PORT)], { cwd: APP_DIR, env, stdio: "ignore" });
+    const app = spawn(process.execPath, [next, "start", "-p", String(APP_PORT)], {
+      cwd: APP_DIR,
+      env,
+      stdio: "ignore",
+    });
     try {
       await waitFor(`${BASE}/icon.svg`, 120_000);
       if (!state.cold) {
@@ -133,6 +149,10 @@ try {
             const failed = [];
             p.on("console", (m) => m.type() === "error" && errors.push(m.text().slice(0, 240)));
             p.on("pageerror", (e) => errors.push(String(e).slice(0, 240)));
+            // every answer of 400 or more, by URL, so a console error names the request behind it
+            p.on("response", (r) => {
+              if (r.status() >= 400) failed.push(`${r.status()} ${r.url().replace(BASE, "")}`);
+            });
             p.on("requestfailed", (r) => {
               if (!r.url().includes("/api/events")) failed.push(`${r.url()} ${r.failure()?.errorText}`);
             });
@@ -141,8 +161,23 @@ try {
               await p.goto(`${BASE}/${screen}`, { waitUntil: "domcontentloaded", timeout: 90_000 });
               await p.waitForTimeout(state.name === "loading" ? 1_500 : 4_000);
               await p.screenshot({ path: join(OUT, `${name}.png`), fullPage: true });
-              const text = (await p.locator("main").first().innerText().catch(() => "")).replace(/\s+/g, " ").trim();
-              const strip = (await p.locator(".strip-wrap").first().innerText().catch(() => "")).replace(/\s+/g, " ");
+              const text = (
+                await p
+                  .locator("main")
+                  .first()
+                  .innerText()
+                  .catch(() => "")
+              )
+                .replace(/\s+/g, " ")
+                .trim();
+              // the strip's wrapper, or the bare strip it renders before the first card
+              const strip = (
+                await p
+                  .locator(".strip-wrap, .strip")
+                  .first()
+                  .innerText()
+                  .catch(() => "")
+              ).replace(/\s+/g, " ");
               const overflow = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
               keep({ name, state: state.name, screen, device, ...v, strip, text, errors, failed, overflow });
             } catch (e) {

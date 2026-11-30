@@ -9,6 +9,7 @@ import { formatPrice, formatUnits, type Price } from "../lib/card";
 import type { Bilingual, Lang } from "../lib/i18n";
 import type { Wire } from "./useLiveCard";
 import { useLive } from "./LiveProvider";
+import { isFresh } from "../lib/fresh";
 
 const big = (s: string): bigint => BigInt(s);
 const price = (p: Wire<Price>): Price => ({ num: big(p.num), den: big(p.den) });
@@ -108,7 +109,6 @@ function writeFold(folded: boolean): void {
 }
 
 /** A reading older than this, or a stream that is not live, greys the figures and says how old they are. */
-const STALE_AFTER_S = 30;
 
 /**
  * `pinned` keeps the card at the top of the conversation as it scrolls, and lets it fold to one line: open on a desktop
@@ -146,7 +146,7 @@ export function LiveCardView({
   const q = card.quoteDecimals;
   const sym = card.quoteSymbol;
   const age = Math.max(0, now - card.blockTime);
-  const stale = status !== "live" || error !== null || age > STALE_AFTER_S;
+  const stale = !isFresh(card, status, error, now);
   const readAt = new Date(card.blockTime * 1_000).toISOString().slice(11, 19);
   const todayLine =
     card.today === null

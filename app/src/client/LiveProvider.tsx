@@ -11,16 +11,19 @@ const Live = createContext<LiveState | null>(null);
 
 export function LiveProvider({
   initial,
+  initialError = null,
   seq,
   epoch,
   children,
 }: {
   initial: Wire<LiveCard> | null;
+  /** The server's own last read failed: the page starts knowing it, not at the stream's next event. */
+  initialError?: string | null;
   seq: number;
   epoch: string;
   children: ReactNode;
 }) {
-  const state = useLiveCard(initial, seq, epoch);
+  const state = useLiveCard(initial, seq, epoch, initialError);
   return <Live.Provider value={state}>{children}</Live.Provider>;
 }
 
