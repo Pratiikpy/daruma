@@ -22,7 +22,6 @@ describe("the paper note's sync line", () => {
   });
 });
 
-
 describe("paper never reads as live", () => {
   it("tags a chain figure paper on paper mode's copy, live otherwise", () => {
     expect(readTag("paper", "en")).toBe("paper");

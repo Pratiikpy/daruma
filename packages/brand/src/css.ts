@@ -41,6 +41,8 @@ body { margin: 0; background: var(--dm-ground); }
 :focus-visible { outline: 2px solid var(--dm-surface); outline-offset: 0; box-shadow: 0 0 0 5px var(--dm-focus); border-radius: 4px; }
 .dm-figure { font-family: var(--dm-font-figure); font-variant-numeric: tabular-nums; letter-spacing: 0; }
 .dm-source { font-family: var(--dm-font-figure); font-size: var(--dm-text-xs); color: var(--dm-muted); }
+/* a command a visitor runs: its own block, copied whole, broken between words and only inside a word too long */
+.dm-command { display: block; margin-top: var(--dm-space-1); padding: var(--dm-space-2); background: var(--dm-sunk); border-radius: 6px; color: var(--dm-ink); overflow-wrap: break-word; user-select: all; }
 .dm-display { font-family: var(--dm-font-display); font-weight: 800; line-height: var(--dm-leading-tight); }
 /* Seigaiha, the blue-ocean wave pattern, drawn in the theme's hairline colour: atmosphere for the page ground only, never
    behind figures (cards and wells sit on their own flat surfaces). */
