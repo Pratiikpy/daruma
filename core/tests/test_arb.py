@@ -10,6 +10,8 @@ from __future__ import annotations
 import math
 from fractions import Fraction
 
+import pytest
+
 from daruma_core.chain.reader import Rpc
 from daruma_core.chain.v2 import Pair, amount_out, pairs_for
 from daruma_core.chain.v3 import read_pool, word_reader
@@ -85,6 +87,7 @@ def test_best_takes_the_more_profitable_direction() -> None:
     assert plan is not None and (plan.buy_venue, plan.sell_venue) == ("cheap", "dear")
 
 
+@pytest.mark.live
 def test_on_mainnet_the_plan_beats_a_dense_grid_and_each_leg_is_the_venues_own() -> None:
     rpc = Rpc("https://mainnet.hsk.xyz", timeout_s=30)
     block = int(rpc.request("eth_blockNumber", []), 16) - 2

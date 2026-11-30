@@ -72,6 +72,7 @@ def _stranger_moves_the_market(paper: Rpc) -> None:
          + encode(["uint256", "uint256", "address", "bytes"], swap_args))  # fmt: skip
 
 
+@pytest.mark.fork
 def test_the_balance_slot_is_found_and_read_back(forks: tuple[Rpc, Rpc]) -> None:
     _, paper = forks
     for token in (USDT, WHSK):
@@ -88,6 +89,7 @@ def test_the_balance_slot_is_found_and_read_back(forks: tuple[Rpc, Rpc]) -> None
         assert int(b) == 123_456
 
 
+@pytest.mark.fork
 def test_one_sync_puts_every_pool_back_on_mainnets_price(forks: tuple[Rpc, Rpc]) -> None:
     mainnet, paper = forks
     _stranger_moves_the_market(paper)
@@ -113,6 +115,7 @@ def test_one_sync_puts_every_pool_back_on_mainnets_price(forks: tuple[Rpc, Rpc])
     assert SYNC_TRADER  # the only address that traded besides the stranger
 
 
+@pytest.mark.fork
 def test_the_fork_pays_mainnets_base_fee(forks: tuple[Rpc, Rpc]) -> None:
     from daruma_core.paper.sync import base_fee, hold_base_fee
 

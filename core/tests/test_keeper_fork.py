@@ -64,6 +64,7 @@ def _facts_now(fork: Fork) -> tuple[int, KeeperFacts]:
     return now, read_keeper_facts(fork.rpc, fork.vault, head)
 
 
+@pytest.mark.fork
 def test_the_reference_moves_toward_the_world_inside_the_feeds_bounds(fork: Fork) -> None:
     now, facts = _facts_now(fork)
     start_tick = facts.pool(POOL).feed.tick
@@ -86,6 +87,7 @@ def test_the_reference_moves_toward_the_world_inside_the_feeds_bounds(fork: Fork
             _send(fork, acts[0].terms)
 
 
+@pytest.mark.fork
 def test_a_decision_is_settled_in_its_window_and_the_day_is_rolled(fork: Fork) -> None:
     now, _ = _facts_now(fork)
     trade = Trade(POOL, True, 1 * USD, 1, now + 100, 0)
@@ -117,6 +119,7 @@ def test_a_decision_is_settled_in_its_window_and_the_day_is_rolled(fork: Fork) -
     assert facts.vault_day == now // 86_400
 
 
+@pytest.mark.fork
 def test_a_silent_agents_position_is_closed_out_by_the_keeper(fork: Fork) -> None:
     fork.refresh_reference()
     # a live agent first: the kernel refuses a buy when the heartbeat is half way to the dead-man timeout
@@ -164,6 +167,7 @@ def test_a_silent_agents_position_is_closed_out_by_the_keeper(fork: Fork) -> Non
     assert ACCOUNTS["keeper"] != ACCOUNTS["agent"] and ACCOUNTS["keeper"] != ACCOUNTS["owner"]
 
 
+@pytest.mark.fork
 def test_one_keeper_pass_reads_mints_submits_and_records(fork: Fork, tmp_path: object) -> None:
     from pathlib import Path
 
@@ -247,6 +251,7 @@ def _entries_paused(fork: Fork) -> bool:
                                                   "latest"]), 16))  # fmt: skip
 
 
+@pytest.mark.fork
 def test_balances_are_reconciled_at_the_next_block(fork: Fork) -> None:
     """PRD P10: a transfer into the vault is booked and reported; a shortfall pauses entries on chain at the next
     block; the duty runs on what read_balances reads."""

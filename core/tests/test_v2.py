@@ -57,6 +57,7 @@ def mainnet() -> tuple[Rpc, int]:
     return rpc, int(rpc.request("eth_blockNumber", []), 16) - 2
 
 
+@pytest.mark.live
 def test_each_venues_whsk_usdt_pair_is_found_and_its_reserves_are_its_own(mainnet: tuple[Rpc, int]) -> None:
     rpc, block = mainnet
     found = pairs_for(rpc, 177, WHSK, USDT, block)
@@ -70,6 +71,7 @@ def test_each_venues_whsk_usdt_pair_is_found_and_its_reserves_are_its_own(mainne
     assert 0 < pairs[1].fee_bps <= 50
 
 
+@pytest.mark.live
 def test_woofswaps_output_is_its_own_get_amount_out_at_the_same_block(mainnet: tuple[Rpc, int]) -> None:
     rpc, block = mainnet
     woof = next(p for p in pairs_for(rpc, 177, WHSK, USDT, block) if isinstance(p, Pair) and p.venue is WOOF)
@@ -80,6 +82,7 @@ def test_woofswaps_output_is_its_own_get_amount_out_at_the_same_block(mainnet: t
             assert woof.amount_out(amount, token_in) == own, (token_in, amount)
 
 
+@pytest.mark.live
 def test_a_chain_without_these_venues_has_none() -> None:
     assert VENUES[133] == ()
     rpc = Rpc("https://testnet.hsk.xyz", timeout_s=30)
@@ -105,6 +108,7 @@ def _send(rpc: Rpc, frm: str, to: str, data: str, value: int = 0) -> dict[str, o
     raise AssertionError(f"no receipt for {tx}")
 
 
+@pytest.mark.fork
 @pytest.mark.parametrize("venue", [HYPER, WOOF], ids=lambda v: v.name)
 def test_a_real_swap_on_a_mainnet_fork_pays_exactly_the_computed_amount(venue: Venue) -> None:
     proc, rpc = anvil(18_640 + (0 if venue is HYPER else 1))
@@ -136,6 +140,7 @@ def test_a_real_swap_on_a_mainnet_fork_pays_exactly_the_computed_amount(venue: V
         proc.wait(timeout=30)
 
 
+@pytest.mark.live
 def test_a_recorded_frame_carries_the_venues_and_their_outputs_recompute(mainnet: tuple[Rpc, int]) -> None:
     from daruma_core.evidence import frames
 

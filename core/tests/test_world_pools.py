@@ -57,6 +57,7 @@ def test_a_snapshot_records_its_asset_and_one_written_before_assets_still_checks
     assert snapshot.check(old), "a record from before this change reproduces as HSK"
 
 
+@pytest.mark.live
 def test_live_eth_and_btc_fuse_within_one_percent_of_every_venue() -> None:
     for asset in ("ETH", "BTC"):
         books, failed = venues.read_all(asset=asset)
@@ -68,6 +69,7 @@ def test_live_eth_and_btc_fuse_within_one_percent_of_every_venue() -> None:
             assert abs(mid - ref.mid) / ref.mid < Decimal("0.01"), (asset, b.venue, mid, ref.mid)
 
 
+@pytest.mark.live
 def test_the_asset_and_token_order_of_each_mainnet_pool_are_read_from_the_chain() -> None:
     rpc = Rpc("https://mainnet.hsk.xyz")
     hsk = world_pool(rpc, POOL, WHSK, MAINNET_USDT, "latest")
@@ -92,6 +94,7 @@ def fork() -> Iterator[Fork]:
         f.stop()
 
 
+@pytest.mark.fork
 def test_the_keeper_writes_the_reference_of_every_listed_pool_in_one_pass(fork: Fork, tmp_path: Path) -> None:
     head, _ = fork.head()
     (slot0,) = [call_view(fork.rpc, WETH_POOL, "slot0", (), ("uint160", "int24", "uint16", "uint16", "uint16",
@@ -199,6 +202,7 @@ def test_two_pools_alerts_are_never_one_alert_and_the_same_alert_with_new_number
     assert pools == [POOL, WETH_POOL], "one alert per pool; the same pool's with new numbers is still in force"
 
 
+@pytest.mark.live
 def test_the_mainnet_target_for_weth_and_wbtc_is_fused_recorded_and_checked_by_apro(tmp_path: Path) -> None:
     from daruma_core.chain.reader import KeeperPool
     from daruma_core.keeper.duties import FeedState

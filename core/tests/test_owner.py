@@ -29,6 +29,7 @@ def chain() -> Iterator[Rpc]:
         proc.terminate()
 
 
+@pytest.mark.fork
 def test_the_owner_appoints_the_agent_funds_the_vault_and_pays_an_operators_gas(chain: Rpc, tmp_path: Path) -> None:
     from daruma_core.deploy.__main__ import main as deploy
 

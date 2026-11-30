@@ -48,6 +48,7 @@ def mainnet() -> tuple[Rpc, int]:
     return rpc, int(rpc.request("eth_blockNumber", []), 16) - 2
 
 
+@pytest.mark.live
 @pytest.mark.parametrize("name", list(POOLS))
 def test_every_size_both_ways_equals_the_quoter_at_the_same_block(mainnet: tuple[Rpc, int], name: str) -> None:
     rpc, block = mainnet

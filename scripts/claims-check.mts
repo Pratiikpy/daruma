@@ -8,8 +8,10 @@
 
 import { type RunDeps, runTest } from "./lib/claimsRun.mts";
 import { markedFacts, uncheckedNumbers } from "./lib/readmeFacts.mts";
+import { countTests, type Counts, type Kind } from "./lib/testCount.mts";
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -72,6 +74,34 @@ const AUTO: Record<string, Check> = {
     }
     return "on 177 and 133 the SwapRouter02 points at the HSKSwap factory and at WHSK";
   },
+  // the README's finding, read from the committed twin (which `pnpm commands:check` recomputes from the raw frames)
+  "twin-verdict": async () => {
+    const rows = twin().rows;
+    const hsk = rows.filter((r) => r.hypothesis === "below-world-hsk");
+    expect(hsk.length > 0, "the twin holds no below-world-hsk row");
+    const losing = hsk.filter((r) => r.signals > 0 && Number(r.ungoverned.profit) < 0);
+    expect(losing.length === hsk.length, `the idea did not lose at every setting (${losing.length} of ${hsk.length})`);
+    const better = hsk.filter((r) => Number(r.governed.profit) >= Number(r.ungoverned.profit));
+    expect(better.length === hsk.length, "the gates lost more than the ungoverned idea at some setting");
+    const others = rows.filter((r) => r.hypothesis === "below-world-eth" || r.hypothesis === "below-world-btc");
+    expect(others.length > 0 && others.every((r) => r.signals === 0), "the ETH or BTC idea fired");
+    return `the HSK idea lost at all ${hsk.length} settings, the gates lost less at each; ETH and BTC never fired`;
+  },
+  // the README's spread-watch sentence, read from the committed view (which `commands:check` rebuilds)
+  "spread-stale": async () => {
+    // the view is built from the committed frames (see spread() below)
+    const v = spread();
+    expect(v.rows.length > 0, "the spread view holds no pool");
+    expect(
+      v.rows.every((r) => r.causes.some((c) => c.startsWith("stale pool"))),
+      "a pool's gap is not put down to a stale pool",
+    );
+    expect(
+      v.rows.every((r) => r.action === "stand down" || r.action === "watch"),
+      "the agent would have traded a pool in this frame",
+    );
+    return `${v.rows.length} pools, every gap from a stale pool, none traded`;
+  },
   "testnet-only": async () => {
     const dir = join(root, "deployments");
     expect(existsSync(join(dir, "133.json")), "no testnet deployment is recorded");
@@ -103,8 +133,107 @@ const manifest = (chain: number): Manifest =>
 const contract = (chain: number, name: string): string =>
   manifest(chain).contracts[name]?.toLowerCase() ?? fail(`the chain ${chain} manifest records no ${name}`);
 
+/** The tests by kind, listed by each runner once per check (scripts/lib/testCount.mts). */
+let counted: Counts | null = null;
+function tests(kind: Kind | "total"): string {
+  counted ??= countTests({
+    root,
+    read: (path) => readFileSync(path, "utf8"),
+    run: (cmd, args, cwd) => {
+      // vitest is installed once, at the root; run by Node itself, as a `.cmd` shim cannot start without a shell
+      const [file, rest] =
+        cmd === "npx"
+          ? [process.execPath, [join(root, "node_modules/vitest/vitest.mjs"), ...args.slice(1)]]
+          : [cmd, args];
+      const r = spawnSync(file, rest, { cwd, encoding: "utf8", timeout: 10 * 60_000, maxBuffer: 64 * 1024 * 1024 });
+      if (r.status !== 0) throw new Error(`${cmd} ${args.join(" ")} in ${cwd} failed: ${(r.stderr ?? "").slice(-400)}`);
+      return r.stdout;
+    },
+  });
+  return counted[kind].toLocaleString("en-US");
+}
+
+/** The proof page's twin (`evidence/view/twin.json`), which `pnpm commands:check` recomputes from the raw frames. */
+interface TwinRow {
+  hypothesis: string;
+  thresholdBps: number;
+  holdS: number;
+  signals: number;
+  ungoverned: { trades: number; profit: string };
+  governed: { trades: number; profit: string };
+}
+const twin = () =>
+  JSON.parse(readFileSync(join(root, "evidence/view/twin.json"), "utf8")) as {
+    frames: number;
+    hours: number;
+    rows: TwinRow[];
+  };
+/** The setting the README describes: the hypothesis's tightest, 25 bp held 5 minutes. */
+const twinRow = (): TwinRow => {
+  const r = twin().rows.find((x) => x.hypothesis === "below-world-hsk" && x.thresholdBps === 25 && x.holdS === 300);
+  if (!r) throw new Error("the twin has no below-world-hsk row at 25 bp and 300 s");
+  return r;
+};
+/** A loss in USDT, to the cent, as a positive number. */
+const loss = (profit: string): string => {
+  const v = Number(profit);
+  if (!(v < 0)) throw new Error(`expected a loss, found ${profit}`);
+  return (-v).toFixed(2);
+};
+/**
+ * The spread watch's view of the latest committed frame. `evidence/view/spread.json` is the recorder's working copy and
+ * is not committed, so the view is rebuilt from the committed frames by the recorder's own code, in a scratch copy, as
+ * `pnpm commands:check` does.
+ */
+interface SpreadView {
+  block: number;
+  atMs: number;
+  rows: { action: string; causes: string[] }[];
+  arb: { best: { gross: number }; gasQuote: number };
+}
+let builtSpread: SpreadView | null = null;
+function spread(): SpreadView {
+  if (builtSpread) return builtSpread;
+  const scratch = mkdtempSync(join(tmpdir(), "daruma-claims-spread-"));
+  try {
+    cpSync(join(root, "evidence", "raw"), join(scratch, "raw"), { recursive: true });
+    cpSync(join(root, "evidence", "registry"), join(scratch, "registry"), { recursive: true });
+    const r = spawnSync(
+      "uv",
+      ["run", "--frozen", "python", "-m", "daruma_core.evidence", "view", "--out", join(scratch, "raw")],
+      { cwd: join(root, "core"), encoding: "utf8", timeout: 10 * 60_000 },
+    );
+    if (r.status !== 0) throw new Error(`the spread view could not be built: ${(r.stderr || r.stdout).trim()}`);
+    builtSpread = JSON.parse(readFileSync(join(scratch, "view", "spread.json"), "utf8")) as SpreadView;
+    return builtSpread;
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+/** USDT has six decimals on HSK Chain (research/hsk/HSK_FACTS.md); the spread view keeps quote units. */
+const usdt = (units: number): string => (units / 1e6).toFixed(6);
+
 /** Each README fact, recomputed from its source. */
 const FACTS: Record<string, () => Promise<string>> = {
+  "twin-frames": async () => String(twin().frames),
+  "twin-hours": async () => twin().hours.toFixed(1),
+  "twin-hsk-settings": async () => String(twin().rows.filter((r) => r.hypothesis === "below-world-hsk").length),
+  "twin-ungoverned-trades": async () => String(twinRow().ungoverned.trades),
+  "twin-ungoverned-loss": async () => loss(twinRow().ungoverned.profit),
+  "twin-governed-trades": async () => String(twinRow().governed.trades),
+  "twin-governed-loss": async () => loss(twinRow().governed.profit),
+  "spread-block": async () => spread().block.toLocaleString("en-US"),
+  "spread-arb-gross": async () => usdt(spread().arb.best.gross),
+  "spread-arb-gas": async () => usdt(spread().arb.gasQuote),
+  "testnet-decisions": async () =>
+    String(BigInt(await rpc(TESTNET, "eth_call", [{ to: contract(133, "book"), data: "0x06661abd" }, "latest"]))),
+  "tests-unit": async () => tests("unit"),
+  "tests-property": async () => tests("property"),
+  "tests-invariant": async () => tests("invariant"),
+  "tests-fork": async () => tests("fork"),
+  "tests-fault": async () => tests("fault"),
+  "tests-live": async () => tests("live"),
+  "tests-total": async () => tests("total"),
   // the addresses come from the testnet manifest, which auto:deployments checks against the chain
   "testnet-vault": async () => contract(133, "vault"),
   "testnet-book": async () => contract(133, "book"),

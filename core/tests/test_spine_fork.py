@@ -56,6 +56,7 @@ def _env_file(path: Path, **values: str) -> Path:
     return path
 
 
+@pytest.mark.fork
 def test_one_decision_runs_the_whole_path_on_a_testnet_fork(chain: Rpc, tmp_path: Path) -> None:
     url = f"http://127.0.0.1:{PORT}"
     deployer, deployer_key = _fresh_key()

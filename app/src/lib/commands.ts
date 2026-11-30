@@ -87,6 +87,26 @@ export const COMMANDS: readonly Command[] = [
 /** Published commands that are not checks, and why CI does not run them. */
 export const EXCLUDED: readonly Excluded[] = [
   {
+    pattern: /^pnpm install$/,
+    why: "setting up a copy of the repository: CI runs it (with --frozen-lockfile) before every check",
+    where: ["README.md", "README.ko.md"],
+  },
+  {
+    pattern: /^pnpm commands:check$/,
+    why: "this check itself: it finds and runs every other published command, so it cannot run itself",
+    where: ["docs/claims.md"],
+  },
+  {
+    pattern: /^pnpm ci:local$/,
+    why: "every check CI runs, in one command: CI runs exactly this, so a separate run here would repeat it",
+    where: ["README.md", "README.ko.md"],
+  },
+  {
+    pattern: /^uv run --project core python -m daruma_core\.paper start$/,
+    why: "starts paper mode's services and leaves them running: a product to use, not a check that ends with a verdict",
+    where: ["README.md", "README.ko.md"],
+  },
+  {
     pattern: /^uv run --project core python -m daruma_core\.deploy (testnet|mainnet)\b/,
     why: "the operator's deploy: it needs the deployer's key and spends funds, so it is no check a visitor runs",
     where: ["docs/DEPLOY.md"],

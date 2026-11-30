@@ -36,6 +36,8 @@ def mainnet() -> Iterator[Rpc]:
         proc.terminate()
 
 
+@pytest.mark.live
+@pytest.mark.fork
 def test_a_frame_holds_every_pool_and_world_price_at_one_block(mainnet: Rpc) -> None:
     f = frames.build(mainnet, 177)
     assert f["hash"] == content_hash({k: v for k, v in f.items() if k != "hash"})

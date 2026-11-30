@@ -59,6 +59,7 @@ def _warp(chain: Rpc, seconds: int) -> None:
     _warp_past(chain, f"waiting until {head + seconds}")
 
 
+@pytest.mark.fork
 def test_the_loop_runs_every_duty_on_time_and_survives_what_fails(chain: Rpc, tmp_path: Path) -> None:
     stack = build_testnet_stack(chain, PORT, tmp_path)
     vault = str(stack.data["contracts"]["vault"])  # type: ignore[index]

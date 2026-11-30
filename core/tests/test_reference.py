@@ -195,6 +195,7 @@ def test_review_6_the_tick_never_states_a_price_above_the_venues(price: str) -> 
             tick_for_price(D(out_of_range), asset_is_token0=True, asset_decimals=18, quote_decimals=6)
 
 
+@pytest.mark.live
 def test_review_5_apro_is_read_as_a_check_with_its_own_decimals() -> None:
     now = int(time.time())
     a = read_apro(Rpc("https://mainnet.hsk.xyz"), "latest", now, D("0.0804"))
@@ -204,6 +205,7 @@ def test_review_5_apro_is_read_as_a_check_with_its_own_decimals() -> None:
     assert bad.price is None and "could not be read" in bad.why
 
 
+@pytest.mark.live
 def test_the_four_live_venues_answer_and_fuse_near_apro() -> None:
     books, failed = venues.read_all()
     assert len(books) >= 3, f"venues that failed: {failed}"

@@ -117,6 +117,7 @@ def mainnet() -> Iterator[Rpc]:
         proc.terminate()
 
 
+@pytest.mark.fork
 def test_mainnet_deploys_checks_its_code_and_lists_three_pools_in_turn(mainnet: Rpc, tmp_path: Path) -> None:
     st = _settings(18_620, 177, tmp_path)
     states = _until_listed(mainnet, st)
@@ -143,6 +144,7 @@ def test_mainnet_deploys_checks_its_code_and_lists_three_pools_in_turn(mainnet: 
     DONE[177] = m
 
 
+@pytest.mark.fork
 def test_a_stopped_run_resumes_from_forges_record_and_never_broadcasts_twice(mainnet: Rpc, tmp_path: Path) -> None:
     st = _settings(18_620, 177, tmp_path)
     run(st)
@@ -157,6 +159,7 @@ def test_a_stopped_run_resumes_from_forges_record_and_never_broadcasts_twice(mai
     assert mainnet.request("eth_getTransactionCount", [ACCOUNTS["owner"], "latest"]) == nonce, "nothing sent twice"
 
 
+@pytest.mark.fork
 def test_a_guardians_cancel_stops_the_tool_and_a_pool_queued_by_hand_blocks_it(mainnet: Rpc, tmp_path: Path) -> None:
     st = _settings(18_620, 177, tmp_path)
     first = run(st)
@@ -187,6 +190,7 @@ def test_a_guardians_cancel_stops_the_tool_and_a_pool_queued_by_hand_blocks_it(m
     assert blocked.startswith("blocked:") and WBTC_POOL.lower() in blocked.lower()
 
 
+@pytest.mark.fork
 def test_the_wrong_network_and_a_wrong_table_are_refused(mainnet: Rpc, tmp_path: Path) -> None:
     with pytest.raises(DeployError, match="not testnet"):
         run(_settings(18_620, 133, tmp_path))
@@ -221,6 +225,7 @@ def _cli_args(keys: Path, manifest: Path) -> list[str]:
             "--manifest", str(manifest)]  # fmt: skip
 
 
+@pytest.mark.fork
 def test_a_key_that_is_not_the_address_given_stops_before_anything_is_sent(testnet: Rpc, tmp_path: Path) -> None:
     address, key = _fresh_key()
     other, _ = _fresh_key()
@@ -231,6 +236,7 @@ def test_a_key_that_is_not_the_address_given_stops_before_anything_is_sent(testn
     assert testnet.request("eth_getTransactionCount", [address, "latest"]) == "0x0", "nothing was sent"
 
 
+@pytest.mark.fork
 def test_testnet_with_a_real_key_fills_a_thin_pools_history_and_lists_it(testnet: Rpc, tmp_path: Path) -> None:
     before = call_view(testnet, TESTNET_POOL, "slot0", (), SLOT0, (), "latest")
     assert int(before[3]) < 240, "the testnet pool starts with a short history"
@@ -280,6 +286,7 @@ def clean_mainnet() -> Iterator[Rpc]:
         proc.terminate()
 
 
+@pytest.mark.fork
 def test_a_visitor_checks_a_manifest_and_names_what_is_wrong(clean_mainnet: Rpc, tmp_path: Path) -> None:
     from daruma_core.deploy.check import main, manifest_problems, same_code
 
@@ -339,6 +346,7 @@ def test_a_fill_the_deployer_cannot_pay_for_is_refused_before_anything_is_sent()
     _afford(st, rich(), 60)
 
 
+@pytest.mark.fork
 def test_a_broadcast_that_sent_nothing_is_sent_again_and_an_expired_queue_is_queued_again(
     clean_mainnet: Rpc, tmp_path: Path
 ) -> None:

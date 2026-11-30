@@ -1,21 +1,92 @@
 # Daruma
 
-**A small, friendly trading agent for HSKSwap that trades only inside limits you set in plain words, writes down what
-it is about to do before it does it, and paints in its second eye when the result is in.**
+**A small trading agent for HSKSwap that trades only inside limits you set in plain words, commits each decision on
+HSK Chain before it acts, and lets anyone check every step.**
 
 [한국어](README.ko.md)
 
-A daruma doll gets one eye when a goal is set and the other when it is met. Every decision Daruma makes is committed
-on HSK Chain before the trade, with the odds it gives itself, and settled against what really happened afterwards.
-Decisions it refuses are committed and settled too, and its record of being right decides how much it may trade.
+A daruma doll gets one eye painted when a goal is set and the other when it is met. Daruma works the same way: each
+decision is committed on chain before the trade, with the odds the agent gives itself, then revealed and settled
+against what actually happened. Decisions it refuses are committed and settled too, so its record shows what it chose
+not to do as well as what it did.
 
 Built for the AI Agent Trading track of the HSK Chain Horizon Hackathon, Seoul.
 
-## Status
+## What it does
 
-In development. The contracts are deployed and source-verified on HSK Chain testnet; nothing is on mainnet yet, and
-the agent and the app are not finished, so this README lists no result. Every claim it makes is checked by
-`pnpm claims:check`.
+- **Your money stays in your own vault.** A contract you own holds the funds. The agent's key can swap only through
+  the vault's checks, tighten a limit, stop new buying and send its heartbeat. It cannot withdraw, loosen a limit, add
+  a pool or change who owns the vault (`contracts/src/MandateVault.sol`).
+- **You set the limits in words.** Type "trade less often" or "never put more than twenty USDT in one trade" in the
+  chat. The chat drafts a proposal card; neither the language model nor the agent can sign it. A tighter limit
+  applies when your wallet signs it. A looser one waits in the vault for its fixed delay, and you can cancel it until
+  then.
+- **Every decision is committed before the trade.** The agent writes what it is about to do to the decision book on
+  chain, then trades, then reveals, then the book settles it against the price that followed. Its record of being
+  right decides how much it may trade.
+- **The vault checks the trade again.** Whatever the agent decides, the vault itself refuses a swap outside your
+  limits, at a price too far from the world's, or after the agent has gone silent.
+- **Anyone can check it.** The proof page recomputes the agent's signed record in your browser, lets you try to break
+  the vault with real calls at the latest block, and replays any ruling. Nothing needs an account or a wallet to read.
+
+## What it found
+
+The agent's one directional idea is tested before it is allowed to trade, and the evidence is committed.
+
+- **Buying WHSK when HSKSwap sits below the world price loses money.** On <!--f:twin-frames-->166<!--/f-->
+  frames recorded on HSK Chain mainnet over <!--f:twin-hours-->22.2<!--/f--> hours, the idea traded with no limits
+  made <!--f:twin-ungoverned-trades-->21<!--/f--> trades and lost <!--f:twin-ungoverned-loss-->2.81<!--/f--> USDT at its
+  tightest setting. Under Daruma's gates the same signals made <!--f:twin-governed-trades-->6<!--/f--> trades and lost
+  <!--f:twin-governed-loss-->0.26<!--/f--> USDT. It lost at every one of its
+  <!--f:twin-hsk-settings-->12<!--/f--> settings, so the agent does not trade it, and says so on its desk. The same idea
+  for ETH and BTC never fired. Evidence: [`evidence/view/twin.json`](evidence/view/twin.json), recomputed from the raw
+  frames in [`evidence/raw/177`](evidence/raw/177) by the command below.
+- **The pools are often stale, not cheap.** The spread watch records each pool's price beside the world's, with the
+  full round-trip cost. In the latest committed frame (mainnet block <!--f:spread-block-->30,818,295<!--/f-->) every
+  apparent gap came from a pool no swap had moved for minutes. The agent traded none of them: it stood down on WHSK
+  and only watched the others. Evidence: that frame in [`evidence/raw/177`](evidence/raw/177), every figure printed by
+  the second command below.
+- **Arbitrage between HSKSwap and the other venues does not pay for its gas yet.** In the same frame the best
+  executable arbitrage would have earned <!--f:spread-arb-gross-->0.000345<!--/f--> USDT against
+  <!--f:spread-arb-gas-->0.011996<!--/f--> USDT of gas, so the kernel refused it. The executor is built and
+  fork-tested, and waits for a gap worth its gas.
+- **Every hypothesis was registered before it was tested.** The trial registry
+  ([`evidence/registry/trials.jsonl`](evidence/registry/trials.jsonl)) is hash-chained: each setting tried is
+  recorded before its result, so a run cannot be dropped quietly.
+
+Reproduce the twin, then the spread watch's frame, from the committed frames:
+
+```sh
+uv run --project core python -m daruma_core.analysis twin --seeds 1000 --check
+uv run --project core python -m daruma_core.execution evidence/raw/177 --at 1795983725051
+```
+
+## Corrections
+
+Daruma's own claims that the evidence showed wrong, and what changed.
+
+- **The world price could widen when a source was dropped.** An early test claimed that dropping an outlying exchange
+  can only narrow the fused price's range. Under a median cut that is false: the median moves and can re-admit a
+  source. The property test now states what holds instead (`core/tests/test_reference.py`).
+- **A weight cap that capped nothing.** The first cap on any one exchange's weight did nothing when a single exchange
+  dominated. It is now solved by water filling, and tested with one venue holding nearly all the depth.
+- **APRO publishes more than HSK.** An early note said APRO's feed on HSK Chain covers HSK only. It also publishes BTC
+  and ETH against the dollar; Daruma reads all three as a slow, second check (`core/tests/test_world_pools.py`).
+- **Gas that rounded to nothing.** The arbitrage check priced a trade's gas in USDT and rounded it down, so a very
+  cheap gas cost became zero and the profit test passed with a fee ceiling no transaction could meet. Gas now rounds
+  up, and the kernel refuses any trade whose gas it could not price (`core/tests/test_kernel_arb.py`).
+- **Paper mode's gas was far too cheap.** A fork of mainnet lowers its base fee in every empty block, so paper trades
+  paid a small fraction of mainnet's gas. The fork now starts at mainnet's base fee and is held there every second
+  (`core/tests/test_paper_sync.py`).
+
+## Where it runs
+
+- **HSK Chain testnet** (chain id <!--f:chain-testnet-->133<!--/f-->): the contracts are deployed and source-verified.
+  The vault is funded but has committed <!--f:testnet-decisions-->0<!--/f--> decisions so far: its first trades wait on
+  testnet funds for the agent's gas.
+- **Paper mode**: the whole product on a fork of HSK Chain mainnet (chain id <!--f:chain-mainnet-->177<!--/f-->), kept
+  on mainnet's prices and gas by a labelled sync trader. Every screen and every API answer says it is paper.
+- **HSK Chain mainnet**: not deployed yet.
 
 | Testnet contract | Address |
 |---|---|
@@ -23,69 +94,102 @@ the agent and the app are not finished, so this README lists no result. Every cl
 | Decision book | <!--f:testnet-book-->0x7d0a905327634f0e48b88bf44518f9c5fff61684<!--/f--> |
 | Reference feed | <!--f:testnet-feed-->0xf08ce1b29ac6fe7bcac993738c19484fa66e5592<!--/f--> |
 
-`deployments/` holds the full record; `docs/DEPLOY.md` explains how to check it against the chain.
+`deployments/` holds the full record, and [`docs/DEPLOY.md`](docs/DEPLOY.md) shows how to check it against the chain.
 
-## What it is built on
+## How one trade happens
 
-- HSK Chain mainnet (chain id <!--f:chain-mainnet-->177<!--/f-->) and testnet (chain id <!--f:chain-testnet-->133<!--/f-->).
-- HSKSwap, a Uniswap V3 deployment, reached through its own SwapRouter02 and its official SDK packages.
+1. **Read.** The agent reads the pool, the world price from several exchanges, the vault and its limits, all at one
+   block.
+2. **Rule.** The kernel's gates rule on the trade: freshness, size, price, the day's losses, frequency, cost and the
+   agent's own record. The trade is simulated before it is sent. Every gate's verdict goes into a signed record.
+3. **Commit.** The decision is committed on chain before the trade, and the vault accepts only the trade it committed
+   to.
+4. **Check again.** The vault checks your limits once more on chain and reverts anything outside them. Then the
+   decision is revealed, and later settled against the price that followed.
 
-## Who can change a limit
+## Check it yourself
 
-Only the owner's wallet. The chat reads what you mean and drafts a proposal, and neither the language model nor the
-agent can sign it. A tighter limit takes effect when the owner signs it. A looser one is queued in the vault and
-applies only after the vault's own delay, which is fixed when the vault is deployed and can be read on chain; the
-owner can cancel it until then. The agent's key can swap only through the vault's checks, tighten a limit, stop new
-buying and send its heartbeat. It cannot withdraw, loosen a limit, add a pool or change who owns the vault
-(`contracts/src/MandateVault.sol`).
+- The proof page verifies the signed record in your browser, tries the vault with real calls, and replays rulings.
+- `pnpm claims:check` recomputes every claim and every number in this README from its source.
+- The twin command above recomputes the hypothesis test from the raw frames.
 
-## How claims are kept honest
+## Run it
 
-Every number in this README is wrapped in a marker and recomputed from its source by `scripts/claims-check.mts`. A
-number the script cannot recompute fails the check. The table of claims and how each is checked is `docs/claims.md`.
+You need Node at the version CI uses (`.github/workflows/ci.yml`), pnpm at the version `package.json` names, uv
+(Python's package manager) and Foundry. Install everything, then run every check CI runs:
+
+```sh
+pnpm install
+pnpm ci:local
+```
+
+Paper mode starts the whole product on a fork of mainnet, deployed and configured by the same tools as live:
+
+```sh
+uv run --project core python -m daruma_core.paper start
+```
+
+## Tests
+
+Every number below is counted from each runner's own listing and checked by `pnpm claims:check`, so it is the count CI
+runs.
+
+| Kind | Tests | What they cover |
+|---|---|---|
+| Unit | <!--f:tests-unit-->1,553<!--/f--> | the kernel, the planner, the ledger, the chat's checks, the screens' logic |
+| Property | <!--f:tests-property-->8<!--/f--> | fuzzed contract calls and generated inputs for the price fusion |
+| Invariant | <!--f:tests-invariant-->4<!--/f--> | the vault's rules under random sequences of calls, on a fork |
+| Fork | <!--f:tests-fork-->164<!--/f--> | the whole path on local forks of HSK Chain: deploy, trade, settle, refuse |
+| Fault injection | <!--f:tests-fault-->50<!--/f--> | the transaction engine at every crash point and RPC fault |
+| Live chain | <!--f:tests-live-->83<!--/f--> | reads from HSK Chain itself, checked against the chain's own views |
+| **Total** | **<!--f:tests-total-->1,862<!--/f-->** | |
+
+A fork test is one that starts a local fork of HSK Chain, and a live test one that reads the real chain or the
+exchanges; the test session refuses either without its marker, so the kinds are what the tests do.
 
 ## Credits
 
 Daruma is built on work by others, used with permission:
 
-- Repository tooling (lint, format, claims checker structure) adapted from Lingxi.
-- OpenZeppelin Contracts, MIT licence, pinned as a submodule at its release <!--f:openzeppelin-version-->5.4.0<!--/f-->.
+- Repository tooling, the claims checker's framework and the CI workflow are adapted from Lingxi.
+- OpenZeppelin Contracts, MIT licence, pinned as a submodule at its release
+  <!--f:openzeppelin-version-->5.4.0<!--/f-->.
 - forge-std, the Foundry test library, MIT or Apache-2.0 licence, pinned as a submodule.
 - Uniswap v4-core, pinned as a submodule at its release <!--f:v4core-version-->4.0.0<!--/f-->: only its `TickMath` and
   `FullMath` libraries (and the two helpers they import), which carry the MIT licence, are used, for the price
   arithmetic in the vault.
-- Uniswap's v3-sdk (MIT licence): its swap math (tick, price and swap-step arithmetic and the swap loop) is ported to
-  Python in the core, so an arbitrage can be sized against HSKSwap's pools exactly; checked to the unit against
-  HSKSwap's own quoter.
-- The arbitrage sizing follows the executable-arbitrage walk from the author's own trading research, rebuilt for
-  constant-product and concentrated-liquidity pools.
+- Uniswap's v3-sdk (MIT licence): its swap math is ported to Python in the core, so an arbitrage can be sized against
+  HSKSwap's pools exactly; checked to the unit against HSKSwap's own quoter. Uniswap V2's and WoofSwap's output
+  formulas are rewritten in Python from their contracts.
 - HSKSwap's official SDK packages, used unmodified as dependencies of the gateway: `@hskswap/sdk-core` (MIT) and
   `@hskswap/smart-order-router` (GPL), the second opinion on every quote.
-- The protections (cooldown, stop-loss guard, maximum drawdown and low-profit locks) are ported from freqtrade
-  (GPL licence), with its test scenarios, onto the vault's closed trades.
+- The protections (cooldown, stop-loss guard, maximum drawdown and low-profit locks) are ported from freqtrade (GPL
+  licence), with its test scenarios.
 - The app's event stream follows Vibe-Trading's event bus and its client hook (MIT licence), rebuilt with sequence
-  numbers.
+  numbers; the committed limits collapsing to one line follows its mandate proposal card.
 - The gateway's HTTP layer follows patterns from Hummingbot Gateway (Apache-2.0 licence): Fastify routes with TypeBox
-  schemas, a retrying RPC proxy and a fixed set of error codes. It is built on viem (MIT licence).
-- The token safety check's fork manager and buy-then-sell test come from Aletheia, an earlier project by the same
-  author, adapted to HSKSwap and USDT.
-- The price recorder's line-per-frame record and replay follow PaperPit, an earlier project by the same author.
-- The validation statistics (deflated Sharpe ratio, probability of backtest overfitting by CSCV, purged
-  cross-validation and the hash-chained trial ledger) are copied from the author's own trading research, with its
-  tests. Their tests compare against scikit-learn (BSD licence) and purgedcv (MIT) as independent oracles.
-- The cost model (round-trip costs, fee schedule, impact bracket, turnover throttle, execution algorithms and
-  transaction-cost analysis) is copied from the author's own trading research, with its tests, and adapted to HSKSwap's
-  pool fees, exact quotes and gas.
-- The chat's number checker and narration screen are adapted from Governor and ARGUS, earlier projects by the same
-  author: precision-as-written grounding, the six refusals with a reply built from the facts, per-line source labels,
-  the receipt and the translation figure lock. Its "why" answer follows the decision card of the sentiment-trading agent, an earlier project by
-  the same author.
+  schemas, a retrying RPC proxy and a fixed set of error codes. It is built on viem (MIT licence). The desk's arbitrage
+  status follows Hummingbot's.
 - Charts in the chat are always built by the server from real data, the rule QuantDinger (Apache-2.0 licence) keeps for
   its chat.
-- The activity trace follows the planning activity panel of nofx (AGPL licence): a plain name per step, with its state
-  and time.
-
-This list grows as parts are taken; each entry names its source.
+- The activity trace, the desk's layout and the status banners follow nofx (AGPL licence): a plain name per step with
+  its state and time, a header of figures with gauges, one banner at a time by priority.
+- From the author's own earlier projects:
+  - ARGUS: the order states with an unknown state that is never final, the fill confirmed from two records, the order
+    book's depth classes, the executable-arbitrage walk, and the chat's grounding of each number to its source.
+  - Governor: the narration screen's six refusals and the in-browser verifier of a signed record.
+  - The sentiment-trading agent: the kernel's structure (every gate ruled, the smallest ceiling bound), the canonical
+    hashing, the decision card behind the chat's "why" answer, and the twin with its baselines.
+  - Horos: the append-only hash-chained ledger and anchoring its head on chain.
+  - Kairos: two production defects, kept as regression tests of the transaction engine.
+  - Aletheia: the fork manager and the buy-then-sell token safety test.
+  - PaperPit: the line-per-frame record and replay of the price recorder.
+  - NightDesk: the spread watch's rows, each pool's gap beside its full cost and an action.
+  - The author's trading research: the validation statistics (deflated Sharpe ratio, probability of backtest
+    overfitting by CSCV, purged cross-validation and the hash-chained trial ledger) and the cost model, with their
+    tests. Their tests compare against scikit-learn (BSD licence) and purgedcv (MIT) as independent oracles.
+  - POD: limits written as sentences with the number in them, the three named presets, and the "your money stays
+    yours" statements.
 
 ## Licence
 

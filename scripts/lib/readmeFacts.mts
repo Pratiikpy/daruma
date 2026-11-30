@@ -16,6 +16,7 @@ const MARKER = /<!--f:([a-z0-9-]+)-->([\s\S]*?)<!--\/f-->/g;
  * contract name; a quantity never is.
  */
 export const NAMES_WITH_DIGITS = [
+  "Uniswap V2",
   "Uniswap V3",
   "SwapRouter02",
   "QuoterV2",
@@ -38,14 +39,18 @@ export function markedFacts(text: string): Fact[] {
  * comments other than markers (already removed with their values), link and image targets, and bare URLs.
  */
 export function prose(text: string): string {
-  return text
-    .replace(MARKER, " ")
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/`[^`\n]*`/g, " ")
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/\]\([^)]*\)/g, "] ")
-    .replace(/https?:\/\/\S+/g, " ")
-    .replace(NAMES, " ");
+  return (
+    text
+      .replace(MARKER, " ")
+      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/`[^`\n]*`/g, " ")
+      .replace(/<!--[\s\S]*?-->/g, " ")
+      .replace(/\]\([^)]*\)/g, "] ")
+      .replace(/https?:\/\/\S+/g, " ")
+      // an ordered list's markers are Markdown's numbering, not a quantity
+      .replace(/^(\s*)\d+\.(?=\s)/gm, "$1")
+      .replace(NAMES, " ")
+  );
 }
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

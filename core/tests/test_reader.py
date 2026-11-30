@@ -124,6 +124,7 @@ def _selector(signature: str) -> str:
     return "0x" + keccak(signature.encode()).hex()[:8]
 
 
+@pytest.mark.fork
 def test_the_vault_read_from_chain_is_the_deployed_mandate_and_hash(fork: Fork) -> None:
     number, _ = fork.head()
     vf, cfg, _, _ = read_vault(fork.rpc, fork.vault, POOL, 177, number)
@@ -135,6 +136,7 @@ def test_the_vault_read_from_chain_is_the_deployed_mandate_and_hash(fork: Fork) 
     assert vf.size_tier_bps == 5_000, "the book's cold-start tier, read from the book the vault is linked to"
 
 
+@pytest.mark.fork
 def test_a_buy_the_kernel_approves_passes_the_vault_and_executes(fork: Fork) -> None:
     p = Proposal(POOL, True, 3 * USD, 6_000, 150, False, "fork test")
     f = _facts(fork, p, SimulationStage.QUOTE)
@@ -166,6 +168,7 @@ def test_a_buy_the_kernel_approves_passes_the_vault_and_executes(fork: Fork) -> 
     assert vf.day_trades == 1
 
 
+@pytest.mark.fork
 def test_the_cooldown_is_refused_by_the_kernel_and_by_the_vault(fork: Fork) -> None:
     p = Proposal(POOL, True, 3 * USD, 6_000, 150, False, "inside the cooldown")
     f = _facts(fork, p, SimulationStage.QUOTE)
@@ -181,6 +184,7 @@ def test_the_cooldown_is_refused_by_the_kernel_and_by_the_vault(fork: Fork) -> N
     assert sim.revert.startswith(_selector("Cooldown(uint64)")), sim.revert
 
 
+@pytest.mark.fork
 def test_the_tiered_size_cap_is_the_kernels_and_the_vaults(fork: Fork) -> None:
     fork.warp(660)  # past the cooldown
     fork.refresh_reference()
@@ -204,6 +208,7 @@ def test_the_tiered_size_cap_is_the_kernels_and_the_vaults(fork: Fork) -> None:
     assert cap == 10 * USD
 
 
+@pytest.mark.fork
 def test_the_engines_gas_headroom_covers_every_transaction_sent(fork: Fork) -> None:
     assert fork.gas_ratios, "no transaction was sent"
     assert max(fork.gas_ratios) <= 1.25, f"gas used reached {max(fork.gas_ratios):.3f} of the estimate"
@@ -223,6 +228,7 @@ def _push(fork: Fork, usdt: int) -> None:
     )
 
 
+@pytest.mark.fork
 @pytest.mark.parametrize("push_usdt", [60 * USD, 150 * USD])
 def test_with_spot_pushed_off_the_twap_whatever_the_kernel_approves_executes(fork: Fork, push_usdt: int) -> None:
     """Review findings 1 to 3 end to end: the vault's post-buy limits and its TWAP-anchored price limit hold for every

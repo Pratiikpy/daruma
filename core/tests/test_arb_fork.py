@@ -90,6 +90,7 @@ def _usdt(rpc: Rpc, who: str) -> int:
     return int(b)
 
 
+@pytest.mark.fork
 def test_one_arbitrage_runs_the_whole_path_on_a_mainnet_fork(fork: Fork, tmp_path: Path) -> None:
     f = fork
     executor = _deploy_executor(f)
@@ -208,6 +209,7 @@ class _PausesFirst:
         return getattr(self.inner, name)
 
 
+@pytest.mark.fork
 def test_a_failed_arbitrage_is_recorded_and_the_next_cycle_stands_down(fork: Fork, tmp_path: Path) -> None:
     from daruma_core.arbitrage.run import ArbFailed, once
     from daruma_core.keeper.runner import GatewayClient

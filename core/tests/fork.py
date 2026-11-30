@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -108,10 +109,16 @@ class Fork:
         self.send("keeper", self.feed, calldata("update", ("address", "int24"), (POOL, tick)))
 
 
+GUARD: Callable[[str], None] | None = None
+"""Set by the test session (`conftest.py`): told before every fork starts, so a test that forks must say so."""
+
+
 def anvil(
     port: int, rpc_url: str = MAINNET_RPC, block: int = FORK_BLOCK, chain_id: int = 177
 ) -> tuple[subprocess.Popen[bytes], Rpc]:
     """A bare Anvil fork with the development accounts funded: nothing deployed."""
+    if GUARD is not None:
+        GUARD("fork")
     for tool in ("anvil", "forge"):
         if shutil.which(tool) is None:
             raise ForkError(f"{tool} is not installed: the fork tests need Foundry")

@@ -40,6 +40,7 @@ def _send_anchor(fork: Fork, terms: dict[str, object]) -> None:
     )
 
 
+@pytest.mark.fork
 def test_ranges_of_the_record_are_anchored_read_back_and_verified(fork: Fork, tmp_path: Path) -> None:
     deployed, _ = fork.head()
     lg = Ledger(tmp_path / "record", Signer(KEY))
@@ -91,6 +92,7 @@ def test_ranges_of_the_record_are_anchored_read_back_and_verified(fork: Fork, tm
     lg.close()
 
 
+@pytest.mark.fork
 def test_a_range_that_skips_a_record_is_refused_by_the_book(fork: Fork) -> None:
     head, _ = fork.head()
     expected = int.from_bytes(fork.rpc.call(fork.book, keccak(b"lastAnchoredRecord()")[:4], head), "big") + 1

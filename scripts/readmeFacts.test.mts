@@ -31,6 +31,13 @@ describe("README numbers", () => {
     expect(uncheckedNumbers("Uniswap V3 has 3 pools here.")).toEqual(["has 3 pools here."]);
   });
 
+  it("passes an ordered list's numbering, but not a number inside its items", () => {
+    expect(uncheckedNumbers("1. **Read.** the pool\n2. **Rule.** the gates\n  10. nested")).toEqual([]);
+    expect(uncheckedNumbers("1. the agent trades 5 times")).toEqual(["the agent trades 5 times"]);
+    // a decimal at the start of a line is a quantity, not a list marker
+    expect(uncheckedNumbers("1.5 USDT a day")).toEqual(["1.5 USDT a day"]);
+  });
+
   it("does not let an unclosed marker hide the rest of the page", () => {
     expect(uncheckedNumbers("<!--f:x-->5 and 6 more")).toEqual(["5 and 6 more"]);
   });
