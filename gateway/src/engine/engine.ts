@@ -187,6 +187,13 @@ const SENT: ReadonlySet<IntentState> = new Set(["BROADCAST", "PENDING", "UNKNOWN
 const INCLUDED_STATES: ReadonlySet<IntentState> = new Set(["INCLUDED", "INCLUDED_REVERTED", "SAFE"]);
 const BEFORE_NONCE: readonly IntentState[] = ["PLANNED", "VERIFIED", "SIMULATED"];
 
+/**
+ * Halts raised because the agent's key may be in someone else's hands: a nonce the journal never used, a foreign
+ * transaction, records of one swap that disagree. A token can be stolen with the key, so these are not cleared over the
+ * API: only an operator on the gateway's machine clears one (`src/clearHalt.ts`), after looking (F7 security review).
+ */
+export const SAFETY_HALT = /^(NONCE_CONFLICT|CONFLICT|DISAGREED):/;
+
 export class Engine {
   private readonly fees: FeePolicy;
   private readonly timings: EngineTimings;
@@ -243,6 +250,11 @@ export class Engine {
     const h = this.halted();
     if (h === undefined) return false;
     return !(h.startsWith("OPERATOR:") && kind === "heartbeat");
+  }
+
+  /** Whether the halt is one raised because the agent's key may be in someone else's hands. */
+  safetyHalt(): boolean {
+    return SAFETY_HALT.test(this.halted() ?? "");
   }
 
   /** Clearing a halt is an operator's explicit act, recorded. */

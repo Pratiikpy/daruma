@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "tsx src/main.ts",
+    "clear-halt": "tsx src/clearHalt.ts",
     "test": "vitest run --dir test/unit",
     "test:live": "vitest run --dir test/live",
     "test:engine": "vitest run --dir test/engine",

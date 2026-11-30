@@ -8,7 +8,7 @@ import { labelled } from "../../../../../server/mode";
 export const dynamic = "force-dynamic";
 
 async function handleGET(req: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
-  const slow = limited(req, "relay");
+  const slow = limited(req, "status");
   if (slow !== null) return slow;
   const { id } = await ctx.params;
   const headers = { "content-type": "application/json", "cache-control": "no-store" };

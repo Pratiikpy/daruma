@@ -31,8 +31,13 @@ export function secret(file, name) {
 
 export const account = (key) => privateKeyToAccount(key);
 
-/** Answers the EIP-1193 calls the app makes, with this account; every method called is logged. */
-export function walletFor(acct, log) {
+/**
+ * Answers the EIP-1193 calls the app makes, with this account; every method called is logged. It signs typed data only
+ * for `vault`'s own EIP-712 domain on testnet, and sends transactions only to `vault`: the page cannot get the owner's
+ * key to sign or pay for anything else (F7 security review).
+ */
+export function walletFor(acct, log, vault) {
+  const own = (address) => typeof address === "string" && address.toLowerCase() === vault.toLowerCase();
   const wallet = viem.createWalletClient({ account: acct, chain, transport: viem.http(RPC) });
   return async (method, paramsJson) => {
     const params = JSON.parse(paramsJson);
@@ -47,6 +52,10 @@ export function walletFor(acct, log) {
         return JSON.stringify(null);
       case "eth_signTypedData_v4": {
         const t = JSON.parse(params[1]);
+        if (!own(t.domain?.verifyingContract) || Number(t.domain?.chainId) !== 133)
+          return JSON.stringify({
+            __error: { code: 4001, message: "the demo wallet signs only for the testnet vault" },
+          });
         const { EIP712Domain: _domain, ...types } = t.types;
         const fields = types[t.primaryType];
         const message = Object.fromEntries(
@@ -61,6 +70,10 @@ export function walletFor(acct, log) {
       }
       case "eth_sendTransaction": {
         const tx = params[0];
+        if (!own(tx.to))
+          return JSON.stringify({
+            __error: { code: 4001, message: "the demo wallet sends only to the testnet vault" },
+          });
         const hash = await wallet.sendTransaction({
           to: tx.to,
           data: tx.data,

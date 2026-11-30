@@ -56,7 +56,7 @@ async function step(name, lang, fn, wallet = null) {
   p.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const calls = [];
   if (wallet) {
-    await p.exposeFunction("__wallet", walletFor(wallet, calls));
+    await p.exposeFunction("__wallet", walletFor(wallet, calls, VAULT));
     await p.addInitScript(PROVIDER);
   }
   let facts = {};

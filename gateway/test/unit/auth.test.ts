@@ -155,4 +155,37 @@ describe("the gateway refuses every caller without the token (C11)", () => {
     expect(other.statusCode).toBe(403);
     expect(other.json().error.code).toBe("FORBIDDEN");
   });
+
+  it("the relay token reads what each intent is and where it stands, never its terms (F7 security review)", async () => {
+    const RELAY = "r".repeat(48);
+    const row = {
+      intent_id: `0x${"4".repeat(64)}`,
+      kind: "swap",
+      state: "SENT",
+      created_at: 1,
+      updated_at: 2,
+      terms: { kind: "swap", amountIn: "20000000", minOut: "1" },
+    };
+    const engine = { journal: { intents: () => [row] }, halted: () => null };
+    const scoped = buildServer(
+      { net: { chainId: 133 }, engine: () => engine, keeperEngine: () => null } as unknown as Gateway,
+      { token: TOKEN, relayToken: RELAY },
+    );
+    await scoped.ready();
+    const asRelay = await scoped.inject({
+      method: "GET",
+      url: "/v1/intents",
+      headers: { authorization: `Bearer ${RELAY}` },
+    });
+    expect(asRelay.statusCode).toBe(200);
+    expect(asRelay.json().intents).toEqual([
+      { intent_id: row.intent_id, kind: "swap", state: "SENT", created_at: 1, updated_at: 2 },
+    ]);
+    const asOperator = await scoped.inject({
+      method: "GET",
+      url: "/v1/intents",
+      headers: { authorization: `Bearer ${TOKEN}` },
+    });
+    expect(asOperator.json().intents[0].terms.amountIn).toBe("20000000");
+  });
 });

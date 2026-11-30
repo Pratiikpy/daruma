@@ -1,7 +1,8 @@
 // The agent's signed record as a download (PRD V5): the daily files in order, exactly as the core wrote them, for the
 // visitor's browser to verify with no help from this server. A read: nothing changes. When this app is not given the
 // record (`DARUMA_RECORD_DIR`), it says so rather than serving anything else.
-import { readdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { NextRequest } from "next/server";
 import { limited } from "../../../server/limit";
@@ -22,23 +23,49 @@ function handleGET(req: NextRequest): Response {
       headers: { "content-type": "application/json", "cache-control": "no-store" },
     });
   if (src === null) return missing("This site does not publish the agent's record.");
-  let text: string;
+  let joined: Joined;
   try {
     const files = readdirSync(src.dir)
       .filter((f) => DAY_FILE.test(f))
       .sort();
     if (files.length === 0) return missing("The agent's record has no entries yet.");
-    text = files.map((f) => readFileSync(join(src.dir, f), "utf8")).join("");
+    joined = join_(src.dir, files);
   } catch {
     return missing("The agent's record could not be read just now.");
   }
-  return new Response(text, {
-    headers: {
-      "content-type": "application/x-ndjson; charset=utf-8",
-      "content-disposition": 'attachment; filename="daruma-record.jsonl"',
-      "cache-control": "no-store",
-    },
-  });
+  const headers = {
+    etag: joined.etag,
+    "content-type": "application/x-ndjson; charset=utf-8",
+    "content-disposition": 'attachment; filename="daruma-record.jsonl"',
+    // the visitor's browser keeps it and asks again with its tag: unchanged, it gets a 304 and no body
+    "cache-control": "no-cache",
+  };
+  if (req.headers.get("if-none-match") === joined.etag) return new Response(null, { status: 304, headers });
+  return new Response(joined.text, { headers });
+}
+
+interface Joined {
+  readonly key: string;
+  readonly etag: string;
+  readonly text: string;
+}
+let last: Joined | null = null;
+
+/**
+ * The day files joined, read again only when one changed (F7 security review): a file's name, size and time of last
+ * change make the key, so a stranger asking in a loop costs a directory listing, not every file read and joined.
+ */
+function join_(dir: string, files: readonly string[]): Joined {
+  const key = files
+    .map((f) => {
+      const st = statSync(join(dir, f));
+      return `${f}:${st.size}:${st.mtimeMs}`;
+    })
+    .join("|");
+  if (last !== null && last.key === key) return last;
+  const text = files.map((f) => readFileSync(join(dir, f), "utf8")).join("");
+  last = { key, etag: `"${createHash("sha256").update(text).digest("hex").slice(0, 32)}"`, text };
+  return last;
 }
 
 export async function GET(...args: Parameters<typeof handleGET>): Promise<Response> {

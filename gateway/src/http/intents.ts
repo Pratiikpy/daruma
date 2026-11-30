@@ -336,9 +336,20 @@ export function registerIntentRoutes(
       const e = need();
       const state = req.query.state;
       if (state !== undefined && !STATES.has(state)) throw new Error(`INVALID_PARAMS: ${state} is not an intent state`);
+      const rows = e.journal.intents(state === undefined ? {} : { state: state as IntentState });
       return toJson({
         chainId,
-        intents: e.journal.intents(state === undefined ? {} : { state: state as IntentState }),
+        // the web-facing app sees what a trade is and where it stands, never its terms: a compromised app must not
+        // learn a swap's size and limits before it is broadcast (F7 security review)
+        intents: isRelay(req)
+          ? rows.map((r) => ({
+              intent_id: r.intent_id,
+              kind: r.kind,
+              state: r.state,
+              created_at: r.created_at,
+              updated_at: r.updated_at,
+            }))
+          : rows,
         halted: e.halted() ?? null,
       });
     },
@@ -379,6 +390,12 @@ export function registerIntentRoutes(
     },
     async (req) => {
       const e = need();
+      if (e.safetyHalt()) {
+        throw new Error(
+          "FORBIDDEN: this halt is for a suspected key compromise; it is cleared only on the gateway's machine, " +
+            "with `pnpm --filter @daruma/gateway clear-halt -- --journal <file> --by <name>`, after the key is checked",
+        );
+      }
       e.clearHalt(req.body.by);
       return toJson({ chainId, halted: e.halted() ?? null });
     },

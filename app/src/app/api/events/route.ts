@@ -3,14 +3,25 @@
 import { frame, parseId } from "../../../server/bus";
 import { live } from "../../../server/live";
 import { labelled } from "../../../server/mode";
+import { callerOf } from "../../../server/limit";
 
 export const dynamic = "force-dynamic";
 
 const HEARTBEAT_MS = 15_000;
 const MAX_STREAMS = 64;
+/** One visitor's streams at most: a page holds one, so a few tabs are plenty, and no one caller takes every slot. */
+const MAX_STREAMS_PER_CALLER = 4;
 let open = 0;
+const byCaller = new Map<string, number>();
 
 function handleGET(req: Request): Response {
+  const caller = callerOf(req);
+  if (caller !== null && (byCaller.get(caller) ?? 0) >= MAX_STREAMS_PER_CALLER) {
+    return new Response(
+      JSON.stringify({ error: { code: "RATE_LIMITED", message: `at most ${MAX_STREAMS_PER_CALLER} streams at once` } }),
+      { status: 429, headers: { "content-type": "application/json", "retry-after": "5" } },
+    );
+  }
   if (open >= MAX_STREAMS) {
     return new Response(
       JSON.stringify({ error: { code: "RATE_LIMITED", message: `at most ${MAX_STREAMS} streams` } }),
@@ -33,10 +44,16 @@ function handleGET(req: Request): Response {
     stop?.();
     if (beat) clearInterval(beat);
     open--;
+    if (caller !== null) {
+      const n = (byCaller.get(caller) ?? 1) - 1;
+      if (n <= 0) byCaller.delete(caller);
+      else byCaller.set(caller, n);
+    }
   };
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       open++;
+      if (caller !== null) byCaller.set(caller, (byCaller.get(caller) ?? 0) + 1);
       const send = (text: string): void => controller.enqueue(encoder.encode(text));
       send("retry: 2000\n\n");
       stop = l.bus.subscribe((e) => send(frame(e, l.bus.epoch)), after, epoch);

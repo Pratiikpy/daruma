@@ -156,6 +156,20 @@ describe("intents over HTTP", () => {
     expect(clear.json().halted).toBeNull();
   });
 
+  it("refuses to clear a halt for a suspected key compromise over the API; only the machine's own command does", async () => {
+    const engine = gw.engine();
+    if (!engine) throw new Error("no engine");
+    engine.halt("CONFLICT: nonce 7 of the agent was spent by a foreign transaction");
+    const refused = await app.inject({ method: "POST", url: "/v1/halt/clear", headers: auth, payload: { by: "x" } });
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json().error.code).toBe("FORBIDDEN");
+    expect(engine.halted()).toContain("CONFLICT");
+    // the operator on the gateway's machine: the journal's flag cleared and the clearing recorded
+    engine.journal.event("halt.cleared", { by: "operator", was: engine.halted() ?? null, where: "on the machine" });
+    engine.journal.clearFlag("halted");
+    expect(engine.halted()).toBeUndefined();
+  });
+
   it("streams every transition, resumable from a sequence number", async () => {
     const address = await app.listen({ host: "127.0.0.1", port: 0 });
     const res = await fetch(`${address}/v1/events`, { headers: { ...auth, "last-event-id": "0" } });

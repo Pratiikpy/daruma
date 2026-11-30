@@ -79,7 +79,9 @@ export function limiter(): RateLimiter {
 }
 
 /** A 429 for a refused request, with the wait in `Retry-After`, or null when it may go ahead. */
-export function limited(req: Request, cls: "read" | "relay" | "chain" = "read", cost = 1): Response | null {
+// "status" is a relayed change's progress, apart from "relay": a stranger polling made-up ids cannot use up the bucket
+// an owner needs to relay a signed change (F7 security review)
+export function limited(req: Request, cls: "read" | "relay" | "status" | "chain" = "read", cost = 1): Response | null {
   const wait = limiter().check(callerOf(req), cls, cost);
   if (wait === 0) return null;
   return new Response(
