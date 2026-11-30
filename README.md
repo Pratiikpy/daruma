@@ -136,13 +136,13 @@ runs.
 
 | Kind | Tests | What they cover |
 |---|---|---|
-| Unit | <!--f:tests-unit-->1,553<!--/f--> | the kernel, the planner, the ledger, the chat's checks, the screens' logic |
+| Unit | <!--f:tests-unit-->1,561<!--/f--> | the kernel, the planner, the ledger, the chat's checks, the screens' logic |
 | Property | <!--f:tests-property-->8<!--/f--> | fuzzed contract calls and generated inputs for the price fusion |
 | Invariant | <!--f:tests-invariant-->4<!--/f--> | the vault's rules under random sequences of calls, on a fork |
 | Fork | <!--f:tests-fork-->164<!--/f--> | the whole path on local forks of HSK Chain: deploy, trade, settle, refuse |
-| Fault injection | <!--f:tests-fault-->50<!--/f--> | the transaction engine at every crash point and RPC fault |
-| Live chain | <!--f:tests-live-->83<!--/f--> | reads from HSK Chain itself, checked against the chain's own views |
-| **Total** | **<!--f:tests-total-->1,862<!--/f-->** | |
+| Fault injection | <!--f:tests-fault-->51<!--/f--> | the transaction engine at every crash point and RPC fault |
+| Live chain | <!--f:tests-live-->84<!--/f--> | reads from HSK Chain itself, checked against the chain's own views |
+| **Total** | **<!--f:tests-total-->1,872<!--/f-->** | |
 
 A fork test is one that starts a local fork of HSK Chain, and a live test one that reads the real chain or the
 exchanges; the test session refuses either without its marker, so the kinds are what the tests do.
