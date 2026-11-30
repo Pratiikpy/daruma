@@ -228,7 +228,9 @@ describe("contract errors in plain words", () => {
   it("decodes revert data with its numbers", () => {
     const data = encodeErrorResult({ abi: mandateVaultAbi, errorName: "TradeTooLarge", args: [25n * E18, 20n * E18] });
     const s = explainRevert(data, ctx);
-    expect(s.en).toBe("The trade is 25.00 USDT, above the largest trade you allow (20.00 USDT).");
+    expect(s.en).toBe(
+      "The trade is 25.00 USDT, above the most the vault allows in one trade right now (20.00 USDT): your limit, scaled down while the agent's record is short or after recent losses.",
+    );
     expect(s.ko).toContain("25.00 USDT");
     const paused = encodeErrorResult({
       abi: mandateVaultAbi,

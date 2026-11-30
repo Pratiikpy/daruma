@@ -141,7 +141,7 @@ describe("the vault's answer in words", () => {
       args: [50_000n * 10n ** 18n, 10n * 10n ** 18n],
     });
     expect(explainRevert(data, { quoteDecimals: 18, quoteSymbol: "USDT" }).en).toBe(
-      "The trade is 50,000.00 USDT, above the largest trade you allow (10.00 USDT).",
+      "The trade is 50,000.00 USDT, above the most the vault allows in one trade right now (10.00 USDT): your limit, scaled down while the agent's record is short or after recent losses.",
     );
   });
 });

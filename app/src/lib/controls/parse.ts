@@ -326,7 +326,7 @@ const RULES: readonly Rule[] = [
   // risk, relative, including plain moods: "be more careful", "tighter stops", "I'm worried about a crash",
   // "this market scares me", "play it safe", "더 조심해", "폭락이 걱정돼", "무서워", "안전하게"
   {
-    re: /\b(more careful|careful(ly)?|cautious(ly)?|safer|safely|play it safe|less risk|lower (the )?risk|reduce (the )?risk|de-?risk|tighter stops?|tighten|worried|nervous|scared|scares me|afraid|crash|panic|risky|protect)\b|조심|신중|안전하게|위험(?:을|를)? ?(?:줄여|줄이)|걱정|무서|불안|폭락|겁나|손절(?:을|를)? ?(?:짧게|타이트)/,
+    re: /\b(more careful|careful(ly)?|cautious(ly)?|safer|safely|play it safe|less risk|lower (the )?risk|reduce (the )?risk|halve (the )?risk|cut (the )?risk( in half)?|de-?risk|tighter stops?|tighten|worried|nervous|scared|scares me|afraid|crash|panic|risky|protect)\b|조심|신중|안전하게|(?:위험|리스크)(?:을|를)? ?(?:절반으로|반으로)? ?(?:줄여|줄이)|걱정|무서|불안|폭락|겁나|손절(?:을|를)? ?(?:짧게|타이트)/,
     make: () => ({ kind: "scale", control: "risk", direction: "tighter" }),
   },
   {

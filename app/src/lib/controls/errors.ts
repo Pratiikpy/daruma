@@ -206,8 +206,10 @@ export const SENTENCES: Readonly<Record<string, Say>> = {
   // limits on a trade
   TradeTooLarge: (a, c) =>
     bi(
-      `The trade is ${money(a[0], c)}, above the largest trade you allow (${money(a[1], c)}).`,
-      `거래가 ${money(a[0], c)}로, 허용한 최대 거래(${money(a[1], c)})를 넘습니다.`,
+      // the cap is the owner's limit scaled by the agent's size tier and the vault's loss ladder
+      // (TradeGates._checkSize), so it can be less than the limit the owner set
+      `The trade is ${money(a[0], c)}, above the most the vault allows in one trade right now (${money(a[1], c)}): your limit, scaled down while the agent's record is short or after recent losses.`,
+      `거래가 ${money(a[0], c)}로, 지금 금고가 한 번에 허용하는 최대(${money(a[1], c)})를 넘습니다. 에이전트의 기록이 짧거나 최근 손실이 있으면 사용자의 한도보다 줄어듭니다.`,
     ),
   DailyNotional: (a, c) =>
     bi(

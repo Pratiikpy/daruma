@@ -70,6 +70,18 @@ describe("reading several requests", () => {
     expect(kinds("더 조심해 그리고 WETH 빼").map((i) => i.kind)).toEqual(["scale", "asset"]);
   });
 
+  it("reads the demo's sentence: halve the risk, and stop buying BTC (PRD section 13)", () => {
+    expect(kinds("리스크를 절반으로 줄이고 BTC는 그만 사")).toEqual([
+      { kind: "scale", control: "risk", direction: "tighter" },
+      { kind: "asset", op: "stop", symbol: "BTC" },
+    ]);
+    expect(kinds("리스크 줄여").map((i) => i.kind)).toEqual(["scale"]);
+    expect(kinds("halve the risk and stop buying BTC")).toEqual([
+      { kind: "scale", control: "risk", direction: "tighter" },
+      { kind: "asset", op: "stop", symbol: "BTC" },
+    ]);
+  });
+
   it("continues an asset request with a bare symbol", () => {
     expect(kinds("stop trading WETH and WBTC")).toEqual([
       { kind: "asset", op: "stop", symbol: "WETH" },
