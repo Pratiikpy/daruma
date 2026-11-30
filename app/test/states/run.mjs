@@ -146,8 +146,9 @@ try {
       }
       if (state.then) {
         await setMode(state.then);
-        // past the card's stale threshold, so the state shows as it does to a visitor who stays
-        await new Promise((r) => setTimeout(r, 20_000));
+        // past the 30 s a reading is served as fresh (lib/fresh, server/cached), so the state shows as it does to a
+        // visitor who stays: every screen's reading is then older than the chain allows to be called current
+        await new Promise((r) => setTimeout(r, 35_000));
       }
       for (const screen of SCREENS) {
         for (const [device, viewport] of Object.entries(DEVICES)) {

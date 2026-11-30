@@ -6,7 +6,7 @@ import { readCardFacts } from "../../src/server/read";
 import { readControlFacts, resetControlReads } from "../../src/server/controls";
 import { busyUntil, pacedFetch, resetRpcPauses, RpcBusyError } from "../../src/server/live";
 import { busyAnswer, busyResponse } from "../../src/server/busy";
-import { cachedReader } from "../../src/server/cached";
+import { cachedReader, KEEP_WARM_MS, SERVE_FRESH_MS } from "../../src/server/cached";
 
 const RPC = "https://rpc.example/";
 
@@ -128,13 +128,73 @@ describe("a screen's reading while the RPC asks to wait", () => {
     const vault = getAddress("0x58767cdfc12aa4b289f2cb330b35960058db58fa");
     expect(await reader.read(client, vault)).toEqual({ ok: true, facts: { block: 7n } });
     fail = true;
-    expect(await reader.read(client, vault)).toEqual({
-      ok: false,
-      error: "RPC_BUSY",
-      pending: false,
-      last: { block: 7n },
-      busyUntil: 9_000,
-    });
+    // the reading is past the age served as it is, so a read of the chain is due
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + SERVE_FRESH_MS + 1 });
+    try {
+      expect(await reader.read(client, vault)).toEqual({
+        ok: false,
+        error: "RPC_BUSY",
+        pending: false,
+        last: { block: 7n },
+        busyUntil: 9_000,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("a screen's reading under 30 s old (F4)", () => {
+  const vault = getAddress("0x58767cdfc12aa4b289f2cb330b35960058db58fa");
+  afterEach(() => vi.useRealTimers());
+
+  it("is served as it is, with no request to the chain", async () => {
+    let reads = 0;
+    let heads = 0;
+    const reader = cachedReader<{ block: bigint }>("f4-fresh", async () => ({ block: BigInt(++reads) }), 2_000, 2_000);
+    reader.reset();
+    const client = { getBlockNumber: async () => (heads++, 99n) } as unknown as PublicClient;
+    await reader.read(client, vault);
+    expect(await reader.read(client, vault)).toEqual({ ok: true, facts: { block: 1n } });
+    expect([reads, heads]).toEqual([1, 0]);
+    // past the age: the chain is asked, and a newer block is read
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + SERVE_FRESH_MS + 1 });
+    expect(await reader.read(client, vault)).toEqual({ ok: true, facts: { block: 2n } });
+    expect([reads, heads]).toEqual([2, 1]);
+  });
+
+  it("is kept under that age while the server runs, and the keep-warm reads pause while the RPC asks to wait", async () => {
+    vi.useFakeTimers();
+    let reads = 0;
+    let busy = false;
+    const reader = cachedReader<{ block: bigint }>(
+      "f4-warm",
+      async () => {
+        reads += 1;
+        if (busy)
+          throw Object.assign(new Error("HTTP request failed."), { cause: new RpcBusyError(Date.now() + 60_000) });
+        return { block: BigInt(reads) };
+      },
+      2_000,
+      2_000,
+    );
+    reader.reset();
+    const client = { getBlockNumber: async () => 1n } as unknown as PublicClient;
+    reader.warm(client, vault);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads).toBe(1);
+    await vi.advanceTimersByTimeAsync(KEEP_WARM_MS);
+    expect(reads).toBe(2);
+    busy = true;
+    await vi.advanceTimersByTimeAsync(KEEP_WARM_MS);
+    expect(reads).toBe(3);
+    // asked to wait a minute: no read inside it, and the reads resume once it has passed
+    await vi.advanceTimersByTimeAsync(KEEP_WARM_MS * Math.floor(60_000 / KEEP_WARM_MS));
+    expect(reads).toBe(3);
+    busy = false;
+    await vi.advanceTimersByTimeAsync(KEEP_WARM_MS * 2);
+    expect(reads).toBeGreaterThan(3);
+    reader.reset();
   });
 });
 

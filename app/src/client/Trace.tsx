@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import type { TraceStep } from "../lib/answer/trace";
+import { afterLoad } from "./afterLoad";
 
 type Lang = "en" | "ko";
 
@@ -48,9 +49,12 @@ export function TraceView({ lang, serverNow }: { lang: Lang; serverNow: number }
   }, []);
 
   useEffect(() => {
-    void load();
+    const cancelFirst = afterLoad(() => void load());
     const id = setInterval(() => void load(), POLL_MS);
-    return () => clearInterval(id);
+    return () => {
+      cancelFirst();
+      clearInterval(id);
+    };
   }, [load]);
 
   return (

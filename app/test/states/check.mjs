@@ -27,7 +27,13 @@ const EXPECT = [
   ["loading", "", "en", /Reading the vault|block [\d,]+ · \d+ s ago/],
   ["loading", "proof/decision/0", "en", /Still reading this decision from HSK Chain|holds no decision #0/],
   ["loading", "desk", "ko", /아직 읽는 중입니다/],
-  ["degraded", "", "en", /Behind: this block was read \d+ s ago/],
+  // degraded: behind, or, once the stream has heard the RPC's wait, the RPC named with when the next read is
+  [
+    "degraded",
+    "",
+    "en",
+    /Behind: this block was read \d+ s ago|public RPC asked us to wait\. This block was read \d+ s ago/,
+  ],
   ["degraded", "proof", "en", /last reading is shown, as of block/],
   ["degraded", "desk", "en", /asked us to wait/],
   ["down-after-read", "", "en", /Behind: this block was read \d+ s ago/],

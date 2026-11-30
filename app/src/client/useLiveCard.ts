@@ -8,6 +8,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { LiveCard } from "../lib/card";
+import { afterLoad } from "./afterLoad";
 
 export type StreamStatus = "connecting" | "live" | "reconnecting";
 
@@ -107,10 +108,11 @@ export function useLiveCard(
       };
     };
 
-    connect();
+    const cancelStart = afterLoad(connect);
     return () => {
       closed = true;
       generation++;
+      cancelStart();
       source?.close();
       if (timer) clearTimeout(timer);
     };

@@ -54,6 +54,12 @@ importers:
       '@daruma/verify':
         specifier: workspace:*
         version: link:../packages/verify
+      '@fontsource/shippori-mincho':
+        specifier: 5.3.0
+        version: 5.3.0
+      '@fontsource/zen-kaku-gothic-new':
+        specifier: 5.3.1
+        version: 5.3.1
       next:
         specifier: 16.4.6
         version: 16.4.6(@babel/core@7.29.16)(@types/node@22.15.30)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -775,6 +781,12 @@ packages:
     peerDependencies:
       ajv-formats: ^3.0.1
       typebox: ^1.1.14
+
+  '@fontsource/shippori-mincho@5.3.0':
+    resolution: {integrity: sha512-S41kRxQuubAaYss+LeXu0IOc02RQwsPaJbR1cWZx4VV15hXaYZViH3WAve9HpDVFqKYd/BVk86Bg7lp9ytV3KQ==}
+
+  '@fontsource/zen-kaku-gothic-new@5.3.1':
+    resolution: {integrity: sha512-L69mE6bkzeVK3UdTenxOmCIWvTwMxohJRNm1dAj+W+UiCULQ91b7M77ENVw+pjGmFL6zKPFYFeH3g8x2ugAJNw==}
 
   '@hskswap/sdk-core@1.0.3':
     resolution: {integrity: sha512-aQw/1w4Zr+1g8hvvOcIeo5HCoxnh01Tf6zIBcBJvnYdMEgPRZqokhQMFTC9zeRer+uvRlA1jDi4QyDCpehHOSA==}
@@ -4180,6 +4192,10 @@ snapshots:
     dependencies:
       ajv-formats: 3.0.1(ajv@8.20.0)
       typebox: 1.4.7
+
+  '@fontsource/shippori-mincho@5.3.0': {}
+
+  '@fontsource/zen-kaku-gothic-new@5.3.1': {}
 
   '@hskswap/sdk-core@1.0.3':
     dependencies:

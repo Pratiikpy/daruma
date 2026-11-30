@@ -1057,6 +1057,14 @@ h1 {
   color: var(--dm-refuse);
   font-weight: 700;
 }
+/* on a phone the block line always takes its own row. Beside the mode badge it only just fits, so it fitted with the
+   web fonts and wrapped with their fallbacks: the strip changed height when the fonts arrived, and moved the whole page
+   (a 0.17 layout shift on the landing page). A row that cannot depend on a font's width cannot shift with it */
+@media (max-width: 759px) {
+  .strip .block-dot {
+    flex-basis: 100%;
+  }
+}
 
 /* the live card pinned at the top of the conversation (PRODUCT 4.3), folding to one line; the page scrolls a focused
    control clear of it (LiveCardView publishes its height) */
@@ -1103,6 +1111,14 @@ html {
 @media (max-width: 759px) {
   .live-card.pinned {
     top: 0;
+  }
+  /* no choice made yet: folded on a phone (PRODUCT 4.10), drawn by CSS so the server's page is already right */
+  .live-card.pinned.auto .live-body {
+    display: none;
+  }
+  .live-card.pinned.auto {
+    padding-top: var(--dm-space-2);
+    padding-bottom: var(--dm-space-2);
   }
 }
 

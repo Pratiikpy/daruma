@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
-import { DM_Mono, Noto_Sans_KR, Noto_Serif_KR, Shippori_Mincho, Zen_Kaku_Gothic_New } from "next/font/google";
+import { DM_Mono, Noto_Sans_KR, Noto_Serif_KR } from "next/font/google";
+import localFont from "next/font/local";
 import type { ReactNode } from "react";
 import "@daruma/brand/brand.css";
 import "./app.css";
@@ -23,23 +24,49 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 
 export const dynamic = "force-dynamic";
 
-// the brand's five faces, downloaded when the app is built and served from its own origin: a page's type never waits on,
-// or tells, a third party. Only the Latin faces are preloaded; the Korean ones arrive in unicode-range slices on use
-const display = Shippori_Mincho({
-  weight: ["600", "800"],
-  subsets: ["latin"],
+// the brand's five faces, served from the app's own origin: a page's type never waits on, or tells, a third party.
+// Shippori Mincho and Zen Kaku Gothic New set only the Latin text (Korean is set in Noto), so only their Latin files
+// are taken, from Fontsource (OFL-1.1): from Google they come as hundreds of Japanese unicode-range slices whose
+// @font-face rules alone were 160 KB of render-blocking CSS on every page. Noto Sans KR is the variable font, one set
+// of slices for every weight instead of three. DM Mono, the figures' face, is the one preloaded; the rest load on use
+const display = localFont({
+  src: [
+    {
+      path: "../../node_modules/@fontsource/shippori-mincho/files/shippori-mincho-latin-600-normal.woff2",
+      weight: "600",
+    },
+    {
+      path: "../../node_modules/@fontsource/shippori-mincho/files/shippori-mincho-latin-800-normal.woff2",
+      weight: "800",
+    },
+  ],
   display: "swap",
+  preload: false,
+  fallback: ["Noto Serif KR", "serif"],
   variable: "--dm-face-display",
 });
-const ui = Zen_Kaku_Gothic_New({
-  weight: ["400", "500", "700"],
-  subsets: ["latin"],
+const ui = localFont({
+  src: [
+    {
+      path: "../../node_modules/@fontsource/zen-kaku-gothic-new/files/zen-kaku-gothic-new-latin-400-normal.woff2",
+      weight: "400",
+    },
+    {
+      path: "../../node_modules/@fontsource/zen-kaku-gothic-new/files/zen-kaku-gothic-new-latin-500-normal.woff2",
+      weight: "500",
+    },
+    {
+      path: "../../node_modules/@fontsource/zen-kaku-gothic-new/files/zen-kaku-gothic-new-latin-700-normal.woff2",
+      weight: "700",
+    },
+  ],
   display: "swap",
+  preload: false,
+  fallback: ["Noto Sans KR", "system-ui", "sans-serif"],
   variable: "--dm-face-ui",
 });
 const figure = DM_Mono({ weight: ["400", "500"], subsets: ["latin"], display: "swap", variable: "--dm-face-figure" });
 const sansKr = Noto_Sans_KR({
-  weight: ["400", "500", "700"],
   subsets: ["latin"],
   display: "swap",
   preload: false,

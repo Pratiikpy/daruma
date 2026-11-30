@@ -12,6 +12,7 @@ import type { Bilingual } from "../lib/controls/proposal";
 import { connect, failure, ownerOrGuardian, send } from "./wallet";
 import { useLive } from "./LiveProvider";
 import { isFresh } from "../lib/fresh";
+import { afterLoad } from "./afterLoad";
 
 type Lang = "en" | "ko";
 
@@ -78,9 +79,12 @@ export function QueuedChanges({ lang, refresh }: { lang: Lang; refresh: number }
   }, []);
 
   useEffect(() => {
-    void load();
+    const cancelFirst = afterLoad(() => void load());
     const id = setInterval(() => void load(), POLL_MS);
-    return () => clearInterval(id);
+    return () => {
+      cancelFirst();
+      clearInterval(id);
+    };
     // asked again as soon as the chain answers, not at the next poll
   }, [load, refresh, answering]);
 

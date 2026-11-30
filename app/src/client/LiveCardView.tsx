@@ -10,6 +10,7 @@ import type { Bilingual, Lang } from "../lib/i18n";
 import type { Wire } from "./useLiveCard";
 import { useLive } from "./LiveProvider";
 import { isFresh } from "../lib/fresh";
+import { FOLD_COOKIE } from "./foldCookie";
 
 const big = (s: string): bigint => BigInt(s);
 const price = (p: Wire<Price>): Price => ({ num: big(p.num), den: big(p.den) });
@@ -93,24 +94,13 @@ function useNow(serverNow: number): number {
   return now;
 }
 
-/** The fold is remembered on this device only; a private window or blocked storage simply starts at the default. */
-const FOLD_KEY = "daruma.liveCard.folded";
-
-function readFold(): boolean | null {
-  try {
-    const v = window.localStorage.getItem(FOLD_KEY);
-    return v === null ? null : v === "1";
-  } catch {
-    return null;
-  }
-}
+/**
+ * The fold is remembered in a cookie, so the server renders the card as the visitor left it and nothing moves when the
+ * page comes alive. With no choice made, CSS folds it on a phone (`.auto`), again before any script runs.
+ */
 
 function writeFold(folded: boolean): void {
-  try {
-    window.localStorage.setItem(FOLD_KEY, folded ? "1" : "0");
-  } catch {
-    // storage refused: the fold lasts for this page only
-  }
+  document.cookie = `${FOLD_COOKIE}=${folded ? "1" : "0"}; path=/; max-age=31536000; samesite=lax`;
 }
 
 /** A reading older than this, or a stream that is not live, greys the figures and says how old they are. */
@@ -123,18 +113,22 @@ export function LiveCardView({
   serverNow,
   lang = "en",
   pinned = false,
+  initialFold,
 }: {
   serverNow: number;
   lang?: Lang;
   pinned?: boolean;
+  /** The visitor's last choice, from the cookie; undefined when none was made. */
+  initialFold?: boolean;
 }) {
   const { card, status, error, busyUntil } = useLive();
   const now = useNow(serverNow);
-  // undefined until the browser says what to show: the server renders the card open
-  const [folded, setFolded] = useState<boolean | undefined>(undefined);
+  // the visitor's choice, or undefined for the default, which CSS draws; once running, the default is named (folded on a
+  // phone) so the toggle and its label say what is shown. It draws the same, so nothing moves
+  const [folded, setFolded] = useState<boolean | undefined>(initialFold);
   useEffect(() => {
     if (!pinned) return;
-    setFolded(readFold() ?? window.matchMedia("(max-width: 759px)").matches);
+    setFolded((f) => f ?? window.matchMedia("(max-width: 759px)").matches);
   }, [pinned]);
   // the pinned card's height, published for the page's scroll padding: a control taking the keyboard's focus is scrolled
   // clear of the card, never left under it (WCAG 2.2 2.4.11)
@@ -188,7 +182,7 @@ export function LiveCardView({
             : T.expired;
   return (
     <section
-      className={`card live-card${pinned ? " pinned" : ""}${stale ? " is-stale" : ""}${isFolded ? " folded" : ""}`}
+      className={`card live-card${pinned ? " pinned" : ""}${pinned && folded === undefined ? " auto" : ""}${stale ? " is-stale" : ""}${isFolded ? " folded" : ""}`}
       aria-label={T.card[lang]}
       ref={cardRef}
     >
