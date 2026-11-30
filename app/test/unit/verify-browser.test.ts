@@ -293,7 +293,7 @@ describe("the relay and the record route", () => {
         headers: { "content-type": "application/json" },
         body: stream,
         duplex: "half",
-      } as RequestInit & { duplex: "half" }),
+      } as ConstructorParameters<typeof NextRequest>[1]),
     );
     expect(chunked.status).toBe(413);
     expect(spy).not.toHaveBeenCalled();

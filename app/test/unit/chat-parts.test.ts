@@ -38,6 +38,8 @@ describe("the chat's commands", () => {
 const NOW = 1_800_000_000;
 const OWNER = "0x9b6b4259012307F85c9b692488c02B2c6765ea0f";
 const base: ChecklistInput = {
+  mode: "live",
+  chainId: 133,
   account: OWNER,
   owner: OWNER,
   now: NOW,
@@ -55,13 +57,23 @@ describe("the first-run checklist", () => {
     const s = checklist(base);
     expect(s.map((x) => [x.key, x.state])).toEqual([
       ["wallet", "done"],
+      ["mode", "done"],
       ["limits", "done"],
       ["funds", "done"],
       ["agent", "done"],
       ["running", "done"],
     ]);
-    expect(s[1]?.why.en).toBe("In force for 29 more days.");
+    expect(s[1]?.why.en).toBe("Running on HSK Chain testnet (chain 133) with test funds.");
+    expect(s[2]?.why.en).toBe("In force for 29 more days.");
     for (const x of s) expect(x.why.ko).toMatch(/[가-힣]/);
+  });
+
+  it("says which of paper or live this is, as the node names it", () => {
+    const paper = checklist({ ...base, mode: "paper", chainId: 177 }).find((x) => x.key === "mode");
+    expect(paper?.why.en).toBe("Running in paper mode on a copy of HSK Chain mainnet (chain 177): no real funds.");
+    expect(paper?.why.ko).toContain("모의 모드");
+    const live = checklist({ ...base, chainId: 177 }).find((x) => x.key === "mode");
+    expect(live?.why.en).toBe("Running on HSK Chain mainnet (chain 177) with real funds.");
   });
 
   it("says what waits and what needs attention, with why", () => {
@@ -75,13 +87,16 @@ describe("the first-run checklist", () => {
     });
     expect(s.map((x) => [x.key, x.state])).toEqual([
       ["wallet", "attention"],
+      ["mode", "done"],
       ["limits", "attention"],
       ["funds", "waiting"],
       ["agent", "waiting"],
       ["running", "attention"],
     ]);
-    expect(checklist({ ...base, account: null })[0]?.state).toBe("waiting");
-    expect(checklist({ ...base, agentExpiry: NOW })[3]?.state).toBe("attention");
-    expect(checklist({ ...base, lastHeartbeat: 0 })[4]?.state).toBe("waiting");
+    const step = (over: Partial<ChecklistInput>, key: string) =>
+      checklist({ ...base, ...over }).find((x) => x.key === key);
+    expect(step({ account: null }, "wallet")?.state).toBe("waiting");
+    expect(step({ agentExpiry: NOW }, "agent")?.state).toBe("attention");
+    expect(step({ lastHeartbeat: 0 }, "running")?.state).toBe("waiting");
   });
 });

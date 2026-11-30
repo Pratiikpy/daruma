@@ -1,21 +1,25 @@
 /**
  * The first-run checklist on the empty chat (PRODUCT 4.2), each step read from the chain where it lives: the wallet
  * (in the browser), the vault's limits, its money, its agent key and the agent's heartbeat. Each row says waiting, done
- * or needs attention, with one line of why. Steps not yet built (the wallet's own HSKSwap history, the choice of paper
- * or live) are not shown; they are M6 rows.
+ * or needs attention, with one line of why, and which of paper or live this is, read from the node (PRD Q1). The
+ * wallet's own HSKSwap history (PRD W7, an M8 Should) joins when it is built.
  */
 import type { Bilingual } from "../i18n";
+import { runsOn, type Mode } from "../mode";
 
 export type StepState = "done" | "waiting" | "attention";
 
 export interface Step {
-  readonly key: "wallet" | "limits" | "funds" | "agent" | "running";
+  readonly key: "wallet" | "mode" | "limits" | "funds" | "agent" | "running";
   readonly name: Bilingual;
   readonly state: StepState;
   readonly why: Bilingual;
 }
 
 export interface ChecklistInput {
+  /** Paper mode's copy or a live network, as the node names itself (`lib/mode.ts`). */
+  readonly mode: Mode;
+  readonly chainId: number;
   /** The account the browser's wallet shows, if any (never asked for; read with `eth_accounts`). */
   readonly account: string | null;
   readonly owner: string;
@@ -138,5 +142,12 @@ export function checklist(x: ChecklistInput): Step[] {
             state: "done",
             why: bi("It is running: its last heartbeat is within its limit.", "작동 중: 마지막 신호가 한도 안입니다."),
           };
-  return [wallet, limits, funds, agent, running];
+  // which one this is, said the way every screen says it (the footer reads the same sentence)
+  const mode: Step = {
+    key: "mode",
+    name: bi("Paper or live", "모의 또는 실거래"),
+    state: "done",
+    why: bi(runsOn(x.chainId, x.mode, "en"), runsOn(x.chainId, x.mode, "ko")),
+  };
+  return [wallet, mode, limits, funds, agent, running];
 }

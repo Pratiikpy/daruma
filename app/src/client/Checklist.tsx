@@ -31,6 +31,8 @@ export function Checklist({ lang }: { lang: Lang }) {
   const s = card.strip;
   const steps = checklist({
     account,
+    mode: card.mode,
+    chainId: card.chainId,
     owner: s.roles.owner,
     now: card.blockTime,
     mandateExpiry: s.expiry,
