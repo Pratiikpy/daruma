@@ -38,10 +38,35 @@ describe.each([MAINNET, TESTNET] as NetworkConfig[])("quotes on $name", (net) =>
     ["USDT out, exact output", whsk.address, usdt.address, "EXACT_OUTPUT", tenUsd],
     ["WHSK out, exact output", usdt.address, whsk.address, "EXACT_OUTPUT", someWhsk],
   ] as const)("%s equals QuoterV2 at the same block", async (_label, tokenIn, tokenOut, tradeType, amount) => {
-    const q = await quote(
-      { ...deps, sor: null },
-      { tokenIn, tokenOut, tradeType, amount, maxHops: 1, slippageBps: 50, mode: "direct" },
-    );
+    let q;
+    try {
+      q = await quote(
+        { ...deps, sor: null },
+        { tokenIn, tokenOut, tradeType, amount, maxHops: 1, slippageBps: 50, mode: "direct" },
+      );
+    } catch (error) {
+      // a refusal is right only when the chain's own quoter cannot fill it either on any configured pool: a testnet
+      // pool's range can run dry as people trade it (on 2026-12-01 the 0.05% pool filled 1 USDT out, not 5)
+      expect(error).toBeInstanceOf(QuoteError);
+      expect((error as QuoteError).code).toBe("NO_ROUTE_FOUND");
+      const head = (await deps.client.head()).number;
+      for (const pool of net.pools) {
+        const args =
+          tradeType === "EXACT_INPUT"
+            ? {
+                fn: "quoteExactInputSingle" as const,
+                p: { tokenIn, tokenOut, amountIn: amount, fee: pool.fee, sqrtPriceLimitX96: 0n },
+              }
+            : {
+                fn: "quoteExactOutputSingle" as const,
+                p: { tokenIn, tokenOut, amount, fee: pool.fee, sqrtPriceLimitX96: 0n },
+              };
+        await expect(
+          rawCall(net.rpcUrl, head, net.contracts.quoterV2, quoterV2Abi, args.fn, [args.p]),
+        ).rejects.toThrow();
+      }
+      return;
+    }
     const hop = q.best.route.pools[0];
     if (!hop) throw new Error("no hop");
     const direct =
