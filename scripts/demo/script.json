@@ -1,0 +1,50 @@
+{
+  "voice": "en-US-AndrewNeural",
+  "segments": [
+    {
+      "id": "open",
+      "card": { "title": "Daruma", "line": "An AI trading agent for HSKSwap that keeps its word on chain." },
+      "en": "This is Daruma, an AI trading agent for HSKSwap on HSK Chain.",
+      "ko": "다루마는 HSK Chain의 HSKSwap에서 거래하는 AI 트레이딩 에이전트입니다."
+    },
+    {
+      "id": "landing",
+      "clip": "landing",
+      "en": "It trades only inside limits you set in plain words. Your money stays in a vault you own, and the live card reads that vault from the chain at every block.",
+      "ko": "말로 정한 한도 안에서만 거래합니다. 돈은 사용자가 소유한 금고에 있고, 라이브 카드는 블록마다 체인에서 그 금고를 읽습니다."
+    },
+    {
+      "id": "limits",
+      "clip": "limits",
+      "en": "Limits are set in words. Here, in Korean: halve the risk, and stop buying BTC. The chat drafts a proposal that neither the model nor the agent can sign. The owner's wallet signs it, and the tighter limits apply on chain at once.",
+      "ko": "한도는 말로 정합니다. 여기서는 한국어로, 리스크를 절반으로 줄이고 BTC는 그만 사라고 합니다. 대화가 제안을 만들지만 모델도 에이전트도 서명할 수 없습니다. 주인의 지갑이 서명하면 더 좁은 한도가 즉시 체인에 적용됩니다."
+    },
+    {
+      "id": "trade",
+      "card": {
+        "title": "Committed before the trade",
+        "line": "The testnet vault's first trade is waiting for testnet gas. It will be shown here from the record, never staged."
+      },
+      "en": "Every decision is committed on chain before its trade, then revealed and settled against the price that followed. The testnet vault's first trade is still waiting for testnet gas, so it is not shown here: it will be shown from the record, never staged.",
+      "ko": "모든 결정은 거래 전에 체인에 약속되고, 공개된 뒤 이어진 가격과 대조해 정산됩니다. 테스트넷 금고의 첫 거래는 아직 가스를 기다리고 있어 여기서 보여 드리지 않습니다. 연출하지 않고 기록으로 보여 드리겠습니다."
+    },
+    {
+      "id": "attack",
+      "clip": "attack",
+      "en": "Anyone can try to break it. Here a visitor asks the real vault, at the latest block, to trade fifty thousand USDT at once. The vault refuses, and names the rule that refused it.",
+      "ko": "누구나 깨뜨려 볼 수 있습니다. 방문자가 최신 블록에서 실제 금고에 한 번에 오만 USDT를 거래하라고 요청합니다. 금고는 거부하고, 거부한 규칙을 밝힙니다."
+    },
+    {
+      "id": "twin",
+      "clip": "twin",
+      "en": "Is the idea any good? On recorded mainnet prices, the agent's one directional idea lost money at every setting. Under Daruma's limits it lost far less, and the agent does not trade it. HSKSwap is a small venue, and Daruma is built to say so, and to prove what it does.",
+      "ko": "이 아이디어는 쓸 만할까요? 기록된 메인넷 가격에서 에이전트의 유일한 방향성 아이디어는 모든 설정에서 손해였습니다. 다루마의 한도 아래에서는 훨씬 덜 잃었고, 에이전트는 이 아이디어로 거래하지 않습니다. HSKSwap은 작은 거래소이며, 다루마는 그 사실을 밝히고 자신이 하는 일을 증명하도록 만들어졌습니다."
+    },
+    {
+      "id": "close",
+      "card": { "title": "Check it yourself", "line": "Every claim in the README is recomputed by pnpm claims:check." },
+      "en": "Every claim we make is recomputed from its source by a script anyone can run. That is Daruma.",
+      "ko": "저희가 하는 모든 주장은 누구나 실행할 수 있는 스크립트가 그 출처에서 다시 계산합니다. 이것이 다루마입니다."
+    }
+  ]
+}

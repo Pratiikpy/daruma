@@ -7,7 +7,7 @@
 // Steps: landing, limits (the Korean change, approved by the owner's wallet and read back from the vault), attack,
 // twin. The step "trade" (a real purchase from the record) waits on the first testnet swap, and "verify" (the record
 // checked in the browser, then a tampered byte) on a signed record being served: neither is staged.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { CURSOR_INIT, naturalClick, naturalHover, naturalType, sleep, smoothScroll } from "./motion.mjs";
@@ -20,8 +20,7 @@ const ROOT = join(import.meta.dirname, "..", "..");
 const OUT = process.argv[2];
 const ONLY = new Set(process.argv.slice(3));
 const SIZE = { width: 1600, height: 900 };
-const VAULT = JSON.parse(require("node:fs").readFileSync(join(ROOT, "deployments", "133.json"), "utf8")).contracts
-  .vault;
+const VAULT = JSON.parse(readFileSync(join(ROOT, "deployments", "133.json"), "utf8")).contracts.vault;
 const M =
   "(uint64 version,uint64 expiry,uint128 maxTradeQuote,uint128 dailyNotionalQuote,uint128 dailyCostQuote,uint16 maxTradesPerDay,uint32 cooldown,uint16 maxAssetBps,uint16 minCashBps,uint16 maxSlippageBps,uint16 maxSpotTwapBps,uint16 maxRefDevBps,uint16 maxImpactBps,uint16 dailyLossBps,uint16 minTradeProbBps,uint16 stopLossBps,uint16 trailingBps,uint32 maxHolding,uint16 takeProfitBps,uint16 exitSlipBps,uint32 twapWindow,uint32 heartbeatTimeout,bool closeOnHalt)";
 const viem = require(join(ROOT, "app", "node_modules", "viem"));
@@ -30,7 +29,9 @@ const mandate = () => pub.readContract({ address: VAULT, abi: ABI, functionName:
 const plain = (v) => JSON.parse(JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x)));
 
 mkdirSync(OUT, { recursive: true });
-const report = { steps: {} };
+// earlier runs' steps are kept: a step recorded again replaces only its own entry
+const reportFile = join(OUT, "report.json");
+const report = existsSync(reportFile) ? JSON.parse(readFileSync(reportFile, "utf8")) : { steps: {} };
 const stop = await start();
 const browser = await chromium.launch({
   executablePath: join(process.env.LOCALAPPDATA, "ms-playwright", "chromium-1248", "chrome-win64", "chrome.exe"),
@@ -65,7 +66,10 @@ async function step(name, lang, fn, wallet = null) {
     facts = { fault: String(e).slice(0, 300) };
   }
   await ctx.close();
-  const video = await p.video().path();
+  // each step's clip under its own name, so the cut finds it and a step can be recorded again on its own
+  const video = join(OUT, "clips", `${name}.webm`);
+  mkdirSync(join(OUT, "clips"), { recursive: true });
+  copyFileSync(await p.video().path(), video);
   report.steps[name] = { video, errors, walletCalls: calls, ...facts };
   console.log(name, JSON.stringify({ errors: errors.length, ...facts }).slice(0, 400));
 }
@@ -145,5 +149,5 @@ try {
 } finally {
   await browser.close();
   stop();
-  writeFileSync(join(OUT, "report.json"), JSON.stringify(report, null, 1));
+  writeFileSync(reportFile, JSON.stringify(report, null, 1));
 }
