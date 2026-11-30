@@ -73,6 +73,40 @@ describe("the server's paced reads", () => {
 describe("a screen's reading while the RPC asks to wait", () => {
   beforeEach(() => vi.useRealTimers());
 
+  it("says a first read still on its way is pending, not failed, and then shows it when it lands", async () => {
+    let land: (v: { block: bigint }) => void = () => undefined;
+    const reader = cachedReader<{ block: bigint }>(
+      "f2-pending-test",
+      () => new Promise((resolve) => (land = resolve)),
+      50,
+      50,
+    );
+    reader.reset();
+    const client = { getBlockNumber: async () => 7n } as unknown as PublicClient;
+    const vault = getAddress("0x58767cdfc12aa4b289f2cb330b35960058db58fa");
+    const slow = await reader.read(client, vault);
+    expect(slow.ok).toBe(false);
+    expect(!slow.ok && slow.pending && slow.last === null && slow.busyUntil === null).toBe(true);
+    land({ block: 7n });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await reader.read(client, vault)).toEqual({ ok: true, facts: { block: 7n } });
+  });
+
+  it("does not call a refused read pending", async () => {
+    const reader = cachedReader<{ block: bigint }>(
+      "f2-refused-test",
+      async () => {
+        throw new Error("connection refused");
+      },
+      50,
+      50,
+    );
+    reader.reset();
+    const client = { getBlockNumber: async () => 7n } as unknown as PublicClient;
+    const r = await reader.read(client, getAddress("0x58767cdfc12aa4b289f2cb330b35960058db58fa"));
+    expect(!r.ok && r.pending).toBe(false);
+  });
+
   it("is the last good reading, with when the next read will be", async () => {
     let fail = false;
     const reader = cachedReader<{ block: bigint }>(
@@ -97,6 +131,7 @@ describe("a screen's reading while the RPC asks to wait", () => {
     expect(await reader.read(client, vault)).toEqual({
       ok: false,
       error: "RPC_BUSY",
+      pending: false,
       last: { block: 7n },
       busyUntil: 9_000,
     });

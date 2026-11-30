@@ -25,6 +25,7 @@ import type { Lang } from "../lib/i18n";
 import { readPrefs } from "../server/prefs";
 import { readTag, runsOn } from "../lib/mode";
 import { live } from "../server/live";
+import { PendingRead } from "../client/PendingRead";
 
 export const dynamic = "force-dynamic";
 
@@ -233,13 +234,23 @@ async function limitsNow() {
   return r.ok ? r.facts : r.last;
 }
 
+/** Whether the limits' first reading is still on its way (said as reading, never as a failure). */
+async function limitsPending(): Promise<boolean> {
+  const r = await readLandingLimits();
+  return !r.ok && r.pending && r.last === null;
+}
+
 async function RulesPlate({ lang }: { lang: Lang }) {
   const facts = await limitsNow();
   if (facts === null)
     return (
       <article className="plate">
         <h3>{T.rules[lang]}</h3>
-        <p className="dm-source">{T.rulesNone[lang]}</p>
+        {(await limitsPending()) ? (
+          <PendingRead what={{ en: "your limits", ko: "한도" }} lang={lang} />
+        ) : (
+          <p className="dm-source">{T.rulesNone[lang]}</p>
+        )}
       </article>
     );
   const ctx = {

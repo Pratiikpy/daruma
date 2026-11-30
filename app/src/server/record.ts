@@ -8,6 +8,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseRecord, verifyRecord } from "@daruma/verify";
 import type { Entry } from "../lib/answer/record";
+import { configFromEnv } from "./config";
 
 export interface RecordSource {
   readonly dir: string;
@@ -33,18 +34,49 @@ export function recordPublished(src: RecordSource | null = recordFromEnv()): boo
   }
 }
 
-/** The verified entries, oldest first; null when the record cannot be read or does not verify. */
-export async function readSignedRecord(src: RecordSource): Promise<Entry[] | null> {
+const short = (a: string): string => (a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a || "?");
+
+/** The deployment a record must be for: what its first entry, the genesis, names. */
+export interface Deployment {
+  readonly chainId: number;
+  readonly vault: string;
+}
+
+export type RecordRead =
+  | { readonly ok: true; readonly entries: Entry[] }
+  | { readonly ok: false; readonly why: "unreadable" | "unverified" | "another-vault"; readonly detail: string };
+
+/** The record read and checked: whole, signed by its key, and this deployment's (its genesis names this chain and
+ *  vault). A record that verifies but is another vault's is never shown as this one's. */
+export async function readRecord(src: RecordSource, deployment: Deployment = configFromEnv()): Promise<RecordRead> {
   let text: string;
   try {
     const files = readdirSync(src.dir)
       .filter((f) => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(f))
       .sort();
     text = files.map((f) => readFileSync(join(src.dir, f), "utf8")).join("");
-  } catch {
-    return null;
+  } catch (e) {
+    return { ok: false, why: "unreadable", detail: (e as Error).message.split("\n")[0] ?? "" };
   }
   const entries = parseRecord(text);
   const verdict = await verifyRecord(entries, src.key);
-  return verdict.ok ? (entries as unknown as Entry[]) : null;
+  if (!verdict.ok) return { ok: false, why: "unverified", detail: "the chain of hashes or a signature does not hold" };
+  const genesis = (entries[0] as unknown as { kind?: string; body?: { chainId?: unknown; vault?: unknown } }) ?? {};
+  const chain = Number(genesis.body?.chainId);
+  const vault = String(genesis.body?.vault ?? "").toLowerCase();
+  if (genesis.kind !== "genesis" || chain !== deployment.chainId || vault !== deployment.vault.toLowerCase())
+    return {
+      ok: false,
+      why: "another-vault",
+      // addresses shortened as everywhere on screen: a full one does not wrap on a phone
+      detail: `it is the record of vault ${short(vault)} on chain ${Number.isFinite(chain) ? chain : "?"}, not this vault ${short(deployment.vault)} on chain ${deployment.chainId}`,
+    };
+  return { ok: true, entries: entries as unknown as Entry[] };
+}
+
+/** The verified entries of this deployment's record, oldest first; null when it cannot be read, does not verify, or
+ *  is another vault's. */
+export async function readSignedRecord(src: RecordSource, deployment?: Deployment): Promise<Entry[] | null> {
+  const r = await readRecord(src, deployment);
+  return r.ok ? r.entries : null;
 }

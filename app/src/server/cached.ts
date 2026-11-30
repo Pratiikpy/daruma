@@ -18,6 +18,8 @@ export type Reading<T> =
       readonly last: T | null;
       /** While HSK Chain's RPC has asked the server to wait: when the next read may be made (ms). */
       readonly busyUntil: number | null;
+      /** The read is still on its way: the deadline passed before HSK Chain answered, not because it refused. */
+      readonly pending: boolean;
     };
 
 interface Slots<T> {
@@ -79,7 +81,8 @@ export function cachedReader<T extends { readonly block: bigint }>(
       } catch (e) {
         const until = busyUntil(e);
         const error = until !== null ? "RPC_BUSY" : ((e as Error).message.split("\n")[0] ?? "unknown");
-        return { ok: false, error, last: slots.lastGood.get(vault) ?? null, busyUntil: until };
+        const pending = until === null && slots.inFlight.has(vault);
+        return { ok: false, error, last: slots.lastGood.get(vault) ?? null, busyUntil: until, pending };
       } finally {
         clearTimeout(timer);
       }

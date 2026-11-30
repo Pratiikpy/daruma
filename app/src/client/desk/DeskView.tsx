@@ -14,6 +14,7 @@ import { bi, type Facts } from "./shared";
 import { Spread } from "./Spread";
 import { Tiles } from "./Tiles";
 import { busyLine } from "../../lib/busy";
+import { PendingRead } from "../PendingRead";
 
 const T = {
   title: bi("The desk", "데스크"),
@@ -37,6 +38,7 @@ export function DeskView({
   facts,
   error,
   busyUntil = null,
+  pending = false,
   serverNow,
   spreadStaleMs,
   theme = "charm",
@@ -46,6 +48,8 @@ export function DeskView({
   error: string | null;
   /** When HSK Chain's RPC asked the server to wait: the next read (ms). */
   busyUntil?: number | null;
+  /** The first reading is still on its way (not a failure). */
+  pending?: boolean;
   serverNow: number;
   spreadStaleMs: number;
   theme?: Theme;
@@ -74,7 +78,9 @@ export function DeskView({
           <p className="lead">{T.lead[lang]}</p>
         </div>
       </header>
-      {error === null ? null : (
+      {pending && facts === null ? (
+        <PendingRead what={{ en: "the desk", ko: "데스크" }} lang={lang} />
+      ) : error === null ? null : (
         <p className="banner refuse" role="alert">
           {facts === null
             ? T.none[lang]

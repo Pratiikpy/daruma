@@ -116,7 +116,15 @@ export function StatusStrip({
   if (card === null) {
     return (
       <div className="strip" role="banner">
-        <span className="dm-source">{lang === "en" ? "Reading HSK Chain…" : "HSK Chain을 읽는 중…"}</span>
+        <span className="dm-source" role="status">
+          {error === null
+            ? lang === "en"
+              ? "Reading HSK Chain…"
+              : "HSK Chain을 읽는 중…"
+            : lang === "en"
+              ? "HSK Chain is not answering yet; trying again."
+              : "HSK Chain이 아직 응답하지 않습니다. 다시 시도하는 중입니다."}
+        </span>
       </div>
     );
   }

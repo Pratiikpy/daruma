@@ -4,9 +4,9 @@
  * updates within one block and a page that reconnects catches up from its last sequence number.
  */
 import "server-only";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { createPublicClient, defineChain, getAddress, http, type Address, type PublicClient } from "viem";
+import { configFromEnv, type LiveConfig } from "./config";
+export { configFromEnv, type LiveConfig };
+import { createPublicClient, defineChain, http, type PublicClient } from "viem";
 import { buildCard, type LiveCard } from "../lib/card";
 import { EventBus } from "./bus";
 import { warmDesk } from "./desk";
@@ -17,7 +17,6 @@ import { busyUntil, RpcBusyError } from "./rpcBusy";
 
 export { busyUntil, RpcBusyError } from "./rpcBusy";
 
-const RPC: Readonly<Record<number, string>> = { 133: "https://testnet.hsk.xyz", 177: "https://mainnet.hsk.xyz" };
 const MULTICALL3 = "0xcA11bde05977b3631167028862bE2a173976CA11" as const;
 /**
  * HSK Chain makes a block every 2 s (research/hsk/HSK_FACTS.md). The card is read once just after each block is due,
@@ -26,31 +25,6 @@ const MULTICALL3 = "0xcA11bde05977b3631167028862bE2a173976CA11" as const;
  */
 const AFTER_NEW_BLOCK_MS = 2_000;
 const UNTIL_NEW_BLOCK_MS = 500;
-
-export interface LiveConfig {
-  readonly chainId: number;
-  readonly rpcUrl: string;
-  readonly vault: Address;
-  /** The vault's ArbExecutor (`DARUMA_ARB`, or the deployment file's `contracts.arb`); null when none is deployed. */
-  readonly arb: Address | null;
-}
-
-/** From the environment, or the deployment file of the chain named there. */
-export function configFromEnv(env: Readonly<Record<string, string | undefined>> = process.env): LiveConfig {
-  const chainId = Number(env.DARUMA_CHAIN_ID ?? "133");
-  const rpcUrl = env.DARUMA_RPC_URL ?? RPC[chainId];
-  if (!rpcUrl) throw new Error(`no RPC known for chain ${chainId}: set DARUMA_RPC_URL`);
-  let vault = env.DARUMA_VAULT;
-  let arb = env.DARUMA_ARB;
-  if (!vault) {
-    const file = join(process.cwd(), "..", "deployments", `${chainId}.json`);
-    const contracts = (JSON.parse(readFileSync(file, "utf8")) as { contracts: { vault: string; arb?: string } })
-      .contracts;
-    vault = contracts.vault;
-    arb ??= contracts.arb;
-  }
-  return { chainId, rpcUrl, vault: getAddress(vault), arb: arb ? getAddress(arb) : null };
-}
 
 /**
  * The public RPC answers a burst with 429 and `Retry-After: 300` (measured 2026-11-29: 19 of 150 parallel calls), and

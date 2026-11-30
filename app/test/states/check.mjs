@@ -1,0 +1,67 @@
+// The state harness's assertions (F2 done check 2): each screen in each state says what PRODUCT 9 asks, read from the
+// page text run.mjs kept. Run after run.mjs:   node test/states/check.mjs <out dir>
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const rows = readFileSync(join(process.argv[2], "report.jsonl"), "utf8")
+  .split("\n")
+  .filter(Boolean)
+  .map((l) => JSON.parse(l));
+
+// [state, screen, language, what the page must say] (a regular expression over the page's text)
+const EXPECT = [
+  ["normal", "desk", "en", /No decisions to show: the agent's signed record is not available here/],
+  ["normal", "", "en", /No open positions/],
+  ["empty-record", "desk", "en", /No decisions yet/],
+  ["broken-record", "desk", "en", /Could not load decisions: the signed record could not be read or did not verify/],
+  ["broken-record", "desk", "ko", /결정을 불러오지 못했습니다/],
+  ["other-vaults-record", "desk", "en", /the record served here is another vault's/],
+  ["other-vaults-record", "desk", "ko", /다른 금고의 기록/],
+  ["loading", "desk", "en", /Still reading the desk from HSK Chain/],
+  ["loading", "limits", "en", /Still reading your vault from HSK Chain/],
+  ["loading", "proof", "en", /Still reading the decision book from HSK Chain/],
+  ["loading", "", "en", /Reading the vault/],
+  ["loading", "desk", "ko", /아직 읽는 중입니다/],
+  ["degraded", "", "en", /Behind: this block was read \d+ s ago/],
+  ["degraded", "proof", "en", /last reading is shown, as of block/],
+  ["degraded", "desk", "en", /asked us to wait/],
+  ["down-after-read", "", "en", /Behind: this block was read \d+ s ago/],
+  ["down-from-start", "desk", "en", /Could not read the desk from HSK Chain, and there is nothing read before to show/],
+  ["down-from-start", "limits", "en", /Could not read your vault, and there is nothing read before to show/],
+];
+// a cold start with the chain down shows the strip's own words, which sit outside `main`
+const STRIP = [["down-from-start", "en", /HSK Chain is not answering yet; trying again/]];
+
+let failed = 0;
+const seen = new Set(rows.map((r) => r.state));
+for (const [state, screen, lang, re] of EXPECT) {
+  if (!seen.has(state)) continue;
+  const hit = rows.filter((r) => r.state === state && r.screen === screen && r.lang === lang);
+  const bad = hit.filter((r) => !re.test(r.text ?? ""));
+  if (hit.length === 0 || bad.length > 0) {
+    failed += 1;
+    console.log(`FAIL ${state} / ${screen || "home"} / ${lang}: ${re} not in ${bad.length || "any"} of ${hit.length}`);
+    if (bad[0]) console.log(`     saw: ${(bad[0].text ?? "").slice(0, 240)}`);
+  }
+}
+for (const [state, lang, re] of STRIP) {
+  if (!seen.has(state)) continue;
+  const bad = rows.filter((r) => r.state === state && r.lang === lang && !re.test(`${r.strip ?? ""} ${r.text ?? ""}`));
+  if (bad.length > 0) {
+    failed += 1;
+    console.log(`FAIL ${state} strip / ${lang}: ${re} missing on ${bad.length} screens, e.g. ${bad[0].name}`);
+  }
+}
+// every Korean page is in Korean, and no state lets a console error through
+for (const r of rows) {
+  if (r.lang === "ko" && !/[가-힣]{4,}/.test(r.text ?? "")) {
+    failed += 1;
+    console.log(`FAIL ${r.name}: the Korean page has no Korean text`);
+  }
+  if ((r.errors ?? []).length > 0 || r.overflow || r.fault) {
+    failed += 1;
+    console.log(`FAIL ${r.name}: ${JSON.stringify({ errors: r.errors, overflow: r.overflow, fault: r.fault }).slice(0, 300)}`);
+  }
+}
+console.log(`${rows.length} shots checked over ${seen.size} states; ${failed} failures`);
+process.exit(failed === 0 ? 0 : 1);

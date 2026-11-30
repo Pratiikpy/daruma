@@ -33,6 +33,7 @@ import { readPrefs } from "../../server/prefs";
 import { readProof, type DecisionFacts, type ProofFacts } from "../../server/proof";
 import { recordPublished } from "../../server/record";
 import { readTag, type Mode } from "../../lib/mode";
+import { PendingRead } from "../../client/PendingRead";
 
 export const dynamic = "force-dynamic";
 
@@ -138,7 +139,9 @@ export default async function ProofPage() {
             : "이 기록은 모의입니다: 아래의 모든 결정, 판정, 거래는 HSK Chain 메인넷이 아닌 복사본에서 일어났습니다. 같은 방법으로 검증되고 같은 코드를 증명하지만, 실제 돈에 대해서는 아무것도 증명하지 않습니다."}
         </p>
       ) : null}
-      {r.ok ? null : (
+      {!r.ok && r.pending && facts === null ? (
+        <PendingRead what={{ en: "the decision book", ko: "결정 장부" }} lang={lang} />
+      ) : r.ok ? null : (
         <p className="banner refuse" role="alert">
           {facts === null ? T.none[lang] : T.failed[lang].replace("{block}", facts.block.toLocaleString("en-US"))}{" "}
           {r.busyUntil === null ? null : <>{busyLine(r.busyUntil, lang)} </>}

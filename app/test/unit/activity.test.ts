@@ -4,7 +4,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { refusalsIn } from "../../src/server/activity";
 
 const FIXTURE = join(__dirname, "..", "..", "..", "packages", "verify", "test", "fixture");
@@ -23,7 +23,15 @@ function asDailyFiles(text: string): string {
   for (const [day, lines] of byDay) writeFileSync(join(dir, `${day}.jsonl`), lines.join("\n") + "\n");
   return dir;
 }
+// the deployment the fixture record is for (its genesis names chain 133 and this vault)
+beforeEach(() => {
+  vi.stubEnv("DARUMA_CHAIN_ID", "133");
+  vi.stubEnv("DARUMA_RPC_URL", "http://127.0.0.1:1");
+  vi.stubEnv("DARUMA_VAULT", "0x1111111111111111111111111111111111111111");
+});
+
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
@@ -35,6 +43,14 @@ describe("refusals from the signed record", () => {
 
   it("keeps only the window asked for", async () => {
     expect(await refusalsIn(asDailyFiles(record), Date.parse("2026-11-29T00:00:00Z") / 1000, publicKey)).toEqual([]);
+  });
+
+  it("believes nothing from a record that verifies but is another vault's", async () => {
+    vi.stubEnv("DARUMA_VAULT", "0x2222222222222222222222222222222222222222");
+    expect(await refusalsIn(asDailyFiles(record), 0, publicKey)).toBeNull();
+    vi.stubEnv("DARUMA_VAULT", "0x1111111111111111111111111111111111111111");
+    vi.stubEnv("DARUMA_CHAIN_ID", "177");
+    expect(await refusalsIn(asDailyFiles(record), 0, publicKey)).toBeNull();
   });
 
   it("believes nothing from a tampered record or one signed by another key", async () => {

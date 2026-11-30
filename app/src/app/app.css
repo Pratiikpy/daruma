@@ -882,6 +882,32 @@ h1 {
   background: var(--dm-risk-tint);
   color: var(--dm-risk);
 }
+/* a reading on its way (PRODUCT 9, loading): calm, not an alarm; the spinner stops for anyone who asks for less motion */
+.banner.pending {
+  background: var(--dm-surface);
+  border: 1px solid var(--dm-line);
+  font-weight: 500;
+}
+.banner.pending .spinner {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  vertical-align: -0.1em;
+  border: 2px solid var(--dm-line);
+  border-top-color: var(--dm-accent);
+  border-radius: 50%;
+  animation: dm-spin 0.9s linear infinite;
+}
+@keyframes dm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .banner.pending .spinner {
+    animation: none;
+  }
+}
 .prefs {
   display: flex;
   gap: var(--dm-space-2);

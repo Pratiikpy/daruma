@@ -53,7 +53,9 @@ export function Feed({ f, lang, now, onRetry }: { f: Facts; lang: Lang; now: num
         <p className="empty">
           {lang === "en"
             ? `No decisions to show: ${f.recordWhy ?? "the record is not available"}.`
-            : "보여 줄 결정이 없습니다: 서명 기록을 이 서버에서 읽을 수 없습니다."}
+            : f.recordWhy?.includes("another vault")
+              ? "보여 줄 결정이 없습니다: 여기서 제공하는 기록은 이 금고가 아닌 다른 금고의 기록입니다."
+              : "보여 줄 결정이 없습니다: 서명 기록을 이 서버에서 읽을 수 없습니다."}
         </p>
       ) : f.decisions.length === 0 ? (
         <p className="empty">

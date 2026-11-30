@@ -25,7 +25,7 @@ import { gauges, protections, type Gauge, type Protection } from "../lib/desk/ri
 import { cachedReader, type Reading } from "./cached";
 import { readPositions, type PositionLine } from "./limits";
 import { readCardFacts } from "./read";
-import { readSignedRecord, recordFromEnv } from "./record";
+import { readRecord, recordFromEnv } from "./record";
 
 const LOG_CHUNK = 5_000n;
 const SAMPLES = 32;
@@ -335,7 +335,7 @@ export async function readDeskFacts(client: PublicClient, vault: Address): Promi
     readSpread(evidenceDir()),
     (async () => {
       const src = recordFromEnv();
-      return src === null ? undefined : await readSignedRecord(src).catch(() => null);
+      return src === null ? undefined : await readRecord(src).catch(() => null);
     })(),
   ]);
   const [samples, closes] = await Promise.all([
@@ -378,7 +378,7 @@ export async function readDeskFacts(client: PublicClient, vault: Address): Promi
     facts.positions.map((p, i) => [p.symbol, Number(positionState[i]?.[3] ?? 0n)]),
   );
   const hskRow = spread.view?.rows.find((r) => r.world === "HSK");
-  const decisions = entries === undefined || entries === null ? null : deskDecisions(entries);
+  const decisions = entries === undefined || entries === null || !entries.ok ? null : deskDecisions(entries.entries);
   const createdAt = await timeOf(client, s, s.from);
   return {
     block: head,
@@ -398,9 +398,11 @@ export async function readDeskFacts(client: PublicClient, vault: Address): Promi
     recordWhy:
       entries === undefined
         ? "the agent's signed record is not available here"
-        : entries === null
+        : entries === null || (!entries.ok && entries.why !== "another-vault")
           ? "the signed record could not be read or did not verify"
-          : null,
+          : !entries.ok
+            ? `the record served here is another vault's: ${entries.detail}`
+            : null,
     createdAt,
     pools: Object.fromEntries(
       facts.positions.map((p) => [p.pool.toLowerCase(), { symbol: p.symbol, decimals: p.assetDecimals }]),

@@ -21,6 +21,7 @@ import { StaysYours } from "./StaysYours";
 import { StopPanel } from "./StopPanel";
 import { VaultCard } from "./VaultCard";
 import { busyLine } from "../../lib/busy";
+import { PendingRead } from "../PendingRead";
 
 const T = {
   title: bi("Limits", "한도"),
@@ -45,6 +46,7 @@ export function LimitsView({
   facts,
   error,
   busyUntil = null,
+  pending = false,
   serverNow,
   theme = "charm",
 }: {
@@ -53,6 +55,8 @@ export function LimitsView({
   error: string | null;
   /** When HSK Chain's RPC asked the server to wait: the next read (ms). */
   busyUntil?: number | null;
+  /** The first reading is still on its way (not a failure). */
+  pending?: boolean;
   serverNow: number;
   theme?: Theme;
 }) {
@@ -98,7 +102,9 @@ export function LimitsView({
           )}
         </div>
       </header>
-      {error === null ? null : (
+      {pending && facts === null ? (
+        <PendingRead what={{ en: "your vault", ko: "금고" }} lang={lang} />
+      ) : error === null ? null : (
         <p className="banner refuse" role="alert">
           {(facts === null ? T.none : T.failed)[lang]} {busyUntil === null ? null : <>{busyLine(busyUntil, lang)} </>}
           <button type="button" onClick={refresh}>

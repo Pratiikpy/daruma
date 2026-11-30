@@ -28,6 +28,7 @@ export default async function LimitsPage() {
         facts={facts}
         error={r.ok ? null : r.error}
         busyUntil={r.ok ? null : r.busyUntil}
+        pending={!r.ok && r.pending}
         serverNow={Math.floor(Date.now() / 1000)}
       />
     </main>

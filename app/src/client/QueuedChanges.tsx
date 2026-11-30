@@ -4,12 +4,13 @@
  * when it can be applied, and the two things that can be done with it. Apply is offered once the vault would accept it,
  * to any wallet, as the vault allows; Cancel only to the owner. Hidden when nothing is queued.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getAddress, type Address, type Hex } from "viem";
 import { LABEL, show } from "../lib/controls/fields";
 import { stateText, type Queued } from "../lib/controls/queued";
 import type { Bilingual } from "../lib/controls/proposal";
 import { connect, failure, ownerOrGuardian, send } from "./wallet";
+import { useLive } from "./LiveProvider";
 
 type Lang = "en" | "ko";
 
@@ -43,7 +44,14 @@ export function QueuedChanges({ lang, refresh }: { lang: Lang; refresh: number }
   const [busy, setBusy] = useState<string | null>(null);
   const [result, setResult] = useState<Result>(null);
 
+  // while the page's own live stream says HSK Chain is not answering, the list is not asked for: the answer would be a
+  // failed request, and the stream's own banner already says the chain is unreachable
+  const { status, error } = useLive();
+  const chainAnswering = useRef(true);
+  chainAnswering.current = status === "live" && error === null;
+
   const load = useCallback(async () => {
+    if (!chainAnswering.current) return;
     try {
       const res = await fetch("/api/controls/queued", { cache: "no-store" });
       if (!res.ok) return;
