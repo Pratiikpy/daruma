@@ -55,6 +55,19 @@ manifest. The run, in order:
 Everything is recorded in `deployments/<chain id>.json`: the addresses, libraries, transactions, compiler, compiled
 code hashes, pools and source links.
 
+## Operating it
+
+Two settings decide whether a stranger can starve the agent of the chain, so they are part of every deployment:
+
+- **The gateway and the keeper read the chain through their own RPC endpoint**, set by `GATEWAY_RPC_URL`, never the one
+  the public site relays visitors through (`DARUMA_RPC_URL`). The public RPC limits callers by address: if the site
+  and the gateway share an endpoint or an outgoing address, a visitor's flood of reads can delay the keeper's reference
+  refresh and the agent's heartbeat. The site already holds off while the RPC has asked it to wait, so it never
+  prolongs a limit, but separate endpoints keep the agent's reads out of reach entirely.
+- **The site runs behind one proxy that appends the caller's address, with `DARUMA_TRUST_PROXY=1`.** Each visitor is
+  then limited on their own. Without it, the site cannot tell callers apart, and only the shared limits for each kind
+  of route apply.
+
 ## Checking a deployment
 
 From the repository's root:

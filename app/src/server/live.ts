@@ -26,22 +26,6 @@ const MULTICALL3 = "0xcA11bde05977b3631167028862bE2a173976CA11" as const;
 const AFTER_NEW_BLOCK_MS = 2_000;
 const UNTIL_NEW_BLOCK_MS = 500;
 
-/**
- * The public RPC answers a burst with 429 and `Retry-After: 300` (measured 2026-11-29: 19 of 150 parallel calls), and
- * viem waits as long as the header says: a page would hang for five minutes. The wait is capped, so a retry comes
- * within seconds and a page that still cannot read shows its last reading within its deadline instead.
- */
-export const MAX_RETRY_AFTER_S = 4;
-
-export const cappedFetch: typeof fetch = async (input, init) => {
-  const res = await fetch(input, init);
-  const after = Number.parseInt(res.headers.get("retry-after") ?? "", 10);
-  if (res.status !== 429 || Number.isNaN(after) || after <= MAX_RETRY_AFTER_S) return res;
-  const headers = new Headers(res.headers);
-  headers.set("retry-after", String(MAX_RETRY_AFTER_S));
-  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
-};
-
 /** When no `Retry-After` is given, and the longest wait believed: the public RPC has said 300 s (above). */
 const DEFAULT_WAIT_S = 10;
 const LONGEST_WAIT_S = 300;

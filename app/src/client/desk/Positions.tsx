@@ -17,6 +17,7 @@ import type { Wire } from "../useLiveCard";
 import { ownerOnly } from "../wallet";
 import { bi, type Facts } from "./shared";
 import { readTag } from "../../lib/mode";
+import { exitAtClick } from "../exitAtClick";
 
 const T = {
   // the scrolling region inside the section is named apart from it: two landmarks must not share a name
@@ -95,8 +96,8 @@ export function Positions({ f, lang, onDone }: { f: Facts; lang: Lang; onDone: (
         const min = formatUnits(BigInt(c.minOut), q);
         const impact = c.impactBps === null ? "?" : (c.impactBps / 100).toFixed(2);
         return lang === "en"
-          ? `${formatUnits(BigInt(c.qty), c.decimals, 4)} ${s} for about ${out} ${sym}, moving the pool ${impact}%; the vault accepts no less than ${min} ${sym}.`
-          : `${formatUnits(BigInt(c.qty), c.decimals, 4)} ${s}을(를) 약 ${out} ${sym}에, 풀 가격 ${impact}% 이동; 금고는 ${min} ${sym} 미만은 받지 않습니다.`;
+          ? `${formatUnits(BigInt(c.qty), c.decimals, 4)} ${s} for about ${out} ${sym}, moving the pool ${impact}%; at least about ${min} ${sym}. The exact minimum is set from the chain when you confirm, never below the pool's average price.`
+          : `${formatUnits(BigInt(c.qty), c.decimals, 4)} ${s}을(를) 약 ${out} ${sym}에, 풀 가격 ${impact}% 이동; 최소 약 ${min} ${sym}. 정확한 최소 금액은 확인할 때 체인에서 정하며, 풀의 평균 가격보다 낮지 않습니다.`;
       })
       .join(" ");
 
@@ -108,9 +109,16 @@ export function Positions({ f, lang, onDone }: { f: Facts; lang: Lang; onDone: (
     });
 
   async function onSell(symbols: readonly string[]) {
-    const calls = symbols.map(exitFor).filter((x): x is Call => x !== null);
-    if (calls.length === 0) return;
-    await run(card.chainId, ownerOnly(owner), calls, T.done);
+    const chosen = symbols.map((s) => f.closes.find((x) => x.symbol === s)).filter((x) => x !== undefined);
+    if (chosen.length === 0) return;
+    // the minimum each exit asks for is set now, from the chain at the latest block, never from the desk's reading
+    await run(
+      card.chainId,
+      ownerOnly(owner),
+      async (c) =>
+        Promise.all(chosen.map((x) => exitAtClick(c.pub, card.chainId, vault, getAddress(x.asset), BigInt(x.qty)))),
+      T.done,
+    );
     setAsking(null);
   }
 

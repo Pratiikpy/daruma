@@ -13,6 +13,8 @@ import { ownerOnly, ownerOrGuardian } from "../wallet";
 import { SendResult } from "./SendResult";
 import { addr, bi, big, type Facts } from "./shared";
 import { useSend, type Call } from "./useSend";
+import { exitAtClick } from "../exitAtClick";
+import { fullStopCalls } from "../../lib/exits/fullStop";
 
 const T = {
   title: bi("Stopping", "멈추기"),
@@ -85,22 +87,26 @@ export function StopPanel({ f, lang, onDone }: { f: Facts; lang: Lang; onDone: (
   }
 
   async function onFull() {
-    const calls: Call[] = [
-      ...(f.paused ? [] : [{ to: vault, data: enc.pause }]),
-      ...(close
-        ? closable.map((p) => ({
-            to: vault,
-            data: encodeFunctionData({
-              abi: mandateVaultAbi,
-              functionName: "ownerExit",
-              args: [addr(p.asset), big(p.qty), big(p.minOut ?? "0")],
-            }),
-          }))
-        : []),
-      ...(revoke && f.agent.key !== null ? [{ to: vault, data: enc.revoke }] : []),
-    ];
-    if (calls.length === 0) return;
-    await run(f.chainId, close ? ownerOnly(owner) : ownerOrGuardian(owner, guardian), calls, T.fullDone);
+    if (!close && !revoke && f.paused) return;
+    // read from the chain when pressed, never from this screen's reading: the order puts what cannot fail first, so the
+    // vault is halted and the agent's key revoked before any exit is tried (F7 security review, M1)
+    await run(
+      f.chainId,
+      close ? ownerOnly(owner) : ownerOrGuardian(owner, guardian),
+      async (c): Promise<Call[]> => {
+        const paused = await c.pub.readContract({ address: vault, abi: mandateVaultAbi, functionName: "paused" });
+        const exits = close
+          ? await Promise.all(closable.map((p) => exitAtClick(c.pub, f.chainId, vault, addr(p.asset), big(p.qty))))
+          : [];
+        // revoking clears the agent and any pending one; it never fails, so it is sent whether or not a key is seen
+        return fullStopCalls(
+          { paused, revoke },
+          { pause: { to: vault, data: enc.pause }, revoke: { to: vault, data: enc.revoke } },
+          exits.map((x) => ({ to: x.to, data: x.data })),
+        );
+      },
+      T.fullDone,
+    );
   }
 
   return (

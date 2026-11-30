@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { NextRequest } from "next/server";
+import { resetRpcPauses } from "../../src/server/live";
 import {
   encodeAbiParameters,
   encodeEventTopics,
@@ -305,6 +306,24 @@ describe("the relay and the record route", () => {
     expect(r.status).toBe(502);
     expect(((await r.json()) as { error: { message: string } }).error.message).toBe("HSK Chain did not answer in time");
     slow.mockRestore();
+  });
+
+  it("holds off while HSK Chain has asked this site to wait: no visitor's batch reaches it (F7, H1)", async () => {
+    resetRpcPauses();
+    const call = [{ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }];
+    const busy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response("{}", { status: 429, headers: { "retry-after": "60" } }));
+    const first = await post(call);
+    expect(first.status).toBe(429);
+    expect(busy).toHaveBeenCalledTimes(1);
+    // the next visitor is answered here, with the time left, and nothing is sent upstream
+    const second = await post(call);
+    expect(second.status).toBe(429);
+    expect(Number(second.headers.get("retry-after"))).toBeGreaterThan(50);
+    expect(busy).toHaveBeenCalledTimes(1);
+    busy.mockRestore();
+    resetRpcPauses();
   });
 
   it("says when this site publishes no record", async () => {

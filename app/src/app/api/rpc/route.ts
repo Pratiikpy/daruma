@@ -5,7 +5,7 @@
 // read. Nothing it relays can change anything.
 import type { NextRequest } from "next/server";
 import { limited } from "../../../server/limit";
-import { cappedFetch, configFromEnv } from "../../../server/live";
+import { configFromEnv, pacedFetch, RpcBusyError } from "../../../server/live";
 import { labelled } from "../../../server/mode";
 
 export const dynamic = "force-dynamic";
@@ -123,10 +123,17 @@ async function handlePOST(req: NextRequest): Promise<Response> {
   return check(batch) ?? charged(req, batch) ?? relay(batch);
 }
 
+/**
+ * The relay shares the server's pause on HSK Chain's RPC (`pacedFetch`): once the RPC has asked this host to wait, a
+ * visitor's batch is answered here with the time left and nothing is sent upstream. A stranger relaying in a loop then
+ * cannot prolong a limit the keeper and the agent also live under (F7 security review, H1).
+ */
+const relayFetch = pacedFetch;
+
 async function relay(batch: unknown): Promise<Response> {
   const { rpcUrl } = configFromEnv();
   try {
-    const res = await cappedFetch(rpcUrl, {
+    const res = await relayFetch(rpcUrl, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(batch),
@@ -144,6 +151,16 @@ async function relay(batch: unknown): Promise<Response> {
       },
     });
   } catch (e) {
+    if (e instanceof RpcBusyError) {
+      const wait = Math.max(1, Math.ceil((e.until - Date.now()) / 1_000));
+      return new Response(
+        JSON.stringify({ error: "HSK Chain's public RPC asked this site to wait", retryAfter: wait }),
+        {
+          status: 429,
+          headers: { "content-type": "application/json", "retry-after": String(wait), "cache-control": "no-store" },
+        },
+      );
+    }
     // the node's own error is not echoed: its address may carry a key
     const timedOut = (e as Error).name === "TimeoutError";
     return refuse(timedOut ? "HSK Chain did not answer in time" : "HSK Chain could not be reached", 502);
