@@ -12,6 +12,8 @@ import type { ArbView, SpreadView } from "../../server/desk";
 import { ASSET_OF, bi, round, timeUtc } from "./shared";
 
 const T = {
+  // the scrolling region inside the section is named apart from it: two landmarks must not share a name
+  table: bi("Spread watch table, scrolls sideways", "가격 차이 관찰 표, 옆으로 스크롤"),
   title: bi("Spread watch", "가격 차이 관찰"),
   pool: bi("Pool", "풀"),
   hsk: bi("HSKSwap", "HSKSwap"),
@@ -107,7 +109,7 @@ export function Spread({
             // a table wider than a phone scrolls sideways; the keyboard must reach it too
             tabIndex={0}
             role="region"
-            aria-label={T.title[lang]}
+            aria-label={T.table[lang]}
           >
             <table className="spread">
               <thead>

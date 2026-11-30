@@ -1058,6 +1058,11 @@ h1 {
   font-weight: 700;
 }
 
+/* the live card pinned at the top of the conversation (PRODUCT 4.3), folding to one line; the page scrolls a focused
+   control clear of it (LiveCardView publishes its height) */
+html {
+  scroll-padding-top: calc(var(--dm-pinned-h, 0px) + var(--dm-space-4));
+}
 /* the live card pinned at the top of the conversation (PRODUCT 4.3), folding to one line */
 .live-card.pinned {
   position: sticky;

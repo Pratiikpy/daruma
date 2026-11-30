@@ -322,8 +322,12 @@ export function Chat({ pageLang = "en", initial = "" }: { pageLang?: Lang; initi
       {/* the proposal card and the queued changes belong to the conversation, above the place to type */}
       <Controls embedded {...(setting === undefined ? {} : { request: setting })} />
       {running === null ? null : (
-        <p className="status-line" role="status">
-          <span className="dm-source">
+        <p className="status-line">
+          {/* announced once per question; the seconds beside it count on screen only */}
+          <span className="sr-only" role="status">
+            {T.reading[lang]}: “{running.q}”
+          </span>
+          <span className="dm-source" aria-hidden="true">
             {T.reading[lang]}: “{running.q}” · {elapsed.toFixed(1)} s
             {queue.length > 0 ? ` · ${queue.length} ${T.waiting[lang]}` : ""}
           </span>

@@ -19,6 +19,8 @@ import { bi, type Facts } from "./shared";
 import { readTag } from "../../lib/mode";
 
 const T = {
+  // the scrolling region inside the section is named apart from it: two landmarks must not share a name
+  table: bi("Positions table, scrolls sideways", "포지션 표, 옆으로 스크롤"),
   title: bi("Positions", "포지션"),
   none: bi("No open positions.", "열린 포지션이 없습니다."),
   asset: bi("Asset", "자산"),
@@ -136,7 +138,7 @@ export function Positions({ f, lang, onDone }: { f: Facts; lang: Lang; onDone: (
           // a table wider than a phone scrolls sideways; the keyboard must reach it too
           tabIndex={0}
           role="region"
-          aria-label={T.title[lang]}
+          aria-label={T.table[lang]}
         >
           <table className="positions">
             <thead>

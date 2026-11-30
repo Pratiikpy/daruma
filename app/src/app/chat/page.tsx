@@ -15,6 +15,8 @@ export default async function ChatPage({ searchParams }: { searchParams: Promise
   const now = Math.floor(Date.now() / 1000);
   return (
     <main className="shell">
+      {/* the page's name for screen readers and heading navigation; on screen the pinned card leads */}
+      <h1 className="sr-only">{lang === "en" ? "Chat with Daruma" : "Daruma와 대화"}</h1>
       <LiveCardView serverNow={now} lang={lang} pinned />
       <Chat pageLang={lang} initial={initial} />
       <TraceView lang={lang} serverNow={now} />

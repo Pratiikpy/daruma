@@ -147,10 +147,12 @@ export function Controls({
       )}
 
       {got !== null &&
-        got.items.map((item) =>
+        got.items.map((item, i) =>
           item.proposal.ok ? (
             <ProposalCard
               key={item.key}
+              // the first card of an answer takes the focus; the rest follow it in the Tab order
+              takeFocus={i === got.items.findIndex((x) => x.proposal.ok)}
               reading={got.reading}
               proposal={item.proposal}
               onChanged={() => setChanged((n) => n + 1)}

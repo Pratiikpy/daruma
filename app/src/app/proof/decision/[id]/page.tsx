@@ -110,6 +110,12 @@ export default async function DecisionPage({ params }: { params: Promise<{ id: s
           ← {T.back[lang]}
         </Link>
       </p>
+      {/* with no decision read, the page still names the one asked for: the heading is the page's, not the decision's */}
+      {d === null ? (
+        <h1 className="dm-display">
+          {lang === "en" ? "Decision" : "결정"} #{raw.slice(0, 12)}
+        </h1>
+      ) : null}
       {failed ? <p className="banner refuse">{T.failed[lang]}</p> : null}
       {read.kind === "pending" ? <PendingRead what={{ en: "this decision", ko: "이 결정" }} lang={lang} /> : null}
       {one !== null && d === null ? <p className="empty">{fill(T.none[lang], { id: raw.slice(0, 12) })}</p> : null}

@@ -3,6 +3,9 @@
 
 .limits {
   display: grid;
+  /* one column that never grows past the screen: a bare 1fr takes its widest child's content as its minimum, and
+     at 320 px that pushed every card 7 px off the edge */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--dm-space-6);
 }
 .page-head {

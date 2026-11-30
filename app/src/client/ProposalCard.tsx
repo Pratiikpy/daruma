@@ -5,7 +5,7 @@
  * pause is a transaction the owner's wallet sends. Each card keeps its own adjustments and its own outcome, so approving
  * one card never approves another (Z7a).
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Address, Hex } from "viem";
 import { sentence } from "../lib/controls/errors";
 import { LABEL, read, show } from "../lib/controls/fields";
@@ -70,16 +70,41 @@ export function ProposalCard({
   proposal,
   onChanged,
   onDismiss,
+  takeFocus = false,
 }: {
   reading: Reading;
   proposal: Ok;
+  /**
+   * The card answers the visitor's own request, and reviewing it is their next step: it takes the keyboard's focus
+   * when it appears (from the composer, Tab would otherwise wrap round the whole page to reach it), and dismissing it
+   * gives the focus back to where it was.
+   */
+  takeFocus?: boolean;
   /** Told when this card's change reached the vault. */
   onChanged: () => void;
   onDismiss: () => void;
 }) {
   const lang = reading.lang;
+  const cardRef = useRef<HTMLElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!takeFocus) return;
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    cardRef.current?.focus();
+  }, [takeFocus]);
+  const dismiss = () => {
+    const opener = openerRef.current;
+    onDismiss();
+    if (opener?.isConnected) opener.focus();
+  };
   const [edits, setEdits] = useState<Partial<Record<Field, string>>>({});
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  // the answer to Approve sits under the card, often below the fold: it is brought into view as it changes, so the
+  // press visibly does something (a screen reader already hears it, as a live status)
+  const phaseRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    phaseRef.current?.scrollIntoView({ block: "nearest" });
+  }, [phase.kind]);
 
   // the proposal again with the owner's adjustments: the same rules, so the route and the notes follow the numbers
   const current: Proposal = useMemo(() => {
@@ -214,7 +239,7 @@ export function ProposalCard({
         </p>
       )}
       {current.ok && (
-        <article className="proposal dm-enter" aria-label={current.title[lang]}>
+        <article className="proposal dm-enter" aria-label={current.title[lang]} ref={cardRef} tabIndex={-1}>
           <h3>{current.title[lang]}</h3>
           {current.changes.length > 0 && (
             <table className="changes">
@@ -276,14 +301,14 @@ export function ProposalCard({
             >
               {T.approve[lang]}
             </button>
-            <button type="button" onClick={onDismiss}>
+            <button type="button" onClick={dismiss}>
               {T.dismiss[lang]}
             </button>
           </div>
         </article>
       )}
       {phase.kind !== "idle" && (
-        <p className={`phase ${phase.kind}`} role="status" aria-live="polite">
+        <p className={`phase ${phase.kind}`} role="status" aria-live="polite" ref={phaseRef}>
           {phase.kind === "done" && (
             <span className="seal dm-stamp" aria-hidden="true">
               ✓

@@ -89,14 +89,14 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <div className="frame">
             <Nav lang={lang} />
             <div className="content">
-              <div className="top">
+              <header className="top">
                 <Link href="/" prefetch={false} className="phone-mark" aria-label="Daruma">
                   <img src="/icon.svg" alt="" width={32} height={32} />
                   <span className="dm-display">Daruma</span>
                 </Link>
                 <StatusStrip lang={lang} serverNow={now} paperSync={paperSync} />
                 <Prefs lang={lang} theme={theme} />
-              </div>
+              </header>
               {children}
             </div>
           </div>

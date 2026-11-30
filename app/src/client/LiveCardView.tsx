@@ -4,7 +4,7 @@
  * marks with the one-line reason they differ, each position, the mandate's meters, the block and its age. Every figure
  * carries its source tag; gain and loss carry a glyph and a word as well as a colour. In English or Korean (C8).
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatPrice, formatUnits, type Price } from "../lib/card";
 import type { Bilingual, Lang } from "../lib/i18n";
 import type { Wire } from "./useLiveCard";
@@ -41,6 +41,11 @@ const T = {
   meters: { en: "Today against the mandate", ko: "오늘의 한도 사용" },
   of: { en: "of", ko: "/" },
   trading: { en: "trading inside its limits", ko: "한도 안에서 거래 중" },
+  liveStale: { en: "The live card is behind the chain.", ko: "라이브 카드가 체인보다 늦습니다." },
+  liveBusy: {
+    en: "HSK Chain's public RPC asked us to wait; the live card is behind.",
+    ko: "HSK Chain 공개 RPC가 잠시 기다려 달라고 해 라이브 카드가 늦습니다.",
+  },
   paused: { en: "halted: nothing trades until the owner resumes", ko: "중지됨: 소유자가 재개할 때까지 거래하지 않음" },
   entriesPaused: { en: "new entries paused; exits still work", ko: "신규 진입 멈춤, 청산은 작동" },
   expired: {
@@ -131,6 +136,22 @@ export function LiveCardView({
     if (!pinned) return;
     setFolded(readFold() ?? window.matchMedia("(max-width: 759px)").matches);
   }, [pinned]);
+  // the pinned card's height, published for the page's scroll padding: a control taking the keyboard's focus is scrolled
+  // clear of the card, never left under it (WCAG 2.2 2.4.11)
+  const cardRef = useRef<HTMLElement>(null);
+  // the card is drawn only once read: the observer starts when it exists
+  const hasCard = card !== null;
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!pinned || el === null) return;
+    const root = document.documentElement;
+    const ro = new ResizeObserver(() => root.style.setProperty("--dm-pinned-h", `${el.offsetHeight}px`));
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      root.style.removeProperty("--dm-pinned-h");
+    };
+  }, [pinned, hasCard]);
   const toggle = () => {
     const next = !(folded ?? false);
     setFolded(next);
@@ -169,8 +190,12 @@ export function LiveCardView({
     <section
       className={`card live-card${pinned ? " pinned" : ""}${stale ? " is-stale" : ""}${isFolded ? " folded" : ""}`}
       aria-label={T.card[lang]}
-      aria-live="polite"
+      ref={cardRef}
     >
+      {/* what a screen reader is told: the card's state as it changes, never its figures, which move every block */}
+      <p className="sr-only" role="status">
+        {stale ? (busyUntil ? T.liveBusy[lang] : T.liveStale[lang]) : state[lang]}
+      </p>
       {pinned ? (
         <button type="button" className="fold" aria-expanded={!isFolded} onClick={toggle}>
           <span className="dm-figure">
@@ -189,7 +214,7 @@ export function LiveCardView({
         </button>
       ) : null}
       {stale ? (
-        <p className="dm-source stale-note" role="status">
+        <p className="dm-source stale-note">
           {busyUntil
             ? lang === "en"
               ? `HSK Chain's public RPC asked us to wait. This block was read ${age} s ago; the next read is at ${new Date(busyUntil).toISOString().slice(11, 19)} UTC.`

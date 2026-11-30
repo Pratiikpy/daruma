@@ -15,6 +15,8 @@ import { ago, banner as bannerOf, heartbeat, heartbeatText, limitsLine } from ".
 import { STRIP_EVENT } from "../lib/chat/commands";
 import { MODE_TEXT, syncLine, type PaperSync } from "../lib/mode";
 import { useLive } from "./LiveProvider";
+import type { Wire } from "./useLiveCard";
+import type { LiveCard } from "../lib/card";
 import { connect, failure, ownerOnly, ownerOrGuardian, send, type Connected } from "./wallet";
 import { isFresh } from "../lib/fresh";
 
@@ -66,6 +68,15 @@ async function resumeCalls(c: Connected, vault: Address): Promise<Hex[]> {
 }
 
 const RESULT_SHOWN_MS = 8_000;
+
+/** The card from the stream, with the strip's big numbers back as bigints. */
+function revive(card: Wire<LiveCard>) {
+  const s = card.strip;
+  return {
+    ...card,
+    strip: { ...s, maxTradeQuote: BigInt(s.maxTradeQuote), roles: { ...s.roles, agentGas: BigInt(s.roles.agentGas) } },
+  };
+}
 /** HSK Chain makes a block about every 2 s; a reading older than this is shown as stale, with its age. */
 
 export function StatusStrip({
@@ -79,6 +90,7 @@ export function StatusStrip({
 }) {
   const { card, status, error } = useLive();
   const [now, setNow] = useState(serverNow);
+  const [announced, setAnnounced] = useState<{ key: string; text: Bilingual } | null>(null);
   const [asking, setAsking] = useState<Act | null>(null);
   const [result, setResult] = useState<{ ok: boolean | "pending"; text: Bilingual } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -113,9 +125,16 @@ export function StatusStrip({
     return () => clearTimeout(t);
   }, [result]);
 
+  // what a screen reader is told: the banner as it was when its key last changed. Only a new key is news; the text
+  // under one key moves with the clock ("… 41 min ago"). Kept from render to render, as React's docs describe
+  const bannerNow = card === null ? null : bannerOf(revive(card), now);
+  if ((bannerNow?.key ?? null) !== (announced?.key ?? null)) {
+    setAnnounced(bannerNow === null ? null : { key: bannerNow.key, text: bannerNow.text });
+  }
+
   if (card === null) {
     return (
-      <div className="strip" role="banner">
+      <div className="strip">
         <span className="dm-source" role="status">
           {error === null
             ? lang === "en"
@@ -133,10 +152,7 @@ export function StatusStrip({
   const blockAge = Math.max(0, now - card.blockTime);
   const fresh = isFresh(card, status, error, now);
   const q = card.quoteDecimals;
-  const live = {
-    ...card,
-    strip: { ...s, maxTradeQuote: BigInt(s.maxTradeQuote), roles: { ...s.roles, agentGas: BigInt(s.roles.agentGas) } },
-  };
+  const live = revive(card);
   const beat = heartbeat(live, now);
   const halted = s.paused;
   const entries = s.entriesPaused;
@@ -204,7 +220,7 @@ export function StatusStrip({
   const net = T.net[card.chainId] ?? bi(`chain ${card.chainId}`, `체인 ${card.chainId}`);
   return (
     <div className="strip-wrap">
-      <div className="strip" role="banner">
+      <div className="strip">
         <span className={`mode ${card.mode}`}>
           {MODE_TEXT[card.mode].badge[lang]} · {card.mode === "paper" ? T.copyOf[lang] : ""}
           {net[lang]}
@@ -270,11 +286,11 @@ export function StatusStrip({
           {result.text[lang]}
         </p>
       )}
-      {banner !== null && (
-        <p className={`banner ${banner.tone}`} role="status">
-          {banner.text[lang]}
-        </p>
-      )}
+      {banner !== null && <p className={`banner ${banner.tone}`}>{banner.text[lang]}</p>}
+      {/* announced when the banner's meaning changes, not each minute its "… ago" moves */}
+      <p className="sr-only" role="status">
+        {announced?.text[lang] ?? ""}
+      </p>
     </div>
   );
 }
