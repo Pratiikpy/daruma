@@ -15,15 +15,20 @@ import pytest
 from daruma_core.chain.reader import Rpc
 from daruma_core.chain.v2 import Pair, amount_out, pairs_for
 from daruma_core.chain.v3 import read_pool, word_reader
-from daruma_core.execution.arb import best, peak, profit, size
+from daruma_core.execution.arb import Out, best, peak, profit, size
 
 USDT = "0xF1B50eD67A9e2CC94Ad3c477779E2d4cBfFf9029"
 WHSK = "0xB210D2120d57b758EE163cFfb43e73728c471Cf1"
 POOL = "0x4ff515761864e7838B0AdB8b5b2B8B7A068905dC"
 
 
-def v2(r_in: int, r_out: int, fee: int = 30):
+def v2(r_in: int, r_out: int, fee: int = 30) -> Out:
     return lambda x: amount_out("univ2", x, r_in, r_out, fee)
+
+
+def _legs(p: Pair) -> tuple[Out, Out]:
+    """A V2 pair's two legs: USDT in for the asset, the asset in for USDT."""
+    return (lambda x: p.amount_out(x, USDT), lambda y: p.amount_out(y, WHSK))
 
 
 def test_the_size_is_every_integers_best_on_an_exhaustive_scan() -> None:
@@ -93,10 +98,12 @@ def test_on_mainnet_the_plan_beats_a_dense_grid_and_each_leg_is_the_venues_own()
     block = int(rpc.request("eth_blockNumber", []), 16) - 2
     pool = read_pool(rpc, POOL, block)
     more = word_reader(rpc, pool)
-    venues = {"HSKSwap": (lambda x: pool.amount_out(x, USDT, more), lambda y: pool.amount_out(y, WHSK, more))}
+    venues: dict[str, tuple[Out, Out]] = {
+        "HSKSwap": (lambda x: pool.amount_out(x, USDT, more), lambda y: pool.amount_out(y, WHSK, more))
+    }
     for p in pairs_for(rpc, 177, WHSK, USDT, block):
         if isinstance(p, Pair):
-            venues[p.venue.name] = (lambda x, p=p: p.amount_out(x, USDT), lambda y, p=p: p.amount_out(y, WHSK))
+            venues[p.venue.name] = _legs(p)
     cap = 200 * 10**6
     for a, (buy, _) in venues.items():
         for b, (_, sell) in venues.items():

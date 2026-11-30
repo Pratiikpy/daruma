@@ -21,7 +21,9 @@ def test_a_run_inside_the_repository_is_refused_before_anything_starts() -> None
 
 
 def _sleeper() -> subprocess.Popen[bytes]:
-    flags = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0  # type: ignore[attr-defined]
+    flags = 0
+    if sys.platform == "win32":
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP
     return subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"], creationflags=flags,
                             start_new_session=sys.platform != "win32")  # fmt: skip
 

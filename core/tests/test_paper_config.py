@@ -8,9 +8,10 @@ from pathlib import Path
 
 from daruma_core.paper.launch import Files, configs
 
+CONTRACTS = {"vault": "0xc0b4", "book": "0x6bc3", "feed": "0x389b", "arb": "0xc139"}
 MANIFEST = {
     "chainId": 177,
-    "contracts": {"vault": "0xc0b4", "book": "0x6bc3", "feed": "0x389b", "arb": "0xc139"},
+    "contracts": CONTRACTS,
     "transactions": [{"block": 30_811_600}, {"block": 30_811_590}],
 }
 SECRETS = {"token": "t" * 64, "relay": "r" * 64}
@@ -41,6 +42,6 @@ def test_no_key_appears_in_a_configuration_only_where_it_is_kept(tmp_path: Path)
 
 
 def test_the_executor_is_wired_only_when_the_deployment_has_one(tmp_path: Path) -> None:
-    without = {**MANIFEST, "contracts": {k: v for k, v in MANIFEST["contracts"].items() if k != "arb"}}
+    without = {**MANIFEST, "contracts": {k: v for k, v in CONTRACTS.items() if k != "arb"}}
     cfg = configs(PAPER, without, Files(tmp_path), SECRETS)
     assert "GATEWAY_ARB" not in cfg["gateway"] and "DARUMA_ARB" not in cfg["app"]

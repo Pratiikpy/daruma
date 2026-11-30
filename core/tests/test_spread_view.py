@@ -7,6 +7,9 @@ from __future__ import annotations
 import json
 import shutil
 from pathlib import Path
+from typing import Any
+
+import pytest
 
 from daruma_core.evidence.__main__ import HISTORY, view_once
 from daruma_core.evidence.store import frames
@@ -18,11 +21,11 @@ RAW = EVIDENCE / "raw" / "177"
 REGISTRY = EVIDENCE / "registry" / "record"
 
 
-def _recorded() -> list[dict]:
+def _recorded() -> list[dict[str, Any]]:
     return [f for f in frames(RAW) if "pools" in f and "atMs" in f]
 
 
-def test_the_view_is_the_modules_own_figures_for_the_named_frame(capsys) -> None:
+def test_the_view_is_the_modules_own_figures_for_the_named_frame(capsys: pytest.CaptureFixture[str]) -> None:
     recorded = _recorded()
     frame = recorded[-1]
     verdicts, state = latest_verdicts(REGISTRY)

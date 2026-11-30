@@ -11,7 +11,7 @@ import pytest
 
 from daruma_core.hashing import canonical_json
 from daruma_core.kernel.approval import Approval, ApprovalError, Signer, approve, approve_arb
-from daruma_core.kernel.arb import ArbFacts, ArbPlan, ArbPolicy, arb_terms, rule_arb
+from daruma_core.kernel.arb import ArbFacts, ArbPlan, ArbPolicy, ArbRuling, arb_terms, rule_arb
 from daruma_core.ledger.chain import Ledger
 from daruma_core.ledger.chain import Signer as LedgerSigner
 from daruma_core.ledger.recorder import Recorder, RecordError
@@ -78,7 +78,10 @@ def test_each_gate_refuses_on_its_own_fault_and_only_it(change: dict[str, object
 
 def test_the_edge_needs_gas_plus_half_again_exactly() -> None:
     gas = 10_000
-    at = lambda gross: rule_arb(dataclasses.replace(FACTS, gas_quote=gas, plan=dataclasses.replace(PLAN, gross=gross)))  # noqa: E731
+
+    def at(gross: int) -> ArbRuling:
+        return rule_arb(dataclasses.replace(FACTS, gas_quote=gas, plan=dataclasses.replace(PLAN, gross=gross)))
+
     assert not at(15_000).approved
     assert at(15_001).approved
     assert rule_arb(dataclasses.replace(FACTS, gas_quote=gas, plan=dataclasses.replace(PLAN, gross=15_001)),

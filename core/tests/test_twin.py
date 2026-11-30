@@ -103,8 +103,8 @@ def test_the_band_is_reproducible_by_its_seeds(recorded) -> None:  # type: ignor
 
 
 def test_the_check_passes_on_the_view_it_wrote_and_fails_on_a_changed_figure(
-    recorded, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:  # type: ignore[no-untyped-def]
+    recorded: list[dict[str, object]], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """Z6: the command the proof screen gives its visitors recomputes the twin and names what differs."""
     import json
     import shutil
