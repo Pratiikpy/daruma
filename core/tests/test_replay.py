@@ -155,3 +155,26 @@ def test_one_ruling_is_replayed_by_its_entry(record: Path, capsys: pytest.Captur
     snapshot = next(e.seq for e in read_record(record)[0] if e.kind == "snapshot")
     assert main(["replay", str(record), "--seq", str(snapshot)]) == 1
     assert json.loads(capsys.readouterr().out)["error"] == f"entry {snapshot} of the record is not a ruling"
+
+
+def test_a_record_is_not_called_the_agents_unless_its_signer_is_pinned(
+    record: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """F7 security review, M5: a record forged whole verifies against itself, so the verifier says whose it is only when
+    the key is given or the anchors on chain are checked."""
+    from daruma_core.ledger.__main__ import main
+    from daruma_core.ledger.chain import read_record
+
+    assert main(["verify", str(record)]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is True and out["authenticated"] is False
+    assert out["how"].startswith("not checked")
+    entries, _ = read_record(record)
+    key = str(entries[0].body["publicKey"])
+    assert main(["verify", str(record), "--key", key]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["authenticated"] is True and out["how"] == "the key given"
+    assert main(["verify", str(record), "--key", "0" * 64]) == 1
+    assert json.loads(capsys.readouterr().out)["authenticated"] is False
+    assert main(["verify", str(record), "--rpc", "http://127.0.0.1:9"]) == 1
+    assert "--vault" in json.loads(capsys.readouterr().out)["error"]

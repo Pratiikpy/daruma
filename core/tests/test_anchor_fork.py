@@ -75,6 +75,12 @@ def test_ranges_of_the_record_are_anchored_read_back_and_verified(fork: Fork, tm
     assert verify_binding(entries[0], 177, fork.vault, vault_book) == ()
     assert verify_binding(entries[0], 133, fork.vault, vault_book)
 
+    # the command line, given the chain: the record is checked against the book's anchors and called the agent's
+    from daruma_core.ledger.__main__ import main
+
+    assert main(["verify", str(tmp_path / "record"), "--rpc", fork.rpc.url, "--vault", fork.vault,
+                 "--from-block", str(deployed - 50)]) == 0  # fmt: skip
+
     # the key holder rewrites an anchored ruling and rebuilds the chain: it verifies on its own, not against the book
     rows = [dict(e.__dict__) for e in entries]
     rows[2]["body"] = {"approvedAmountIn": "7", "refused": "False"}
