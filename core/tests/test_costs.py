@@ -65,7 +65,8 @@ def test_fee_ceilings_cover_what_the_engine_needs_at_mainnets_base_fee() -> None
         assert fee_ceiling_wei(kind, base) >= first * 13_225 // 10_000, kind
         assert fee_ceiling_wei(kind, base) < MAX_FEE_CEILING_WEI, kind
     # an action not measured yet takes the largest measured step's ceiling
-    assert fee_ceiling_wei("stopOut", base) == fee_ceiling_wei("swap", base)
+    largest = max(STEP_GAS, key=lambda k: STEP_GAS[k])
+    assert fee_ceiling_wei("stopOut", base) == fee_ceiling_wei(largest, base)
     # at testnet's 1 gwei the same rules give a thousandth as much
     assert fee_ceiling_wei("swap", 10**9) < fee_ceiling_wei("swap", base) // 200
 

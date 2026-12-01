@@ -49,10 +49,12 @@ STEP_GAS = {
     "anchor": 100_164,
     "refUpdate": 35_242,
     "checkpoint": 142_315,
+    "ruleFill": 623_142,
 }
 """The most gas each kind of transaction has used, read from receipts (``evidence/gas/fork-133.json``; the paper run's
 settlement on a mainnet fork, 198,311, and its reference updates, 34,843 to 35,242), except the checkpoint's,
-estimated on the paper vault (none had been included when this was written).
+estimated on the paper vault (none had been included when this was written); and a rule's fill, read from its
+receipt on testnet's vault v2 (``0xa90c49db…``, 2026-12-01).
 A kind not measured yet takes the largest measured step: a ceiling is a cap, not a price."""
 
 GAS_HEADROOM_PCT = 125
