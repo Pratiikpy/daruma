@@ -393,7 +393,7 @@ export function registerIntentRoutes(
       if (e.safetyHalt()) {
         throw new Error(
           "FORBIDDEN: this halt is for a suspected key compromise; it is cleared only on the gateway's machine, " +
-            "with `pnpm --filter @daruma/gateway clear-halt -- --journal <file> --by <name>`, after the key is checked",
+            "with `pnpm --filter @daruma/gateway clear-halt --journal <file> --by <name>`, after the key is checked",
         );
       }
       e.clearHalt(req.body.by);

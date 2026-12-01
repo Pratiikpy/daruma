@@ -1,11 +1,13 @@
 // Clear a halt from the gateway's own machine (F7 security review): the one way to lift a halt raised for a suspected
 // key compromise, which the API refuses to clear. Run it with the gateway stopped, after the agent's key is checked.
 //
-//   pnpm --filter @daruma/gateway clear-halt -- --journal <journal.sqlite> --by <who>
+//   pnpm --filter @daruma/gateway clear-halt --journal <journal.sqlite> --by <who>
 import { parseArgs } from "node:util";
 import { Journal } from "./engine/journal.js";
 
-const { values } = parseArgs({ options: { journal: { type: "string" }, by: { type: "string" } } });
+// pnpm hands on a "--" typed before the flags; it separates nothing here
+const args = process.argv.slice(2).filter((a, i) => !(i === 0 && a === "--"));
+const { values } = parseArgs({ args, options: { journal: { type: "string" }, by: { type: "string" } } });
 if (values.journal === undefined || values.by === undefined || values.by.trim() === "") {
   console.error("usage: clear-halt --journal <journal.sqlite> --by <who>");
   process.exit(2);

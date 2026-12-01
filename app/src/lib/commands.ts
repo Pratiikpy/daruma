@@ -126,6 +126,11 @@ export const EXCLUDED: readonly Excluded[] = [
     why: "the operator's deploy: it needs the deployer's key and spends funds, so it is no check a visitor runs",
     where: ["docs/DEPLOY.md"],
   },
+  {
+    pattern: /^pnpm --filter @daruma\/gateway clear-halt --journal <journal\.sqlite> --by <your name>$/,
+    why: "the operator lifting a safety halt on the gateway's machine: it changes the journal, so it is no check a visitor runs",
+    where: ["docs/DEPLOY.md"],
+  },
 ];
 
 /** The registered command a published one is, or null. */

@@ -68,6 +68,20 @@ Two settings decide whether a stranger can starve the agent of the chain, so the
   then limited on their own. Without it, the site cannot tell callers apart, and only the shared limits for each kind
   of route apply.
 
+### Clearing a halt
+
+The gateway halts itself when the agent's key may be in someone else's hands: a nonce it never used appears on chain,
+a foreign transaction spends one of its nonces, or the records of one swap disagree. Such a halt cannot be cleared
+over the API, because a stolen operator token would clear it too. Stop the gateway, check the agent's key and the
+transactions the halt names, then clear it on the gateway's own machine:
+
+```sh
+pnpm --filter @daruma/gateway clear-halt --journal <journal.sqlite> --by <your name>
+```
+
+The clearing is written to the journal with who did it. An operator's own halt (the owner pressing Halt) is still
+cleared from the app.
+
 ## Checking a deployment
 
 From the repository's root:
