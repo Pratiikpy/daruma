@@ -102,8 +102,78 @@ library VaultLedger {
         returns (uint256 amountOut)
     {
         _rollDay(s, l);
-        MandateVault.Plan memory plan = TradeGates.check(s, l, t, msg.sender);
+        MandateVault.Plan memory plan = TradeGates.check(s, l, t, msg.sender, false);
         l.book.consume(t.decisionId, plan.executionHash);
+        return _fill(s, l, t, plan);
+    }
+
+    /// @notice One fill of an owner's rule `id` (its signature already checked): the rule's own limits, then every
+    ///         gate but the decision, with the floor raised to what the owner's price limit gives.
+    function planRule(
+        MandateVault.State storage s,
+        MandateVault.Links memory l,
+        MandateVault.Rule calldata r,
+        bytes32 id,
+        uint256 amountIn,
+        uint256 minOut,
+        uint64 deadline,
+        address caller
+    ) public view returns (MandateVault.Trade memory t, MandateVault.Plan memory plan) {
+        if (r.pool == address(0) || r.total == 0 || r.maxPerFill == 0 || r.maxPerFill > r.total) {
+            revert MandateVault.RuleInvalid();
+        }
+        MandateVault.RuleState memory rs = s.rules[id];
+        if (rs.cancelled) revert MandateVault.RuleRevoked(id);
+        if (block.timestamp > r.expiry) revert MandateVault.RuleExpired(id);
+        if (amountIn > r.maxPerFill) revert MandateVault.RuleFillTooLarge(amountIn, r.maxPerFill);
+        if (rs.filled + amountIn > r.total) revert MandateVault.RuleExhausted(id, rs.filled, r.total);
+        if (rs.lastFill != 0 && block.timestamp < uint256(rs.lastFill) + r.minInterval) {
+            revert MandateVault.RuleTooSoon(rs.lastFill + r.minInterval);
+        }
+        t = MandateVault.Trade({
+            pool: r.pool,
+            buy: r.buy,
+            amountIn: amountIn,
+            minOut: minOut,
+            deadline: deadline,
+            decisionId: type(uint256).max
+        });
+        plan = TradeGates.check(s, l, t, caller, true);
+        // what the owner's limit gives for `amountIn`: the fill's average price, after the pool's fee, is no worse
+        bool a0 = s.pools[r.pool].assetIsToken0;
+        uint256 atLimit = r.buy
+            ? VaultPricing.assetForQuote(a0, r.limitTick, amountIn)
+            : VaultPricing.valueAtTick(a0, r.limitTick, amountIn);
+        if (atLimit > plan.minOut) plan.minOut = atLimit;
+    }
+
+    /// @notice Carry out one fill of an owner's signed rule; the vault has checked the owner's signature over `id`.
+    function swapByRule(
+        MandateVault.State storage s,
+        MandateVault.Links memory l,
+        MandateVault.Rule calldata r,
+        bytes32 id,
+        uint256 amountIn,
+        uint256 minOut,
+        uint64 deadline
+    ) external returns (uint256 amountOut) {
+        _rollDay(s, l);
+        (MandateVault.Trade memory t, MandateVault.Plan memory plan) =
+            planRule(s, l, r, id, amountIn, minOut, deadline, msg.sender);
+        amountOut = _fill(s, l, t, plan);
+        MandateVault.RuleState storage rs = s.rules[id];
+        rs.filled += amountIn;
+        rs.lastFill = uint64(block.timestamp);
+        emit MandateVault.RuleFilled(id, amountIn, amountOut, rs.filled);
+    }
+
+    /// @dev Execute a planned trade and book it: the cost bound, the day's counters, the position and the risk.
+    function _fill(
+        MandateVault.State storage s,
+        MandateVault.Links memory l,
+        MandateVault.Trade memory t,
+        MandateVault.Plan memory plan
+    ) private returns (uint256 amountOut) {
         amountOut = _execute(l.router, plan, t.amountIn);
         if (amountOut < plan.minOut) revert MandateVault.BelowMinimum(amountOut, plan.minOut);
 
@@ -149,7 +219,7 @@ library VaultLedger {
     ///      the fresh reference makes the cost larger, so moving the TWAP cannot hide a loss from the daily bound.
     function _cost(
         IReferenceForVault referenceFeed,
-        MandateVault.Trade calldata t,
+        MandateVault.Trade memory t,
         bool assetIsToken0,
         MandateVault.Plan memory plan,
         uint256 amountOut

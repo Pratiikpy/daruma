@@ -19,22 +19,21 @@ library TradeGates {
 
     /// @notice The hash a trade's decision must have committed to: this chain, this vault, the mandate version in
     ///         force and every field of the trade but the decision id.
-    function executionHashOf(MandateVault.State storage s, MandateVault.Trade calldata t)
-        public
-        view
-        returns (bytes32)
-    {
+    function executionHashOf(MandateVault.State storage s, MandateVault.Trade memory t) public view returns (bytes32) {
         return keccak256(
             abi.encode(block.chainid, address(this), s.mandate.version, t.pool, t.buy, t.amountIn, t.minOut, t.deadline)
         );
     }
 
-    /// @notice Run every gate of `t` for `caller`. Reverts with the first gate that refuses it.
+    /// @notice Run every gate of `t` for `caller`. Reverts with the first gate that refuses it. `byRule` is a fill of
+    ///         an owner's signed rule: it has no decision, and its caller (`VaultLedger.planRule`) checks the rule and
+    ///         the owner's price limit in the decision's place.
     function check(
         MandateVault.State storage s,
         MandateVault.Links memory l,
-        MandateVault.Trade calldata t,
-        address caller
+        MandateVault.Trade memory t,
+        address caller,
+        bool byRule
     ) public view returns (MandateVault.Plan memory plan) {
         MandateVault.Mandate memory m = s.mandate;
         // 1. state, roles, time
@@ -50,8 +49,10 @@ library TradeGates {
 
         // 2. the decision: committed earlier, revealed, consistent, confident enough, unspent
         MandateVault.PoolCfg memory c = s.pools[t.pool];
-        plan.executionHash = executionHashOf(s, t);
-        _checkDecision(l.book, t, plan.executionHash, c.assetIsToken0, m.minTradeProbBps);
+        if (!byRule) {
+            plan.executionHash = executionHashOf(s, t);
+            _checkDecision(l.book, t, plan.executionHash, c.assetIsToken0, m.minTradeProbBps);
+        }
 
         // 3. pool and position rules
         if (c.asset == address(0) || !c.enabled) revert MandateVault.PoolNotAllowed(t.pool);
@@ -110,7 +111,7 @@ library TradeGates {
 
     function _checkDecision(
         IDecisionBookForVault book,
-        MandateVault.Trade calldata t,
+        MandateVault.Trade memory t,
         bytes32 executionHash,
         bool assetIsToken0,
         uint16 minTradeProbBps
@@ -130,7 +131,7 @@ library TradeGates {
 
     function _checkPrices(
         MandateVault.Links memory l,
-        MandateVault.Trade calldata t,
+        MandateVault.Trade memory t,
         uint128 minLiquidity,
         MandateVault.Mandate memory m
     ) private view returns (int24 twapTick) {

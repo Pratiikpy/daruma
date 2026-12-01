@@ -9,6 +9,7 @@ import {VaultLedger} from "./libraries/VaultLedger.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
+import {SignatureChecker} from "@openzeppelin/contracts/utils/cryptography/SignatureChecker.sol";
 
 /// @title MandateVault
 /// @notice One owner's funds, traded on HSKSwap by an agent key only inside limits the owner signed.
@@ -78,6 +79,31 @@ contract MandateVault is EIP712, ReentrancyGuardTransient {
         uint256 decisionId;
     }
 
+    /// @notice A rule the owner signs once (PRD T4 and T9, HUMAN 14): buy or sell in one listed pool, never past the
+    ///         owner's price limit, up to `total` in all and `maxPerFill` at a time, at most once in `minInterval`,
+    ///         until `expiry`. The agent carries it out under every gate but the decision (a rule is the owner's wish,
+    ///         not the agent's forecast, so it is never graded as one); the owner or the guardian may cancel it.
+    struct Rule {
+        address pool;
+        bool buy;
+        /// the pool's tick at the owner's price limit: a buy never pays more per unit, a sell never takes less
+        int24 limitTick;
+        /// the most going in, over every fill: quote units for a buy, asset units for a sell
+        uint256 total;
+        uint256 maxPerFill;
+        uint32 minInterval;
+        uint64 expiry;
+        /// makes two otherwise equal rules two rules
+        uint256 salt;
+    }
+
+    /// @notice How much of a rule has been carried out, when last, and whether it was cancelled.
+    struct RuleState {
+        uint256 filled;
+        uint64 lastFill;
+        bool cancelled;
+    }
+
     struct PoolCfg {
         address asset;
         bool assetIsToken0;
@@ -129,6 +155,8 @@ contract MandateVault is EIP712, ReentrancyGuardTransient {
         /// the agent's tightenings of the owner's current version: counted apart from the version, so a tightening
         /// never takes the version number an owner's signed change was made for (F7b, M3)
         uint64 tightenings;
+        /// the owner's signed rules, by their EIP-712 digest
+        mapping(bytes32 ruleId => RuleState) rules;
         // roles
         address agent;
         uint64 agentExpiry;
@@ -219,6 +247,10 @@ contract MandateVault is EIP712, ReentrancyGuardTransient {
     event MandateApplied(uint64 indexed version, bytes32 mandateHash);
     /// @notice The agent narrowed the mandate in force; `version` is the owner's version it narrowed, unchanged.
     event MandateTightened(uint64 indexed version, uint64 tightening, bytes32 mandateHash);
+    /// @notice One fill of an owner's rule; `filled` is the rule's total so far. The same transaction's `Traded`
+    ///         carries `NO_DECISION` as its decision id.
+    event RuleFilled(bytes32 indexed ruleId, uint256 amountIn, uint256 amountOut, uint256 filled);
+    event RuleCancelled(bytes32 indexed ruleId, address by);
     event LooseningQueued(uint64 indexed version, bytes32 mandateHash, uint64 at);
     event LooseningCancelled(address by);
     event PoolQueued(address indexed pool, uint64 at);
@@ -300,6 +332,12 @@ contract MandateVault is EIP712, ReentrancyGuardTransient {
     error PoolInvalid(bytes32 why);
     error TooManyPools();
     error InvalidMandate(bytes32 why);
+    error RuleInvalid();
+    error RuleRevoked(bytes32 ruleId);
+    error RuleExpired(bytes32 ruleId);
+    error RuleExhausted(bytes32 ruleId, uint256 filled, uint256 total);
+    error RuleFillTooLarge(uint256 amountIn, uint256 maxPerFill);
+    error RuleTooSoon(uint64 readyAt);
     error UnsupportedToken(address token);
     error ExactAmountNotReceived(uint256 received, uint256 amount);
     error SignatureExpired(uint256 deadline);
@@ -497,12 +535,53 @@ contract MandateVault is EIP712, ReentrancyGuardTransient {
 
     /// @notice Run every gate of a trade without trading. Reverts with the gate that would refuse it.
     function checkTrade(Trade calldata t) external view returns (Plan memory) {
-        return TradeGates.check(s, _links(), t, msg.sender);
+        return TradeGates.check(s, _links(), t, msg.sender, false);
     }
 
-    /// @notice The agent's only power: one swap that passes every gate.
+    /// @notice The agent's power over its own decisions: one swap that passes every gate.
     function swap(Trade calldata t) external nonReentrant returns (uint256 amountOut) {
         return VaultLedger.swap(s, _links(), t);
+    }
+
+    // ------------------------------------------------------------------------------------------------ owner's rules
+
+    /// @notice The decision id a rule's fill carries in its `Traded` event: no decision backs it.
+    uint256 public constant NO_DECISION = type(uint256).max;
+
+    /// @notice The EIP-712 digest the owner signs for a rule. It is also the rule's id.
+    function ruleDigest(Rule calldata r) public view returns (bytes32) {
+        return _hashTypedDataV4(MandateRules.ruleHash(r));
+    }
+
+    /// @notice The agent's power over the owner's rules: one fill of a rule the owner signed, under every gate but the
+    ///         decision, at a price no worse than the owner's limit. The owner may be a contract wallet (ERC-1271).
+    function swapByRule(Rule calldata r, bytes calldata signature, uint256 amountIn, uint256 minOut, uint64 deadline)
+        external
+        nonReentrant
+        returns (uint256 amountOut)
+    {
+        bytes32 id = ruleDigest(r);
+        if (!SignatureChecker.isValidSignatureNow(owner, id, signature)) revert BadSignature();
+        return VaultLedger.swapByRule(s, _links(), r, id, amountIn, minOut, deadline);
+    }
+
+    /// @notice Run every gate of one fill of `r` without trading (the signature is checked by `swapByRule`).
+    function checkRuleFill(Rule calldata r, uint256 amountIn, uint256 minOut, uint64 deadline)
+        external
+        view
+        returns (Plan memory plan)
+    {
+        (, plan) = VaultLedger.planRule(s, _links(), r, ruleDigest(r), amountIn, minOut, deadline, msg.sender);
+    }
+
+    /// @notice Stop a rule for good. The guardian may too: it can only ever stop trading.
+    function cancelRule(bytes32 ruleId) external onlyOwnerOrGuardian {
+        s.rules[ruleId].cancelled = true;
+        emit RuleCancelled(ruleId, msg.sender);
+    }
+
+    function ruleState(bytes32 ruleId) external view returns (RuleState memory) {
+        return s.rules[ruleId];
     }
 
     // ------------------------------------------------------------------------------------------------ anyone

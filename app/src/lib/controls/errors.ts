@@ -201,6 +201,24 @@ export const SENTENCES: Readonly<Record<string, Say>> = {
       "기준 가격이 이 구간에서 움직일 수 있는 한도에 닿았습니다.",
     ),
   BoundsInvalid: () => bi("The price feed settings are out of range.", "가격 피드 설정이 범위를 벗어났습니다."),
+  RuleInvalid: () =>
+    bi(
+      "The rule is not complete: it needs a pool, a total, and a most-per-fill no larger than the total.",
+      "규칙이 완전하지 않습니다. 풀, 총액, 그리고 총액을 넘지 않는 1회 최대량이 필요합니다.",
+    ),
+  RuleRevoked: () =>
+    bi("You cancelled this rule; it will not trade again.", "취소한 규칙입니다. 다시 거래하지 않습니다."),
+  RuleExpired: () => bi("This rule has passed its end date.", "이 규칙은 종료일이 지났습니다."),
+  // a buy rule counts quote and a sell rule the asset, and the error does not say which: no unit is shown
+  RuleExhausted: () =>
+    bi("This fill would take the rule past the total you set for it.", "이번 체결은 규칙에 정한 총량을 넘습니다."),
+  RuleFillTooLarge: () =>
+    bi(
+      "This fill is larger than the most you allowed one fill of the rule to be.",
+      "이번 체결이 규칙의 1회 최대량보다 큽니다.",
+    ),
+  RuleTooSoon: (a) =>
+    bi(`This rule may fill again from ${at(a[0])}.`, `이 규칙은 ${at(a[0])}부터 다시 체결할 수 있습니다.`),
   ReferenceLocked: () =>
     bi(
       "This pool already has a reference price: its limits can change, but only the keeper moves the price, step by step.",
