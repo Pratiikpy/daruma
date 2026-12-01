@@ -80,6 +80,35 @@ def plan_fill(rpc: Rpc, vault: str, agent: str, rule: dict[str, Any], amount_in:
     raise RuntimeError("the vault refused the fill sized to its own cap")
 
 
+SPLITS = 5
+"""How many times a fill the pool cannot give at the owner's price is halved before the rule waits: down to 1/32."""
+
+
+def _largest_fill(rpc: Rpc, chain_id: int, vault: str, agent: str, r: dict[str, Any], amount: int, deadline: int,
+                  block: str) -> tuple[int, int] | str:  # fmt: skip
+    """The largest of the amount and its halves (down to 1/32) the pool gives at or above the vault's floor for it,
+    as (amount, floor); or why none does. A thin pool fills a limit order in pieces rather than not at all, and every
+    piece keeps the owner's price, because each piece's floor is the vault's own plan for that size."""
+    (quote_token,) = decode(["address"], rpc.call(vault, selector("QUOTE", ()), block))
+    asset_token = _asset_of(rpc, vault, r["pool"], block)
+    token_in, token_out = (quote_token, asset_token) if r["buy"] else (asset_token, quote_token)
+    fee = int(decode(["uint24"], rpc.call(r["pool"], selector("fee", ()), block))[0])
+    (spot_sqrt,) = decode(["uint160"], rpc.call(r["pool"], selector("slot0", ()), block)[:32])
+    why = ""
+    for _ in range(SPLITS + 1):
+        if amount <= 0:
+            break
+        amount, floor = plan_fill(rpc, vault, agent, r, amount, deadline, block)
+        # the pool's answer for that amount must reach the floor the owner's price sets, or the swap would revert
+        q = quote_exact_input(rpc, chain_id, token_in, token_out, fee, amount, int(spot_sqrt), block)
+        if q.ok and q.amount_out >= floor:
+            return amount, floor
+        if not why:
+            why = f"the pool gives {q.amount_out} for {amount}, short of the owner's price ({floor})"
+        amount //= 2
+    return f"{why}, and so does every piece down to 1/{2**SPLITS}: waiting"
+
+
 def recorded_rules(recorder: Recorder) -> set[str]:
     led = recorder.ledger
     return {str(led.body_of(i).get("ruleId", "")).lower() for i in range(led.count()) if led.kind_of(i) == "rule"}
@@ -115,21 +144,14 @@ def rules_once(rpc: Rpc, chain_id: int, vault: str, agent: str, recorder: Record
             continue
         deadline = t + DEADLINE_S
         try:
-            amount, floor = plan_fill(rpc, vault, agent, r, min(int(r["maxPerFill"]), remaining), deadline, block)
+            fill = _largest_fill(rpc, chain_id, vault, agent, r, min(int(r["maxPerFill"]), remaining), deadline, block)
         except Reverted as refused:
             out.append(Outcome(rid, False, f"the vault would refuse it now: {describe(refused.data)}"))
             continue
-        # the pool's answer for that amount must reach the floor the owner's price sets, or the swap would revert
-        (quote_token,) = decode(["address"], rpc.call(vault, selector("QUOTE", ()), block))
-        asset_token = _asset_of(rpc, vault, r["pool"], block)
-        token_in, token_out = (quote_token, asset_token) if r["buy"] else (asset_token, quote_token)
-        fee = int(decode(["uint24"], rpc.call(r["pool"], selector("fee", ()), block))[0])
-        (spot_sqrt,) = decode(["uint160"], rpc.call(r["pool"], selector("slot0", ()), block)[:32])
-        q = quote_exact_input(rpc, chain_id, token_in, token_out, fee, amount, int(spot_sqrt), block)
-        if not q.ok or q.amount_out < floor:
-            out.append(Outcome(rid, False, f"the pool gives {q.amount_out} for {amount}, short of the owner's price "
-                                           f"({floor}): waiting"))  # fmt: skip
+        if isinstance(fill, str):
+            out.append(Outcome(rid, False, fill))
             continue
+        amount, floor = fill
         if rid not in recorded_rules(recorder):
             recorder.ledger.append("rule", {"ruleId": rid, "rule": terms_rule(r), "signature": row["signature"],
                                             "text": row.get("text", ""), "chainId": chain_id})  # fmt: skip

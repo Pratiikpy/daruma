@@ -39,8 +39,10 @@ class Chain:
     """Answers the calls the runner makes; the vault caps a fill at `cap` and floors it at `floor`, the pool pays
     `pays` for whatever goes in."""
 
-    def __init__(self, cap: int, floor: int, pays: int) -> None:
-        self.cap, self.floor, self.pays = cap, floor, pays
+    def __init__(self, cap: int, floor: int, pays: int, depth: int | None = None) -> None:
+        """`floor` and `pays` are for 10 in and scale with it; above `depth` in, the pool pays nothing more."""
+        self.cap, self.floor, self.pays, self.depth = cap, floor, pays, depth
+        self.quoted: list[int] = []
         self.planned: list[int] = []
 
     def request(self, method: str, params: list[Any]) -> Any:
@@ -56,10 +58,16 @@ class Chain:
             self.planned.append(int(amount))
             if amount > self.cap:
                 raise Reverted("0x" + (TRADE_TOO_LARGE + encode(["uint256", "uint256"], [amount, self.cap])).hex())
-            plan = (QUOTE, ASSET, 500, -42_000, 0, amount, self.floor, b"\0" * 32)
+            plan = (QUOTE, ASSET, 500, -42_000, 0, amount, self.floor * int(amount) // 10, b"\0" * 32)
             return "0x" + encode([f"({','.join(PLAN)})"], [plan]).hex()
         # the quoter: (amountOut, sqrtPriceAfter, ticksCrossed, gas)
-        return "0x" + encode(["uint256", "uint160", "uint32", "uint256"], [self.pays, 1, 0, 100_000]).hex()
+        from eth_abi.abi import decode as dec
+
+        ((_, _, amount_in, _, _),) = dec(["(address,address,uint256,uint24,uint160)"], data[4:])
+        self.quoted.append(int(amount_in))
+        within = amount_in if self.depth is None else min(amount_in, self.depth)
+        pays = self.pays * int(within) // 10
+        return "0x" + encode(["uint256", "uint160", "uint32", "uint256"], [pays, 1, 0, 100_000]).hex()
 
     def call(self, to: str, data: bytes, block: Any) -> bytes:
         if data[:4] == selector("QUOTE", ()):
@@ -148,7 +156,18 @@ def test_a_fill_is_sized_down_to_the_vaults_own_cap() -> None:
 
 
 def test_nothing_is_sent_while_the_pool_is_past_the_owners_price() -> None:
-    out, sent, rec = run([row(8)], Chain(cap=100, floor=7, pays=6))
+    # every piece pays 6 for each 7 the owner's price asks: halving cannot help, the rule waits
+    out, sent, rec = run([row(8)], Chain(cap=100, floor=7_000, pays=6_000))
     assert not sent and not out[0].sent
     assert "short of the owner's price" in out[0].why
     assert rec.ledger.entries == [], "a rule is recorded when it is first acted on, not before"
+
+
+def test_a_thin_pool_fills_the_largest_piece_that_keeps_the_owners_price() -> None:
+    """Testnet, 2026-12-01: a 2 USDT buy walked the thin pool past the owner's price, a smaller one did not."""
+    chain = Chain(cap=100, floor=7, pays=9, depth=3)  # the pool pays in proportion only up to 3 in
+    out, sent, _ = run([row(9)], chain)
+    assert chain.quoted == [10, 5, 2], "the full fill, its half, its quarter"
+    assert sent and sent[0].terms["amountIn"] == 2
+    assert sent[0].terms["minOut"] == 7 * 2 // 10, "the vault's own floor for the piece"
+    assert out[0].sent
