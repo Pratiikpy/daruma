@@ -46,3 +46,39 @@ def test_pricing_adds_the_headroom_and_never_rounds_a_cost_down() -> None:
     assert decision_gas_units(0) == -(-CYCLE_OVERHEAD_UNITS * 12_500 // 10_000)
     assert decision_gas_units(83_001) > decision_gas_units(83_000)
     assert decision_gas_units(-5) == decision_gas_units(0)
+
+
+def test_fee_ceilings_cover_what_the_engine_needs_at_mainnets_base_fee() -> None:
+    """F12: the paper run's keeper checkpoint needed 180,321,054,943,705,956 wei at mainnet's 500 gwei against a fixed
+    0.1 HSK ceiling. The engine's own arithmetic: the gas limit is the estimate times 1.25, the fee cap the base fee
+    grown over six blocks after the next plus the tip; the ceiling leaves room for two 15% replacements."""
+    from daruma_core.costs import MAX_FEE_CEILING_WEI, STEP_GAS, fee_ceiling_wei
+
+    base = 500 * 10**9
+    assert fee_ceiling_wei("checkpoint", base) > 180_321_054_943_705_956
+    for kind, units in STEP_GAS.items():
+        fee = base
+        for _ in range(7):
+            fee = (fee * 9 + 7) // 8
+        first = -(-units * 125 // 100) * (fee + 2 * 10**9)
+        assert fee_ceiling_wei(kind, base) >= first * 13_225 // 10_000, kind
+        assert fee_ceiling_wei(kind, base) < MAX_FEE_CEILING_WEI, kind
+    # an action not measured yet takes the largest measured step's ceiling
+    assert fee_ceiling_wei("stopOut", base) == fee_ceiling_wei("swap", base)
+    # at testnet's 1 gwei the same rules give a thousandth as much
+    assert fee_ceiling_wei("swap", 10**9) < fee_ceiling_wei("swap", base) // 200
+
+
+def test_the_kernels_cap_and_the_gateways_agree() -> None:
+    import re
+    from pathlib import Path
+
+    from daruma_core.costs import MAX_FEE_CEILING_WEI
+    from daruma_core.kernel.types import Policy
+
+    engine = (Path(__file__).resolve().parents[2] / "gateway" / "src" / "engine" / "engine.ts").read_text(
+        encoding="utf-8"
+    )
+    m = re.search(r"export const MAX_FEE_CEILING_WEI = (\d+)n \* 10n \*\* (\d+)n;", engine)
+    assert m is not None
+    assert int(m.group(1)) * 10 ** int(m.group(2)) == MAX_FEE_CEILING_WEI == Policy().fee_ceiling_wei

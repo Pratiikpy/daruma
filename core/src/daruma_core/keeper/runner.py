@@ -28,6 +28,7 @@ from decimal import Decimal
 from typing import Any, Protocol
 
 from daruma_core.chain.reader import Block, KeeperFacts, KeeperPool, Rpc, read_balances, read_keeper_facts
+from daruma_core.costs import fee_ceiling_wei
 from daruma_core.hashing import content_hash
 from daruma_core.keeper.duties import (
     Action,
@@ -50,7 +51,6 @@ from daruma_core.reference import snapshot, testnet, venues
 from daruma_core.reference.assets import WorldPool, world_pool
 from daruma_core.reference.fuse import fuse
 
-FEE_CEILING_WEI = 10**17
 DEADLINE_BUCKET_S = 600
 ALERT_REPEAT_S = 1_800
 """An alert still in force is recorded again after this long, so the record shows it lasted."""
@@ -234,6 +234,15 @@ class Keeper:
     landed: dict[str, str] = field(default_factory=dict)
     """Terms key to an intent included and not yet final, followed to its final state for the record."""
     alerts_seen: dict[str, int] = field(default_factory=dict)
+    base_fees: dict[str, int] = field(default_factory=dict)
+    """The base fee of each block a pass read at, so the actions of one pass size their fee ceilings from one read."""
+
+    def _ceiling(self, kind: str, block: str) -> int:
+        """The fee ceiling for an approval of ``kind`` at ``block``'s base fee (F12)."""
+        if block not in self.base_fees:
+            head = self.rpc.request("eth_getBlockByHash", [block, False])
+            self.base_fees = {block: int(head.get("baseFeePerGas") or "0x0", 16)}
+        return fee_ceiling_wei(kind, self.base_fees[block])
 
     def _alert(self, al: Alert, block: str) -> None:
         # the same alert about the same thing with new numbers is the same alert still in force: its key is its kind,
@@ -272,7 +281,8 @@ class Keeper:
         deadline = (now // DEADLINE_BUCKET_S + 2) * DEADLINE_BUCKET_S
         if key in self.landed:
             deadline = now + 2 * DEADLINE_BUCKET_S
-        approval = approve(a.terms, self.signer, FEE_CEILING_WEI, deadline, self.approval_key,
+        ceiling = self._ceiling(str(a.terms["kind"]), block)
+        approval = approve(a.terms, self.signer, ceiling, deadline, self.approval_key,
                            ruling_id="keeper:" + key[:32])  # fmt: skip
         outcome: dict[str, Any]
         try:

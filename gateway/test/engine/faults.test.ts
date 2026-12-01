@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Hex } from "viem";
 import { Engine } from "../../src/engine/engine.js";
+import { initialFees } from "../../src/engine/fees.js";
 import { Journal, type IntentState } from "../../src/engine/journal.js";
 import { DatabaseSync } from "node:sqlite";
 import { ACCOUNTS, approvalId, Chain, tempJournalPath } from "./harness.js";
@@ -447,6 +448,33 @@ describe("RPC faults", () => {
     expect(p.journal.attempts(id)).toHaveLength(0);
     // it holds its nonce and waits: nothing above the ceiling ever leaves the process
     expect(p.journal.intent(id)?.state).toBe("NONCE_ASSIGNED");
+    p.journal.close();
+  });
+
+  it("a first send over its ceiling retires the nonce at once, and the next call goes out behind it (F12)", async () => {
+    const p = proc(tempJournalPath());
+    // the fee cap the engine would use now, by its own rules: a ceiling that pays the 21,000-gas cancel but not the
+    // heartbeat, whose gas limit is at least the 60,000 floor
+    const pub = chain.client().public;
+    const head = await pub.getBlock();
+    const history = await pub.getFeeHistory({ blockCount: 10, blockNumber: head.number, rewardPercentiles: [50] });
+    const next = history.baseFeePerGas[history.baseFeePerGas.length - 1] ?? 0n;
+    const tips = (history.reward ?? []).map((r) => r[0] ?? 0n).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const cap = initialFees(next, tips[Math.floor(tips.length / 2)] ?? 0n).maxFeePerGas;
+    const dear = p.engine.submit({
+      approvalId: approvalId("over-ceiling"),
+      terms: { kind: "heartbeat" },
+      feeCeilingWei: 40_000n * cap,
+      deadlineUnix: FAR,
+    }).intent_id;
+    expect(await run(p, dear, ["CANCELLED"])).toBe("CANCELLED");
+    const [retire] = p.journal.attempts(dear);
+    expect(retire?.is_cancel).toBe(1);
+    const events = p.journal.db.prepare("SELECT type, payload FROM events").all();
+    expect(events.some((e) => e.type === "fee.ceiling" && String(e.payload).includes(dear))).toBe(true);
+    // the key's next call is not held behind it
+    const after = heartbeat("after-the-retired-one")(p);
+    expect(DONE).toContain(await run(p, after));
     p.journal.close();
   });
 

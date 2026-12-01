@@ -73,7 +73,9 @@ export const DEFAULT_TIMINGS: EngineTimings = Object.freeze({
 });
 
 /** The most any approval may allow in fees: 1 HSK. A swap costs about 0.1 HSK at 500 gwei (E1 probe P3). */
-export const MAX_FEE_CEILING_WEI = 10n ** 18n;
+/** The most any one approval's fee ceiling may be: 2 HSK, the same as the core's (`daruma_core.costs`), above the
+ *  largest step's ceiling at mainnet's 500 gwei (F12). Each approval's own ceiling is sized for its kind. */
+export const MAX_FEE_CEILING_WEI = 2n * 10n ** 18n;
 
 export interface EngineDeps {
   readonly client: ChainClient;
@@ -614,6 +616,10 @@ export class Engine {
         intentId: i.intent_id,
         error: new FeeCeilingError(gas * fees.maxFeePerGas, ceiling).message,
       });
+      // nothing was sent yet, and the nonce is this intent's: retire it now with the cheap cancel, rather than hold
+      // every later call of this key behind it until its deadline (F12: a keeper checkpoint held nonce 9 for twenty
+      // minutes on the paper run while four reference updates expired behind it). The caller plans again.
+      if (!cancel) return this.sign(i, ctx, true, prev);
       return;
     }
     const req = {

@@ -22,6 +22,8 @@ from typing import Any
 
 from daruma_core.chain.pricing import BPS, mul_div, trade_floor
 from daruma_core.chain.vault import MAX_DEADLINE_AHEAD, Trade, execution_hash
+from daruma_core.costs import MAX_FEE_CEILING_WEI
+from daruma_core.costs import fee_ceiling_wei as ceiling_for
 from daruma_core.hashing import canonical_json
 from daruma_core.kernel.arb import ArbFacts, ArbRuling, arb_facts_hash, arb_terms, rule_arb
 from daruma_core.kernel.kernel import facts_hash
@@ -45,7 +47,6 @@ HEX_FIELDS = frozenset(
 """The fields holding addresses or hashes, written in lower case (``gateway/src/engine/engine.ts`` ``HEX_FIELDS``)."""
 _HEX = re.compile(r"0x[0-9a-fA-F]*")
 APPROVAL_KEY_BYTES = 32
-MAX_FEE_CEILING_WEI = 10**18
 KINDS = frozenset(
     {
         "commit",
@@ -240,7 +241,10 @@ def approve_swap(plan: TradePlan, decision_id: int, ruling: Ruling, f: Facts, ke
             "decisionId": decision_id,
         },
     }
-    return approve(terms, signer_of(f), f.policy.fee_ceiling_wei, plan.deadline, key, ruling.ruling_id)
+    if f.quote is None:
+        raise ApprovalError("the swap's facts hold no quote, so no gas price to size its fee ceiling from")
+    ceiling = min(ceiling_for("swap", f.quote.gas_price_wei), f.policy.fee_ceiling_wei)
+    return approve(terms, signer_of(f), ceiling, plan.deadline, key, ruling.ruling_id)
 
 
 def approve_arb(ruling: ArbRuling, facts: ArbFacts, deadline: int, key: bytes) -> Approval:

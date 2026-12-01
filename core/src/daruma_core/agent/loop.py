@@ -140,7 +140,7 @@ class Agent:
         if not due:
             return {"sent": False, "last": last, "next": last + heartbeat_interval(timeout)}
         spine = self.x.spine
-        a = approve({"kind": "heartbeat"}, spine.signer(), spine.policy.fee_ceiling_wei, now + HEARTBEAT_TTL_S,
+        a = approve({"kind": "heartbeat"}, spine.signer(), spine.ceiling("heartbeat"), now + HEARTBEAT_TTL_S,
                     self.x.approval_key, "agent:heartbeat:" + secrets.token_hex(8))  # fmt: skip
         tx = self._send(a)
         return {"sent": True, "tx": tx, "missedPeriods": missed, "previous": last}

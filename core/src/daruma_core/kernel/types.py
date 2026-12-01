@@ -166,7 +166,9 @@ class Policy:
     owner_approval_above_quote: int = 0
     """Buys above this many quote units need the owner's approval of the exact terms (0: never)."""
     deadline_s: int = 110
-    fee_ceiling_wei: int = 10**17
+    fee_ceiling_wei: int = 2 * 10**18
+    """The most any one approval's fee ceiling may be. Each approval's own ceiling is sized for its kind from measured
+    gas and the base fee when it is made (``daruma_core.costs.fee_ceiling_wei``, F12); this caps it."""
     gas_share_max_bps: int = 200
     """Most gas may take of a buy's notional."""
 

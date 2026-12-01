@@ -36,3 +36,47 @@ def decision_gas_units(pool_swap_estimate: int) -> int:
     the headroom, rounded up. A cost is never rounded down."""
     units = CYCLE_OVERHEAD_UNITS + max(pool_swap_estimate, 0)
     return -(-units * GAS_HEADROOM_BPS // BPS)
+
+
+# ------------------------------------------------------------------------------------------------ fee ceilings (F12)
+
+STEP_GAS = {
+    "commit": 122_807,
+    "reveal": 143_440,
+    "swap": 599_316,
+    "settle": 194_595,
+    "heartbeat": 29_886,
+    "anchor": 100_164,
+    "refUpdate": 35_242,
+    "checkpoint": 142_315,
+}
+"""Gas each kind of transaction used, read from receipts (``evidence/gas/fork-133.json``; the reference update's on
+the paper fork, 34,843 to 35,242), except the checkpoint's, estimated on the paper vault (none had been included).
+A kind not measured yet takes the largest measured step: a ceiling is a cap, not a price."""
+
+GAS_HEADROOM_PCT = 125
+"""The gateway's gas limit: the estimate times this, in percent (``gateway/src/engine/fees.ts``)."""
+FEE_GROWTH_BLOCKS = 7
+"""The next block's base fee and six more of growth, each at most an eighth, as the engine bounds its fee cap."""
+MAX_TIP_WEI = 2_000_000_000
+"""The largest tip the engine pays (``gateway/src/reads/gas.ts``)."""
+REPLACEMENTS = 2
+"""Replacements the ceiling leaves room for, each raising the fees 15% (the engine's ``bumpPct``)."""
+MAX_FEE_CEILING_WEI = 2 * 10**18
+"""The most any one transaction may spend on fees: 2 HSK, above the largest step's ceiling at mainnet's 500 gwei
+(about 1.33 HSK for the swap) and the same in the gateway (``gateway/src/engine/engine.ts``)."""
+
+
+def fee_ceiling_wei(kind: str, base_fee_wei: int) -> int:
+    """The fee ceiling an approval of ``kind`` carries at ``base_fee_wei``: the most the engine could need to send it
+    and replace it twice, by its own rules, never above the absolute cap. Rounded up: a ceiling one wei short refuses
+    a transaction that should go."""
+    units = STEP_GAS.get(kind, max(STEP_GAS.values()))
+    limit = -(-units * GAS_HEADROOM_PCT // 100)
+    fee = base_fee_wei
+    for _ in range(FEE_GROWTH_BLOCKS):
+        fee = (fee * 9 + 7) // 8
+    need = limit * (fee + MAX_TIP_WEI)
+    for _ in range(REPLACEMENTS):
+        need = -(-need * 115 // 100)
+    return min(need, MAX_FEE_CEILING_WEI)

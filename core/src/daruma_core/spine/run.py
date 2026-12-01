@@ -26,6 +26,7 @@ from eth_hash.auto import keccak
 from daruma_core.chain.reader import Rpc, call_view, mean_tick, read_anchors, read_vault
 from daruma_core.chain.safety import certificate
 from daruma_core.chain.vault import Trade
+from daruma_core.costs import fee_ceiling_wei
 from daruma_core.keeper.runner import GatewayClient, GatewayError, Keeper
 from daruma_core.kernel.approval import Approval, Signer, TradePlan, approve, approve_swap, derive_trade
 from daruma_core.kernel.kernel import facts_hash, rule
@@ -114,6 +115,13 @@ class Spine:
     @property
     def recorder(self) -> Recorder:
         return Recorder(self.ledger)
+
+    def ceiling(self, kind: str) -> int:
+        """The fee ceiling for an approval of ``kind``, sized at the chain's base fee now (F12), under the policy's
+        cap."""
+        head = self.rpc.request("eth_getBlockByNumber", ["latest", False])
+        base = int(head.get("baseFeePerGas") or "0x0", 16)
+        return min(fee_ceiling_wei(kind, base), self.policy.fee_ceiling_wei)
 
     def signer(self) -> Signer:
         return Signer(chain_id=self.chain_id, vault=self.vault, agent=self.agent)
@@ -208,7 +216,7 @@ class Spine:
         s.step = "heartbeat"
 
     def step_heartbeat(self, s: State) -> None:
-        a = approve({"kind": "heartbeat"}, self.signer(), self.policy.fee_ceiling_wei, int(time.time()) + 600,
+        a = approve({"kind": "heartbeat"}, self.signer(), self.ceiling("heartbeat"), int(time.time()) + 600,
                     self.approval_key, "spine:heartbeat:" + secrets.token_hex(8))  # fmt: skip
         self.send(a, None, "heartbeat", s)
         s.step = "commit"
@@ -236,7 +244,7 @@ class Spine:
                                    head)  # fmt: skip
         (count,) = call_view(self.rpc, self.book, "count", (), ("uint256",), (), head)
         terms = {"kind": "commit", "commitHash": "0x" + bytes(commit_hash).hex(), "executionHash": trade.execution_hash}
-        a = approve(terms, self.signer(), self.policy.fee_ceiling_wei, int(time.time()) + 600, self.approval_key,
+        a = approve(terms, self.signer(), self.ceiling(terms["kind"]), int(time.time()) + 600, self.approval_key,
                     r.ruling_id)  # fmt: skip
         tx = self.send(a, ruling_seq, "commit", s)
         decision_id = self._committed_id(tx, int(count))
@@ -262,7 +270,7 @@ class Spine:
     def step_reveal(self, s: State) -> None:
         assert s.note is not None and s.salt is not None and s.decision_id is not None
         terms = {"kind": "reveal", "id": s.decision_id, "note": s.note, "salt": s.salt, "text": self.plan.text}
-        a = approve(terms, self.signer(), self.policy.fee_ceiling_wei, int(time.time()) + 600, self.approval_key,
+        a = approve(terms, self.signer(), self.ceiling("reveal"), int(time.time()) + 600, self.approval_key,
                     s.ruling_id or "")  # fmt: skip
         self.send(a, None, "reveal", s)
         s.step = "swap"
@@ -321,7 +329,7 @@ class Spine:
         rng = next_range([self.ledger.entry(i) for i in range(self.ledger.count())], anchored)
         if rng is not None:
             terms = anchor_terms(rng, [self.ledger.entry(i) for i in range(self.ledger.count())])
-            a = approve(terms, self.signer(), self.policy.fee_ceiling_wei, int(time.time()) + 600, self.approval_key,
+            a = approve(terms, self.signer(), self.ceiling(terms["kind"]), int(time.time()) + 600, self.approval_key,
                         "spine:anchor")  # fmt: skip
             self.send(a, None, "anchor", s)
         verdict = verify_directory(self.ledger.dir)

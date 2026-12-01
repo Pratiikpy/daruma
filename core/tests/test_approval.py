@@ -13,6 +13,7 @@ import pytest
 
 from daruma_core.chain.pricing import trade_floor
 from daruma_core.chain.vault import Trade, execution_hash
+from daruma_core.costs import MAX_FEE_CEILING_WEI
 from daruma_core.kernel.approval import (
     ApprovalError,
     Signer,
@@ -180,6 +181,6 @@ def test_only_the_agents_calls_with_a_bounded_fee_can_be_approved() -> None:
     with pytest.raises(ApprovalError):
         approve({"kind": "cancel"}, SIGNER, 10**17, 1, KEY, "")
     with pytest.raises(ApprovalError):
-        approve({"kind": "heartbeat"}, SIGNER, 10**18 + 1, 1, KEY, "")
+        approve({"kind": "heartbeat"}, SIGNER, MAX_FEE_CEILING_WEI + 1, 1, KEY, "")
     with pytest.raises(ApprovalError):
         approve({"kind": "heartbeat"}, SIGNER, 0, 1, KEY, "")

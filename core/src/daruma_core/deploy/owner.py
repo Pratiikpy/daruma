@@ -3,7 +3,7 @@ each sent with the owner's key in forge's environment only and read back from th
 
     appoint AGENT [--days 30] [--budget 100]   queue the agent (it applies after the vault's loosening delay)
     apply-agent                               apply the queued agent
-    fund HSK                                  wrap HSK, buy USDT with it in the listed WHSK pool, deposit it
+    fund HSK                                  wrap HSK, buy USDT through the WHSK pool quoting most, deposit it
     gas ADDRESS HSK                           send HSK for an operator key's fees
 
 The vault and the network come from the deployment's manifest. A step's result is printed as read from the chain.
