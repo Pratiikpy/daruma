@@ -44,14 +44,15 @@ STEP_GAS = {
     "commit": 122_807,
     "reveal": 143_440,
     "swap": 599_316,
-    "settle": 194_595,
+    "settle": 198_311,
     "heartbeat": 29_886,
     "anchor": 100_164,
     "refUpdate": 35_242,
     "checkpoint": 142_315,
 }
-"""Gas each kind of transaction used, read from receipts (``evidence/gas/fork-133.json``; the reference update's on
-the paper fork, 34,843 to 35,242), except the checkpoint's, estimated on the paper vault (none had been included).
+"""The most gas each kind of transaction has used, read from receipts (``evidence/gas/fork-133.json``; the paper run's
+settlement on a mainnet fork, 198,311, and its reference updates, 34,843 to 35,242), except the checkpoint's,
+estimated on the paper vault (none had been included when this was written).
 A kind not measured yet takes the largest measured step: a ceiling is a cap, not a price."""
 
 GAS_HEADROOM_PCT = 125
