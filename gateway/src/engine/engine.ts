@@ -19,6 +19,7 @@ import {
   buildCall,
   termsFromJson,
   termsToJson,
+  checkTermsShape,
   verifyBeforeSigning,
   type Terms,
   type Wiring,
@@ -130,6 +131,7 @@ export const HEX_FIELDS: ReadonlySet<string> = new Set([
   "salt",
   "reason",
   "root",
+  "signature",
 ]);
 
 /** Keys in Python's order: by Unicode code point, not by UTF-16 code unit as JavaScript's `<` compares. */
@@ -246,6 +248,15 @@ export class Engine {
 
   get journal(): Journal {
     return this.d.journal;
+  }
+
+  /** The chain this engine sends to, and the contracts and key it is wired to. */
+  get chain(): ChainClient {
+    return this.d.client;
+  }
+
+  get wiring(): Wiring {
+    return this.d.wiring;
   }
 
   /** Whether new nonces are refused; and why. */
@@ -459,7 +470,14 @@ export class Engine {
 
   private async verify(i: IntentRow, ctx: PassContext): Promise<void> {
     if (this.expired(i, ctx)) return;
-    const call = buildCall(this.d.wiring, termsFromJson(i.terms_json));
+    const terms = termsFromJson(i.terms_json);
+    try {
+      checkTermsShape(terms);
+    } catch (error) {
+      this.d.journal.transition(i.intent_id, "PLANNED", "REJECTED", clean(error));
+      return;
+    }
+    const call = buildCall(this.d.wiring, terms);
     if (call.to !== i.to_addr || call.data !== i.data) {
       this.d.journal.transition(
         i.intent_id,

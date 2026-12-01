@@ -55,6 +55,10 @@ PRICE_PATHS: dict[str, str] = {
     "pair that is not WHSK/quote gives gas 0, which gate 6 refuses as not priced",
     "chain/pricing.py": "ports of the vault's pricing; a stop needs spot and the TWAP to agree, as the vault's does",
     "chain/quote.py": "the quoter's own simulation; spot is only the base the impact is measured from",
+    "rules/runner.py": (
+        "spot is only the base of the quote's impact; whether a rule fills is the quoter's real amount against the "
+        "vault's own floor (`checkRuleFill`), and the vault enforces the owner's price on chain"
+    ),
     "chain/reader.py": "reads slot0 as spot, observe as TWAP (None, never spot, when it reverts)",
     "chain/v3.py": "pool maths and the pool read used by the arbitrage and the paper sync",
     "deploy/listing.py": "reads slot0 to list a pool; no decision is made on it",

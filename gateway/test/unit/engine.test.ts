@@ -142,6 +142,30 @@ describe("the check before signing", () => {
     expect(() => verifyBeforeSigning(W, zero, req(zero), 10n ** 18n)).toThrow(/minimum out/);
   });
 
+  it("refuses a rule's fill without a size or a minimum out, and encodes one as the vault's swapByRule (HUMAN 14)", () => {
+    const rule = {
+      pool: W.vault,
+      buy: true,
+      limitTick: -42_000,
+      total: 20_000_000n,
+      maxPerFill: 10_000_000n,
+      minInterval: 0,
+      expiry: 1_900_000_000n,
+      salt: 7n,
+    };
+    const sig = `0x${"ab".repeat(65)}` as const;
+    const good: Terms = { kind: "ruleFill", rule, signature: sig, amountIn: 5_000_000n, minOut: 1n, deadline: 1n };
+    expect(() => verifyBeforeSigning(W, good, req(good), 10n ** 18n)).not.toThrow();
+    expect(buildCall(W, good).to).toBe(W.vault);
+    for (const bad of [
+      { ...good, minOut: 0n },
+      { ...good, amountIn: 0n },
+    ] as Terms[])
+      expect(() => verifyBeforeSigning(W, bad, req(bad), 10n ** 18n)).toThrow(/size and a minimum out/);
+    // terms survive the journal exactly, signature and all
+    expect(termsFromJson(termsToJson(good))).toEqual(good);
+  });
+
   it("keeps terms exact through the journal, and a text that looks like a number stays text", () => {
     expect(termsFromJson(termsToJson(swap))).toEqual(swap);
     const reveal: Terms = {

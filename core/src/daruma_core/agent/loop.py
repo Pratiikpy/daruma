@@ -25,6 +25,7 @@ from daruma_core.chain.vault import Mandate
 from daruma_core.keeper.runner import GatewayError
 from daruma_core.kernel.approval import approve
 from daruma_core.ledger.recorder import Recorder
+from daruma_core.rules.runner import rules_once
 from daruma_core.spine.__main__ import Assembly
 from daruma_core.spine.run import Plan
 
@@ -115,6 +116,7 @@ class Agent:
         self._step(steps, "heartbeat", lambda: self.heartbeat(block))
         if self.x.executor:
             self._step(steps, "arbitrage", lambda: self.arbitrage().summary())
+        self._step(steps, "rules", self.rules)
         self._step(steps, "decision", self.decision)
         self._write(status)
         return status
@@ -149,6 +151,14 @@ class Agent:
         assert self.x.executor is not None
         return arbitrage_once(self.x.rpc, self.x.chain, self.x.vault, self.x.executor, self.x.agent,
                               Recorder(self.x.record), self.x.approval_key, self.x.agent_gw)  # fmt: skip
+
+    def rules(self) -> list[dict[str, Any]]:
+        """The owner's signed rules (HUMAN 14): each with why it waits, and at most one fill sent this cycle."""
+        spine = self.x.spine
+        outcomes = rules_once(self.x.rpc, self.x.chain, self.x.vault, self.x.agent, Recorder(self.x.record),
+                              self.x.approval_key, spine.signer(), spine.ceiling("ruleFill"), self.x.agent_gw,
+                              self._send)  # fmt: skip
+        return [{"rule": o.rule_id, "sent": o.sent, "why": o.why} for o in outcomes]
 
     def decision(self) -> dict[str, Any]:
         if self.decision_path.exists():

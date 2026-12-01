@@ -2,7 +2,7 @@
 // `confirm.py`'s two-record rule, own-argus-local.md 3.6): the vault's own `Traded` event, the ERC-20 `Transfer` logs
 // in the same receipt, and the vault's balance change between the block before and the inclusion block. All three must
 // agree to the unit; any difference is DISAGREED and halts the engine. Nothing is ever taken from a quote.
-import { decodeEventLog, getAddress, parseAbiItem, type Address, type TransactionReceipt } from "viem";
+import { decodeEventLog, getAddress, maxUint256, parseAbiItem, type Address, type TransactionReceipt } from "viem";
 import { mandateVaultAbi } from "@daruma/abi";
 import { erc20Abi, v3PoolAbi } from "../chain/abis.js";
 import type { ChainClient } from "../chain/client.js";
@@ -25,7 +25,7 @@ export interface FillEvidence {
 
 /** The calls that move the vault's tokens, and so have a fill: a swap, and a stop's exit. */
 export function hasFill(kind: string): boolean {
-  return kind === "swap" || kind === "stopOut";
+  return kind === "swap" || kind === "stopOut" || kind === "ruleFill";
 }
 
 /**
@@ -38,7 +38,8 @@ export async function reconcileFill(
   terms: Terms,
   r: TransactionReceipt,
 ): Promise<FillEvidence> {
-  if (terms.kind !== "swap" && terms.kind !== "stopOut") throw new Error("only a swap or a stop exit has a fill");
+  if (terms.kind !== "swap" && terms.kind !== "stopOut" && terms.kind !== "ruleFill")
+    throw new Error("only a swap, a rule's fill or a stop exit has a fill");
   const block = r.blockNumber;
   const quote = getAddress(
     (await client.public.readContract({
@@ -50,8 +51,8 @@ export async function reconcileFill(
   );
   let asset: Address;
   let buy: boolean;
-  if (terms.kind === "swap") {
-    const t = terms.trade;
+  if (terms.kind === "swap" || terms.kind === "ruleFill") {
+    const t = terms.kind === "swap" ? terms.trade : terms.rule;
     const [token0, token1] = await Promise.all([
       client.public.readContract({ address: t.pool, abi: v3PoolAbi, functionName: "token0", blockNumber: block }),
       client.public.readContract({ address: t.pool, abi: v3PoolAbi, functionName: "token1", blockNumber: block }),
@@ -75,6 +76,12 @@ export async function reconcileFill(
       if (terms.kind === "swap" && ev.eventName === "Traded") {
         const a = ev.args as unknown as { amountIn: bigint; amountOut: bigint; decisionId: bigint };
         if (a.decisionId === terms.trade.decisionId) traded = { amountIn: a.amountIn, amountOut: a.amountOut };
+      }
+      // a rule's fill names no decision (`NO_DECISION`): its own record is the Traded of that amount in this receipt
+      if (terms.kind === "ruleFill" && ev.eventName === "Traded") {
+        const a = ev.args as unknown as { amountIn: bigint; amountOut: bigint; decisionId: bigint };
+        if (a.decisionId === maxUint256 && a.amountIn === terms.amountIn)
+          traded = { amountIn: a.amountIn, amountOut: a.amountOut };
       }
       if (terms.kind === "stopOut" && ev.eventName === "StopOut") {
         const a = ev.args as unknown as { asset: Address; caller: Address; amountIn: bigint; amountOut: bigint };

@@ -14,6 +14,7 @@ import { quote } from "../quote/service.js";
 import type { Gateway } from "../service.js";
 import { errorEnvelope, statusOf, toJson } from "./errors.js";
 import { registerIntentRoutes } from "./intents.js";
+import { registerRuleRoutes } from "./rules.js";
 import { markRelay, relayMayCall } from "./scope.js";
 
 const AddressString = Type.String({ pattern: "^0x[0-9a-fA-F]{40}$" });
@@ -387,6 +388,8 @@ export function buildServer(gw: Gateway, options: ServerOptions = {}): FastifyIn
   );
 
   registerIntentRoutes(app, () => gw.engine(), chainId);
+  // the owner's signed rules, which the agent's engine carries out (HUMAN 14)
+  registerRuleRoutes(app, () => gw.engine());
   // the keeper's own engine: its own key, journal and calls (calls.ts KEEPER_KINDS)
   registerIntentRoutes(app, () => gw.keeperEngine(), chainId, "/v1/keeper");
   return app;

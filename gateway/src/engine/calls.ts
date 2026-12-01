@@ -14,6 +14,18 @@ export interface TradeTerms {
   readonly decisionId: bigint;
 }
 
+/** An owner's signed rule (`MandateVault.Rule`, HUMAN 14): what the vault checks the owner's signature over. */
+export interface RuleTerms {
+  readonly pool: Address;
+  readonly buy: boolean;
+  readonly limitTick: number;
+  readonly total: bigint;
+  readonly maxPerFill: bigint;
+  readonly minInterval: number;
+  readonly expiry: bigint;
+  readonly salt: bigint;
+}
+
 export interface NoteTerms {
   readonly pool: Address;
   readonly above: boolean;
@@ -83,6 +95,15 @@ export type Terms =
   /** Write the world reference for a pool (the keeper alone may, within the feed's bounds). */
   | { readonly kind: "refUpdate"; readonly pool: Address; readonly tick: number }
   | { readonly kind: "swap"; readonly trade: TradeTerms }
+  /** One fill of an owner's signed rule: the vault checks the signature, the rule and every gate but the decision. */
+  | {
+      readonly kind: "ruleFill";
+      readonly rule: RuleTerms;
+      readonly signature: Hex;
+      readonly amountIn: bigint;
+      readonly minOut: bigint;
+      readonly deadline: bigint;
+    }
   /** An atomic arbitrage through `ArbExecutor`: it never spends the vault's money and reverts unless it profits. */
   | { readonly kind: "arb"; readonly arb: ArbTerms }
   | { readonly kind: "heartbeat" }
@@ -126,6 +147,7 @@ export const AGENT_KINDS: ReadonlySet<string> = new Set([
   "reveal",
   "settle",
   "swap",
+  "ruleFill",
   "arb",
   "heartbeat",
   "pauseEntries",
@@ -205,6 +227,16 @@ export function buildCall(w: Wiring, t: Terms): BuiltCall {
         to: w.vault,
         value: 0n,
         data: encodeFunctionData({ abi: mandateVaultAbi, functionName: "swap", args: [t.trade] }),
+      };
+    case "ruleFill":
+      return {
+        to: w.vault,
+        value: 0n,
+        data: encodeFunctionData({
+          abi: mandateVaultAbi,
+          functionName: "swapByRule",
+          args: [t.rule, t.signature, t.amountIn, t.minOut, t.deadline],
+        }),
       };
     case "arb": {
       if (w.arb === undefined) throw new Error("this engine has no arbitrage executor");
@@ -343,7 +375,18 @@ export function verifyBeforeSigning(w: Wiring, t: Terms, req: SignRequest, feeCe
     throw new TermsMismatchError(`function ${decoded.functionName} is not ${want.functionName}`);
   if (!sameArgs(decoded.args ?? [], want.args ?? []))
     throw new TermsMismatchError(`the arguments of ${want.functionName} differ from the approval`);
+  checkTermsShape(t);
+}
+
+/**
+ * What the terms alone must hold, whatever the call: a floor on every trade, a size on every trade and stop. Checked
+ * when an intent is verified, before it holds a nonce, so a bad one is refused without a cancel to pay for; and again
+ * before signing.
+ */
+export function checkTermsShape(t: Terms): void {
   if (t.kind === "swap" && t.trade.minOut === 0n) throw new TermsMismatchError("a swap needs a minimum out");
+  if (t.kind === "ruleFill" && (t.minOut === 0n || t.amountIn === 0n))
+    throw new TermsMismatchError("a rule's fill needs a size and a minimum out");
   if (t.kind === "arb" && (t.arb.minProfit === 0n || t.arb.amountIn === 0n))
     throw new TermsMismatchError("an arbitrage needs a size and a floor above zero");
   if (t.kind === "stopOut" && t.maxSliceIn === 0n) throw new TermsMismatchError("a stop sells a positive slice");

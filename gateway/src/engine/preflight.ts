@@ -136,6 +136,11 @@ export async function expectationFor(t: Terms, v: VaultView): Promise<Expectatio
     const [tokenIn, tokenOut] = t.trade.buy ? [quote, asset] : [asset, quote];
     return { kind: "swap", pool: t.trade.pool, tokenIn, tokenOut, maxIn: t.trade.amountIn, minOut: t.trade.minOut };
   }
+  if (t.kind === "ruleFill") {
+    const [quote, asset] = await Promise.all([v.quote(), v.assetOf(t.rule.pool)]);
+    const [tokenIn, tokenOut] = t.rule.buy ? [quote, asset] : [asset, quote];
+    return { kind: "swap", pool: t.rule.pool, tokenIn, tokenOut, maxIn: t.amountIn, minOut: t.minOut };
+  }
   if (t.kind === "stopOut") {
     const [quote, pool] = await Promise.all([v.quote(), v.poolOf(t.asset)]);
     // the vault sets its own floor for a stop; the engine asks only that something comes back for what it sells

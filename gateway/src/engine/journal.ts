@@ -181,7 +181,16 @@ CREATE TABLE IF NOT EXISTS transitions (
 CREATE TABLE IF NOT EXISTS lease (key TEXT PRIMARY KEY, owner TEXT NOT NULL, expires_at INTEGER NOT NULL, fencing_token INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, payload TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS flags (key TEXT PRIMARY KEY, value TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS rules (rule_id TEXT PRIMARY KEY, rule_json TEXT NOT NULL, signature TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL);
 `;
+
+export interface RuleRow {
+  readonly rule_id: string;
+  readonly rule_json: string;
+  readonly signature: string;
+  readonly text: string;
+  readonly at: number;
+}
 
 export class LeaseLostError extends Error {
   constructor(key: string) {
@@ -674,6 +683,21 @@ export class Journal {
 
   flag(key: string): string | undefined {
     return (this.db.prepare("SELECT value FROM flags WHERE key = ?").get(key) as { value: string } | undefined)?.value;
+  }
+
+  // ------------------------------------------------------------------------------------------------ owner's rules
+
+  /** Keep an owner's signed rule (HUMAN 14) by its id, the vault's EIP-712 digest; the same rule twice is one. */
+  putRule(ruleId: string, ruleJson: string, signature: string, text: string): void {
+    this.tx(() => {
+      this.db
+        .prepare("INSERT OR IGNORE INTO rules (rule_id, rule_json, signature, text, at) VALUES (?, ?, ?, ?, ?)")
+        .run(ruleId.toLowerCase(), ruleJson, signature.toLowerCase(), text, this.now());
+    });
+  }
+
+  rules(): RuleRow[] {
+    return this.db.prepare("SELECT * FROM rules ORDER BY at, rule_id").all() as unknown as RuleRow[];
   }
 
   clearFlag(key: string): void {

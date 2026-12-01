@@ -117,7 +117,14 @@ describe("the gateway refuses every caller without the token (C11)", () => {
     );
     await scoped.ready();
     const auth = { authorization: `Bearer ${RELAY}` };
-    const open = ["POST /v1/keeper/intents", `GET /v1/keeper/intents/0x${"2".repeat(64)}`, "GET /v1/intents"];
+    // the owner's signed rules too (HUMAN 14): the rule route checks the owner's signature itself before keeping one
+    const open = [
+      "POST /v1/keeper/intents",
+      `GET /v1/keeper/intents/0x${"2".repeat(64)}`,
+      "GET /v1/intents",
+      "POST /v1/rules",
+      "GET /v1/rules",
+    ];
     for (const r of await routes()) {
       const key = `${r.method} ${r.url}`;
       const res = await scoped.inject({

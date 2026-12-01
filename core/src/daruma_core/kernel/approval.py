@@ -42,6 +42,7 @@ HEX_FIELDS = frozenset(
         "salt",
         "reason",
         "root",
+        "signature",
     }
 )
 """The fields holding addresses or hashes, written in lower case (``gateway/src/engine/engine.ts`` ``HEX_FIELDS``)."""
@@ -54,6 +55,7 @@ KINDS = frozenset(
         "settle",
         "arb",
         "swap",
+        "ruleFill",
         "heartbeat",
         "pauseEntries",
         "tighten",
@@ -119,7 +121,7 @@ def approval_id(key: bytes, s: Signer, terms: dict[str, Any], fee_ceiling_wei: i
 # the fields the gateway's schema takes as decimal strings (uint64 and wider); the narrower ones are JSON numbers
 _STRING_INTS = frozenset(
     {"id", "amountIn", "minOut", "deadline", "decisionId", "version", "expiry", "maxTradeQuote", "dailyNotionalQuote",
-     "dailyCostQuote", "maxSliceIn", "fromRecord", "toRecord", "minProfit"}
+     "dailyCostQuote", "maxSliceIn", "fromRecord", "toRecord", "minProfit", "total", "maxPerFill", "salt"}
 )  # fmt: skip
 
 

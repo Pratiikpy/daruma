@@ -166,7 +166,7 @@ class Recorder:
             raise RecordError("a fill carries the hashes of the transaction and the block that made it")
         if verdict not in VERDICTS:
             raise RecordError(f"no fill verdict {verdict!r}")
-        if kind not in {"swap", "stopOut"}:
+        if kind not in {"swap", "stopOut", "ruleFill"}:
             raise RecordError(f"a {kind} has no fill")
         return self.ledger.append(
             "fill",

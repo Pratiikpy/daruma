@@ -5,7 +5,7 @@ import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import type { FastifyInstance } from "fastify";
 import { Type, type Static } from "typebox";
 import { getAddress, type Hex } from "viem";
-import type { Terms } from "../engine/calls.js";
+import type { RuleTerms, Terms } from "../engine/calls.js";
 import type { Engine } from "../engine/engine.js";
 import type { IntentState } from "../engine/journal.js";
 import { toJson } from "./errors.js";
@@ -14,6 +14,34 @@ import { isRelay } from "./scope.js";
 const Address = Type.String({ pattern: "^0x[0-9a-fA-F]{40}$" });
 const Bytes32 = Type.String({ pattern: "^0x[0-9a-fA-F]{64}$" });
 const Uint = Type.String({ pattern: "^[0-9]{1,78}$" });
+
+/** An owner's signed rule as the request carries it (`MandateVault.Rule`). */
+export const RuleSchema = Type.Object(
+  {
+    pool: Type.String({ pattern: "^0x[0-9a-fA-F]{40}$" }),
+    buy: Type.Boolean(),
+    limitTick: Type.Integer({ minimum: -887_272, maximum: 887_272 }),
+    total: Type.String({ pattern: "^[0-9]{1,78}$" }),
+    maxPerFill: Type.String({ pattern: "^[0-9]{1,78}$" }),
+    minInterval: Type.Integer({ minimum: 0, maximum: 4_294_967_295 }),
+    expiry: Type.String({ pattern: "^[0-9]{1,20}$" }),
+    salt: Type.String({ pattern: "^[0-9]{1,78}$" }),
+  },
+  { additionalProperties: false },
+);
+
+export function ruleFromRequest(r: Static<typeof RuleSchema>): RuleTerms {
+  return {
+    pool: getAddress(r.pool.toLowerCase()),
+    buy: r.buy,
+    limitTick: r.limitTick,
+    total: BigInt(r.total),
+    maxPerFill: BigInt(r.maxPerFill),
+    minInterval: r.minInterval,
+    expiry: BigInt(r.expiry),
+    salt: BigInt(r.salt),
+  };
+}
 const Small = (max: number) => Type.Integer({ minimum: 0, maximum: max });
 
 const NoteSchema = Type.Object(
@@ -89,6 +117,17 @@ const TermsSchema = Type.Union([
         { pool: Address, buy: Type.Boolean(), amountIn: Uint, minOut: Uint, deadline: Uint, decisionId: Uint },
         { additionalProperties: false },
       ),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal("ruleFill"),
+      rule: RuleSchema,
+      signature: Type.String({ pattern: "^0x[0-9a-fA-F]{2,8192}$" }),
+      amountIn: Uint,
+      minOut: Uint,
+      deadline: Uint,
     },
     { additionalProperties: false },
   ),
@@ -185,6 +224,15 @@ export function termsFromRequest(t: Static<typeof TermsSchema>): Terms {
           deadline: BigInt(t.trade.deadline),
           decisionId: BigInt(t.trade.decisionId),
         },
+      };
+    case "ruleFill":
+      return {
+        kind: "ruleFill",
+        rule: ruleFromRequest(t.rule),
+        signature: t.signature.toLowerCase() as Hex,
+        amountIn: BigInt(t.amountIn),
+        minOut: BigInt(t.minOut),
+        deadline: BigInt(t.deadline),
       };
     case "arb": {
       const a = t.arb;
