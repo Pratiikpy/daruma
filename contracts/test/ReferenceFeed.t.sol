@@ -91,22 +91,11 @@ contract ReferenceFeedTest is Test {
         feed.update(pool, -25_000);
     }
 
-    /// F7b, M4: once a pool has a reference, the owner may change its bounds but never jump its tick; only the keeper
-    ///          moves it, within the bounds.
-    function test_ConfigureCannotMoveAConfiguredReference() public {
-        vm.prank(owner);
-        vm.expectRevert(abi.encodeWithSelector(ReferenceFeed.ReferenceLocked.selector, pool, int24(-25_000)));
-        feed.configure(pool, cfg, 0);
-        // nor by disabling the pool and enabling it again
-        ReferenceFeed.Config memory off = cfg;
-        off.enabled = false;
-        vm.prank(owner);
-        feed.configure(pool, off, -25_000);
-        vm.prank(owner);
-        vm.expectRevert(abi.encodeWithSelector(ReferenceFeed.ReferenceLocked.selector, pool, int24(-25_000)));
-        feed.configure(pool, cfg, -20_000);
-
-        // narrower bounds at the same tick are taken: the tick and the keeper's time are kept, the budget capped
+    /// F7b, M4 and the vault v2 review's M2: once a pool has a reference, the owner may change its bounds and keep the
+    ///          tick, or reset the tick to correct a wrong one; a reset reads as stale until the keeper writes a step
+    ///          from it, so the owner alone can never make a moved reference fresh.
+    function test_AnOwnersResetReadsStaleUntilTheKeeperConfirmsIt() public {
+        // narrower bounds at the same tick: the tick and the keeper's time are kept, the budget capped
         (, uint64 at0,) = feed.read(pool);
         vm.warp(vm.getBlockTimestamp() + 60);
         ReferenceFeed.Config memory narrow = cfg;
@@ -118,14 +107,29 @@ contract ReferenceFeedTest is Test {
         assertEq(tick, -25_000);
         assertEq(at, at0, "the time of the last write stays the keeper's");
         assertLe(budget, narrow.maxHourTicks, "the budget is capped at the new bounds");
-        // and the keeper still moves it, by no more than the new step
+        (,, bool fresh) = feed.read(pool);
+        assertTrue(fresh, "bounds alone leave the reference as it was");
+
+        // a reset to another tick: taken, and stale at once
+        vm.expectEmit(address(feed));
+        emit ReferenceFeed.ReferenceReset(pool, -20_000, -25_000);
+        vm.prank(owner);
+        feed.configure(pool, cfg, -20_000);
+        (tick,, fresh) = feed.read(pool);
+        assertEq(tick, -20_000);
+        assertFalse(fresh, "a reference the owner moved is not fresh until the keeper confirms it");
+        vm.expectRevert(abi.encodeWithSelector(ReferenceFeed.Stale.selector, pool, uint64(1)));
+        feed.readFresh(pool);
+
+        // the keeper confirms it with a step from the reset tick, within the bounds; only then is it fresh
         vm.prank(keeper);
-        vm.expectRevert(abi.encodeWithSelector(ReferenceFeed.StepTooLarge.selector, uint256(50), uint24(20)));
-        feed.update(pool, -24_950);
+        vm.expectRevert(abi.encodeWithSelector(ReferenceFeed.StepTooLarge.selector, uint256(5000), uint24(50)));
+        feed.update(pool, -25_000);
         vm.prank(keeper);
-        feed.update(pool, -24_980);
-        (tick,,) = feed.read(pool);
-        assertEq(tick, -24_980);
+        feed.update(pool, -20_010);
+        (tick,, fresh) = feed.read(pool);
+        assertEq(tick, -20_010);
+        assertTrue(fresh);
     }
 
     function test_UnconfiguredPoolIsStale() public {

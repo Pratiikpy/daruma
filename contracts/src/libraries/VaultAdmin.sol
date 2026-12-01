@@ -30,7 +30,8 @@ library VaultAdmin {
         _check(s, m);
         // any change by the owner also retires every signature not yet used
         s.sigNonce++;
-        if (MandateRules.looserField(m, s.mandate) == 0) {
+        // judged against the owner's own last version, not the agent's narrowing of it (vault v2 review, M1)
+        if (MandateRules.looserField(m, s.ownerMandate) == 0) {
             _apply(s, m);
         } else {
             s.pendingMandate = m;
@@ -109,6 +110,7 @@ library VaultAdmin {
 
     function _apply(MandateVault.State storage s, MandateVault.Mandate memory m) private {
         s.mandate = m;
+        s.ownerMandate = m;
         s.tightenings = 0;
         if (s.loosenAt != 0 && s.pendingMandate.version <= m.version) {
             delete s.pendingMandate;

@@ -155,6 +155,12 @@ contract MandateVault is EIP712, ReentrancyGuardTransient {
         /// the agent's tightenings of the owner's current version: counted apart from the version, so a tightening
         /// never takes the version number an owner's signed change was made for (F7b, M3)
         uint64 tightenings;
+        /// the mandate as the owner last set it, before any tightening by the agent: an owner's change is judged
+        /// tighter or looser against this, so a tightening of one field cannot turn the owner's tightening of
+        /// another into a loosening that waits (vault v2 review, M1)
+        Mandate ownerMandate;
+        /// bumped by `revokeAllRules`: every rule signed under an earlier epoch stops at once
+        uint64 ruleEpoch;
         /// the owner's signed rules, by their EIP-712 digest
         mapping(bytes32 ruleId => RuleState) rules;
         // roles
@@ -251,6 +257,7 @@ contract MandateVault is EIP712, ReentrancyGuardTransient {
     ///         carries `NO_DECISION` as its decision id.
     event RuleFilled(bytes32 indexed ruleId, uint256 amountIn, uint256 amountOut, uint256 filled);
     event RuleCancelled(bytes32 indexed ruleId, address by);
+    event RulesRevoked(uint64 epoch, address by);
     event LooseningQueued(uint64 indexed version, bytes32 mandateHash, uint64 at);
     event LooseningCancelled(address by);
     event PoolQueued(address indexed pool, uint64 at);
@@ -379,6 +386,7 @@ contract MandateVault is EIP712, ReentrancyGuardTransient {
         LOOSEN_DELAY = loosenDelay;
         MandateRules.validate(initial);
         s.mandate = initial;
+        s.ownerMandate = initial;
         s.guardian = guardian_;
         s.day = uint64(block.timestamp / 1 days);
         emit GuardianSet(guardian_);
@@ -548,9 +556,19 @@ contract MandateVault is EIP712, ReentrancyGuardTransient {
     /// @notice The decision id a rule's fill carries in its `Traded` event: no decision backs it.
     uint256 public constant NO_DECISION = type(uint256).max;
 
-    /// @notice The EIP-712 digest the owner signs for a rule. It is also the rule's id.
+    /// @notice The EIP-712 digest the owner signs for a rule under the current rule epoch. It is also the rule's id.
     function ruleDigest(Rule calldata r) public view returns (bytes32) {
-        return _hashTypedDataV4(MandateRules.ruleHash(r));
+        return _hashTypedDataV4(MandateRules.ruleHash(r, s.ruleEpoch));
+    }
+
+    /// @notice Stop every rule signed so far, including any the app has lost track of. The guardian may too.
+    function revokeAllRules() external onlyOwnerOrGuardian {
+        s.ruleEpoch += 1;
+        emit RulesRevoked(s.ruleEpoch, msg.sender);
+    }
+
+    function ruleEpoch() external view returns (uint64) {
+        return s.ruleEpoch;
     }
 
     /// @notice The agent's power over the owner's rules: one fill of a rule the owner signed, under every gate but the

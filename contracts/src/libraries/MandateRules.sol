@@ -25,14 +25,14 @@ library MandateRules {
 
     bytes32 internal constant RULE_TYPEHASH = keccak256(
         "Rule(address pool,bool buy,int24 limitTick,uint256 total,uint256 maxPerFill,uint32 minInterval,uint64 expiry,"
-        "uint256 salt)"
+        "uint256 salt,uint64 epoch)"
     );
 
-    /// @notice The EIP-712 struct hash of an owner's rule.
-    function ruleHash(MandateVault.Rule calldata r) external pure returns (bytes32) {
+    /// @notice The EIP-712 struct hash of an owner's rule signed under rule epoch `epoch`.
+    function ruleHash(MandateVault.Rule calldata r, uint64 epoch) external pure returns (bytes32) {
         return keccak256(
             abi.encode(
-                RULE_TYPEHASH, r.pool, r.buy, r.limitTick, r.total, r.maxPerFill, r.minInterval, r.expiry, r.salt
+                RULE_TYPEHASH, r.pool, r.buy, r.limitTick, r.total, r.maxPerFill, r.minInterval, r.expiry, r.salt, epoch
             )
         );
     }

@@ -267,6 +267,129 @@ contract MandateVaultRulesForkTest is VaultForkBase {
         vault.swapByRule(r, sig, (10 * U), 0, uint64(vm.getBlockTimestamp() + 60));
     }
 
+    // ------------------------------------------------------------------------------------------------ the review's cases
+
+    function test_RevokeAllStopsEveryRuleSignedBefore() public {
+        MandateVault.Rule memory a = _rule(true, _limit(true, 200), (30 * U), (10 * U), 0);
+        MandateVault.Rule memory b = _rule(true, _limit(true, 200), (30 * U), (10 * U), 0);
+        bytes memory sigA = _sign(a, ownerKey);
+        bytes memory sigB = _sign(b, ownerKey);
+        _fill(a, sigA, (5 * U));
+        vm.expectEmit(address(vault));
+        emit MandateVault.RulesRevoked(1, owner);
+        vm.prank(owner);
+        vault.revokeAllRules();
+        assertEq(vault.ruleEpoch(), 1);
+        // both were signed under epoch 0: their digests now differ, so neither signature is the owner's any more
+        vm.warp(vm.getBlockTimestamp() + 11 minutes);
+        _refreshReference(whskPool);
+        uint64 deadline = uint64(vm.getBlockTimestamp() + 60);
+        vm.prank(agent);
+        vm.expectRevert(MandateVault.BadSignature.selector);
+        vault.swapByRule(a, sigA, (5 * U), 0, deadline);
+        vm.prank(agent);
+        vm.expectRevert(MandateVault.BadSignature.selector);
+        vault.swapByRule(b, sigB, (5 * U), 0, deadline);
+        // a rule signed after the bump works
+        MandateVault.Rule memory c = _rule(true, _limit(true, 200), (30 * U), (10 * U), 0);
+        _fill(c, _sign(c, ownerKey), (5 * U));
+        // and only the owner or the guardian may bump it
+        vm.prank(agent);
+        vm.expectRevert(MandateVault.NotGuardian.selector);
+        vault.revokeAllRules();
+    }
+
+    function test_ACancelAfterAPartialFillStopsTheRest() public {
+        MandateVault.Rule memory r = _rule(true, _limit(true, 200), (30 * U), (10 * U), 0);
+        bytes memory sig = _sign(r, ownerKey);
+        bytes32 id = vault.ruleDigest(r);
+        _fill(r, sig, (10 * U));
+        vm.prank(owner);
+        vault.cancelRule(id);
+        vm.warp(vm.getBlockTimestamp() + 11 minutes);
+        _refreshReference(whskPool);
+        vm.prank(agent);
+        vm.expectRevert(abi.encodeWithSelector(MandateVault.RuleRevoked.selector, id));
+        vault.swapByRule(r, sig, (10 * U), 0, uint64(vm.getBlockTimestamp() + 60));
+        MandateVault.RuleState memory st = vault.ruleState(id);
+        assertEq(st.filled, (10 * U), "what was filled stays counted");
+        assertTrue(st.cancelled);
+    }
+
+    function test_TheIntervalBindsToTheSecond() public {
+        MandateVault.Rule memory r = _rule(true, _limit(true, 200), (40 * U), (10 * U), 20 minutes);
+        bytes memory sig = _sign(r, ownerKey);
+        _fill(r, sig, (5 * U));
+        uint64 ready = uint64(vm.getBlockTimestamp() + 20 minutes);
+        vm.warp(ready - 1);
+        _refreshReference(whskPool);
+        vm.prank(agent);
+        vm.expectRevert(abi.encodeWithSelector(MandateVault.RuleTooSoon.selector, ready));
+        vault.swapByRule(r, sig, (5 * U), 0, uint64(vm.getBlockTimestamp() + 60));
+        vm.warp(ready);
+        _fill(r, sig, (5 * U));
+        assertEq(vault.ruleState(vault.ruleDigest(r)).filled, (10 * U));
+    }
+
+    function test_ARuleFillCountsInTheVaultsDayAndBudgetLikeAnyBuy() public {
+        MandateVault.Rule memory r = _rule(true, _limit(true, 200), (500 * U), (40 * U), 0);
+        bytes memory sig = _sign(r, ownerKey);
+        (, uint128 notional0,, uint16 trades0,,,,,,,) = vault.riskState();
+        uint128 spent0 = vault.agentSpentQuote();
+        _fill(r, sig, (20 * U));
+        (, uint128 notional1,, uint16 trades1, uint64 lastTradeAt,,,,,, uint64 lastHeartbeat) = vault.riskState();
+        assertEq(notional1, notional0 + uint128(20 * U), "the day's notional");
+        assertEq(trades1, trades0 + 1, "the day's trades");
+        assertEq(vault.agentSpentQuote(), spent0 + uint128(20 * U), "the agent's budget");
+        assertEq(lastTradeAt, vm.getBlockTimestamp());
+        assertEq(lastHeartbeat, vm.getBlockTimestamp(), "a fill is a sign of life, as a swap is");
+
+        // the vault's cooldown between buys binds a rule's fills too
+        vm.prank(agent);
+        vm.expectPartialRevert(MandateVault.Cooldown.selector);
+        vault.swapByRule(r, sig, (10 * U), 0, uint64(vm.getBlockTimestamp() + 60));
+
+        // and so does the day's notional cap: the owner tightens it to 50 USDT, which applies at once
+        MandateVault.Mandate memory m = _mandate(2);
+        m.dailyNotionalQuote = uint128(50 * U);
+        vm.prank(owner);
+        vault.setMandate(m);
+        vm.warp(vm.getBlockTimestamp() + 11 minutes);
+        _refreshReference(whskPool);
+        _fill(r, sig, (20 * U));
+        vm.warp(vm.getBlockTimestamp() + 11 minutes);
+        _refreshReference(whskPool);
+        vm.prank(agent);
+        vm.expectPartialRevert(MandateVault.DailyNotional.selector);
+        vault.swapByRule(r, sig, (20 * U), 0, uint64(vm.getBlockTimestamp() + 60));
+    }
+
+    function test_EntriesPausedStopABuyRuleButNotASellRule() public {
+        MandateVault.Rule memory buy = _rule(true, _limit(true, 200), (40 * U), (20 * U), 0);
+        _fill(buy, _sign(buy, ownerKey), (20 * U));
+        uint256 held = _held();
+        vm.prank(agent);
+        vault.pauseEntries("test");
+        vm.warp(vm.getBlockTimestamp() + 11 minutes);
+        _refreshReference(whskPool);
+        MandateVault.Rule memory more = _rule(true, _limit(true, 200), (40 * U), (20 * U), 0);
+        bytes memory moreSig = _sign(more, ownerKey);
+        vm.prank(agent);
+        vm.expectPartialRevert(MandateVault.EntriesArePaused.selector);
+        vault.swapByRule(more, moreSig, (10 * U), 0, uint64(vm.getBlockTimestamp() + 60));
+        // a sell may always reduce a position (PRD P19)
+        MandateVault.Rule memory sell = _rule(false, _limit(false, 200), held, held, 0);
+        _fill(sell, _sign(sell, ownerKey), held / 2);
+        assertEq(_held(), held - held / 2);
+        // and never more than the position
+        MandateVault.Rule memory tooMuch = _rule(false, _limit(false, 200), held * 10, held * 10, 0);
+        bytes memory tooMuchSig = _sign(tooMuch, ownerKey);
+        uint256 rest = _held();
+        vm.prank(agent);
+        vm.expectRevert(abi.encodeWithSelector(MandateVault.ExceedsPosition.selector, rest + 1, rest));
+        vault.swapByRule(tooMuch, tooMuchSig, rest + 1, 0, uint64(vm.getBlockTimestamp() + 60));
+    }
+
     // ------------------------------------------------------------------------------------------------ fuzzing
 
     /// forge-config: default.fuzz.runs = 48
@@ -274,12 +397,15 @@ contract MandateVaultRulesForkTest is VaultForkBase {
         public
     {
         uint256 total = (5 * U) + (totalSeed % (30 * U));
-        MandateVault.Rule memory r = _rule(true, _limit(true, 150), total, (12 * U), 0);
+        // a well-formed rule: its most per fill is never above its total
+        MandateVault.Rule memory r = _rule(true, _limit(true, 150), total, total < 12 * U ? total : 12 * U, 0);
         bytes memory sig = _sign(r, ownerKey);
         bytes32 id = vault.ruleDigest(r);
         uint256 sum;
+        // the first fill is at least one whole token and within the rule's caps and the mandate's, so it must go through
+        uint256 cap = r.maxPerFill < total ? r.maxPerFill : total;
         for (uint256 i; i < fills.length; ++i) {
-            uint256 amount = 1 + (fills[i] % (15 * U));
+            uint256 amount = i == 0 ? U + (fills[0] % (cap - U)) : 1 + (fills[i] % (15 * U));
             vm.prank(agent);
             try vault.swapByRule(r, sig, amount, 0, uint64(vm.getBlockTimestamp() + 60)) returns (uint256 got) {
                 assertLe(amount, r.maxPerFill, "never more than one fill's cap");
@@ -294,6 +420,8 @@ contract MandateVaultRulesForkTest is VaultForkBase {
         }
         assertEq(vault.ruleState(id).filled, sum, "the vault counts exactly what it filled");
         assertLe(sum, total, "never past the rule's total");
+        // a first fill within both caps always goes through, so a run that filled nothing is a broken run
+        assertGt(sum, 0, "at least one fill");
     }
 
     // ------------------------------------------------------------------------------------------------ helpers

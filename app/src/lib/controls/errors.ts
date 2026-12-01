@@ -219,11 +219,6 @@ export const SENTENCES: Readonly<Record<string, Say>> = {
     ),
   RuleTooSoon: (a) =>
     bi(`This rule may fill again from ${at(a[0])}.`, `이 규칙은 ${at(a[0])}부터 다시 체결할 수 있습니다.`),
-  ReferenceLocked: () =>
-    bi(
-      "This pool already has a reference price: its limits can change, but only the keeper moves the price, step by step.",
-      "이 풀에는 이미 기준 가격이 있습니다. 한도는 바꿀 수 있지만 가격은 키퍼만 한 단계씩 움직일 수 있습니다.",
-    ),
   LengthMismatch: () => bi("The lists sent do not have the same length.", "보낸 목록들의 길이가 다릅니다."),
 
   // limits on a trade

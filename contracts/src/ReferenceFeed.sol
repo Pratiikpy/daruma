@@ -61,7 +61,9 @@ contract ReferenceFeed is Ownable2Step {
     error Stale(address pool, uint64 updatedAt);
     error LengthMismatch();
     error RenounceDisabled();
-    error ReferenceLocked(address pool, int24 tick);
+    /// @notice A reset reference reads as stale until the keeper writes a step from it: this time marks one.
+    uint64 internal constant RESET_AT = 1;
+    event ReferenceReset(address indexed pool, int24 tick, int24 previousTick);
 
     modifier onlyKeeper() {
         if (msg.sender != keeper) revert NotKeeper();
@@ -86,9 +88,10 @@ contract ReferenceFeed is Ownable2Step {
     }
 
     /// @notice Set a pool's bounds and, the first time, its starting reference. A disabled pool always reads as stale.
-    ///         Once a pool has a reference the owner may change its bounds but never its tick: `initialTick` must be
-    ///         the tick in force, and only the keeper moves it, within the bounds (F7b, M4). The hour's budget left is
-    ///         kept, capped at the new bounds, and the time of the last write stays the keeper's.
+    ///         Once a pool has a reference, the owner may change its bounds, keeping the tick (the budget left is
+    ///         capped at the new bounds, the time of the last write stays the keeper's); or reset the tick to correct
+    ///         a wrong one, which then reads as stale until the keeper writes a step from it. The owner alone can
+    ///         never make a moved reference fresh (F7b, M4), and can still undo a wrong one (vault v2 review, M2).
     function configure(address pool, Config calldata config, int24 initialTick) external onlyOwner {
         if (pool == address(0)) revert ZeroAddress();
         if (
@@ -97,8 +100,12 @@ contract ReferenceFeed is Ownable2Step {
         ) revert BoundsInvalid();
         Ref memory r = refOf[pool];
         if (r.updatedAt != 0) {
-            if (initialTick != r.tick) revert ReferenceLocked(pool, r.tick);
             if (r.budget > config.maxHourTicks) r.budget = config.maxHourTicks;
+            if (initialTick != r.tick) {
+                emit ReferenceReset(pool, initialTick, r.tick);
+                r.tick = initialTick;
+                r.updatedAt = RESET_AT;
+            }
             configOf[pool] = config;
             refOf[pool] = r;
         } else {

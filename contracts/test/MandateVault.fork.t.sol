@@ -629,8 +629,27 @@ contract MandateVaultForkTest is VaultForkBase {
         assertEq(v.currentMandate().maxTradeQuote, base - 3);
         assertEq(v.tightenings(), 0, "a new owner version starts uncounted");
 
+        // the vault v2 review's M1: the agent narrows one field, the owner signs a tightening of another; the owner's
+        // change is judged against the owner's own last version, so it applies at once instead of waiting as a
+        // loosening of the agent's narrowed field
+        MandateVault.Mandate memory other = _mandate(2);
+        other.maxTradeQuote = base - 3;
+        other.maxTradesPerDay = other.maxTradesPerDay - 1;
+        vm.prank(agent);
+        v.tighten(other);
+        MandateVault.Mandate memory ownerNext = _mandate(3);
+        ownerNext.maxTradeQuote = base - 4;
+        uint256 deadline2 = vm.getBlockTimestamp() + 1 hours;
+        (vv, r, s) = vm.sign(key, v.mandateDigest(ownerNext, deadline2));
+        vm.prank(stranger);
+        v.setMandateWithSig(ownerNext, deadline2, abi.encodePacked(r, s, vv));
+        assertEq(v.currentMandate().version, 3, "applied at once, not queued");
+        assertEq(v.currentMandate().maxTradeQuote, base - 4);
+        (, uint64 queuedAt) = v.queuedMandate();
+        assertEq(queuedAt, 0, "nothing waits");
+
         // and the agent cannot tighten under a version the vault does not hold
-        t = _mandate(3);
+        t = _mandate(4);
         t.maxTradeQuote = 1e6;
         vm.prank(agent);
         // a short string literal fits bytes32
