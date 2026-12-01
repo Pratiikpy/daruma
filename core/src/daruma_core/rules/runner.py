@@ -19,6 +19,7 @@ from typing import Any, Protocol
 
 from eth_abi.abi import decode, encode
 
+from daruma_core.chain.errors import describe
 from daruma_core.chain.quote import quote_exact_input
 from daruma_core.chain.reader import Reverted, Rpc, block_param, selector
 from daruma_core.kernel.approval import Approval, Signer, approve
@@ -116,7 +117,7 @@ def rules_once(rpc: Rpc, chain_id: int, vault: str, agent: str, recorder: Record
         try:
             amount, floor = plan_fill(rpc, vault, agent, r, min(int(r["maxPerFill"]), remaining), deadline, block)
         except Reverted as refused:
-            out.append(Outcome(rid, False, f"the vault would refuse it now: {refused.data[:10]}"))
+            out.append(Outcome(rid, False, f"the vault would refuse it now: {describe(refused.data)}"))
             continue
         # the pool's answer for that amount must reach the floor the owner's price sets, or the swap would revert
         (quote_token,) = decode(["address"], rpc.call(vault, selector("QUOTE", ()), block))
