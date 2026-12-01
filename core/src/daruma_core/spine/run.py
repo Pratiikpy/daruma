@@ -24,7 +24,8 @@ from eth_abi.abi import decode
 from eth_hash.auto import keccak
 
 from daruma_core.chain.reader import Rpc, call_view, mean_tick, read_anchors, read_vault
-from daruma_core.chain.safety import certificate
+from daruma_core.chain.safety import SafetyError, certificate
+from daruma_core.chain.safety import fetch as fetch_safety
 from daruma_core.chain.vault import Trade
 from daruma_core.costs import fee_ceiling_wei
 from daruma_core.keeper.runner import GatewayClient, GatewayError, Keeper
@@ -168,7 +169,17 @@ class Spine:
             self.save(s)
         return self.wait(self.agent_gateway, s.intents[label])
 
+    def verdict(self) -> dict[str, Any] | None:
+        """The gateway's safety verdict for the pool's asset, or None when it cannot be had (the certificate then fails
+        closed and says why). A first check forks the chain and can take minutes; later ones are cached."""
+        try:
+            return fetch_safety(self.agent_gateway.url, self.agent_gateway.token, self.plan.pool)
+        except SafetyError:
+            return None
+
     def facts(self, stage: SimulationStage, trade: Trade | None = None) -> Facts:
+        # the verdict first, the block after: a verdict is judged at a block no older than the one it was made at
+        verdict = self.verdict()
         head = self.rpc.request("eth_getBlockByNumber", ["latest", False])
         vf, cfg, _b, _r = read_vault(self.rpc, self.vault, self.plan.pool, self.chain_id, head["hash"])
         # the request, fixed once per ruling: at the swap, exactly the trade committed to; before it, the plan's amount
@@ -181,7 +192,7 @@ class Spine:
             self.requested = vf.mandate.max_trade_quote
         cert = certificate(self.agent_gateway.url, self.agent_gateway.token, self.rpc, self.recorder, asset=cfg.asset,
                            pool=self.plan.pool, quote=vf.quote_token, chain_id=self.chain_id, block=head["hash"],
-                           block_number=int(head["number"], 16))  # fmt: skip
+                           block_number=int(head["number"], 16), verdict=verdict)  # fmt: skip
         halted = None
         try:
             halted = self.agent_gateway._call("GET", "/v1/intents", None).get("halted")
@@ -206,7 +217,9 @@ class Spine:
     # ------------------------------------------------------------------------------------------------ the steps
     def fresh_reference(self) -> None:
         """The keeper writes the pool's reference now and it is included: the kernel takes a world price only seconds
-        old, so a trade reads one written for it."""
+        old, so a trade reads one written for it. The safety verdict is had first, so a slow first check cannot age the
+        reference before the ruling reads it."""
+        self.verdict()
         self.keeper.pass_once(trade_due=frozenset({self.plan.pool}))
         for intent in list(self.keeper.in_flight.values()):
             self.wait(self.keeper_gateway, intent)

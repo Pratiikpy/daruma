@@ -101,11 +101,14 @@ def certify(rpc: Rpc, safety: dict[str, Any], asset: str, pool: str, quote: str,
 
 
 def certificate(gateway: str, token: str, rpc: Rpc, recorder: Recorder | None, *, asset: str, pool: str, quote: str,
-                chain_id: int, block: Block, block_number: int) -> Certificate:  # fmt: skip
+                chain_id: int, block: Block, block_number: int,
+                verdict: dict[str, Any] | None = None) -> Certificate:  # fmt: skip
     """The kernel's ``token_certified`` fact for ``pool``'s asset at ``block``, recorded with its evidence. It fails
-    closed: a gateway that cannot be reached, or an answer that is not a verdict, certifies nothing."""
+    closed: a gateway that cannot be reached, or an answer that is not a verdict, certifies nothing. ``verdict`` is one
+    already fetched: a caller fetches it before pinning ``block``, because a first check forks at the head of its own
+    time and can take minutes, which would leave it newer than a block pinned before it (B8, 2026-12-01)."""
     try:
-        safety = fetch(gateway, token, pool)
+        safety = verdict if verdict is not None else fetch(gateway, token, pool)
     except SafetyError as error:
         return Certificate(False, f"the safety check could not be read: {error}", {})
     cert = certify(rpc, safety, asset, pool, quote, chain_id, block, block_number)

@@ -82,3 +82,44 @@ def test_a_committed_trade_past_its_deadline_goes_to_settlement_not_to_a_swap() 
     # refused while the deadline still stands: not closed, the approval path is taken (and refuses)
     live, calls = run(now=999, approved=0)
     assert live.step == "swap" and "swap" not in calls and len(calls) == 2
+
+
+def test_the_safety_verdict_is_had_before_the_block_is_pinned_and_before_the_reference(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """B8 on testnet, 2026-12-01: the facts pinned a block, then asked for the safety verdict; the first check forked
+    the chain two minutes later, so its verdict was newer than the pinned block and was refused, and the reference
+    written before it had aged past the kernel's 30 s. The verdict now comes first in both places."""
+    from types import SimpleNamespace
+
+    from daruma_core.kernel.types import SimulationStage
+    from daruma_core.spine import run as spine_run
+    from daruma_core.spine.run import Spine
+
+    order: list[str] = []
+
+    class Cut(Exception):
+        pass
+
+    def head(method: str, params: list[Any]) -> Any:
+        order.append(method)
+        raise Cut
+
+    def verdict(*args: Any) -> dict[str, Any]:
+        order.append("verdict")
+        return {}
+
+    monkeypatch.setattr(spine_run, "fetch_safety", verdict)
+    real = object.__new__(Spine)
+    spine: Any = real
+    spine.agent_gateway = SimpleNamespace(url="http://127.0.0.1:1", token="t")
+    spine.plan = SimpleNamespace(pool="0x" + "1" * 40)
+    spine.rpc = SimpleNamespace(request=head)
+    with pytest.raises(Cut):
+        real.facts(SimulationStage.QUOTE)
+    assert order == ["verdict", "eth_getBlockByNumber"]
+
+    order.clear()
+    spine.keeper = SimpleNamespace(pass_once=lambda **k: order.append("reference"), in_flight={})
+    real.fresh_reference()
+    assert order == ["verdict", "reference"]
