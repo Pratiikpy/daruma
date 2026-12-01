@@ -16,7 +16,9 @@ Built for the AI Agent Trading track of the HSK Chain Horizon Hackathon, Seoul.
 
 - **Your money stays in your own vault.** A contract you own holds the funds. The agent's key can swap only through
   the vault's checks, tighten a limit, stop new buying and send its heartbeat. It cannot withdraw, loosen a limit, add
-  a pool or change who owns the vault (`contracts/src/MandateVault.sol`).
+  a pool or change who owns the vault (`contracts/src/MandateVault.sol`). The funds sit in a vault rather than your
+  wallet because the rules that guard a position after it is bought need the position where the contract can see and
+  sell it: the daily loss limit is measured on the vault's value, and a stop or a silent agent lets anyone close it.
 - **You set the limits in words.** Type "trade less often" or "never put more than twenty USDT in one trade" in the
   chat. The chat drafts a proposal card; neither the language model nor the agent can sign it. A tighter limit
   applies when your wallet signs it. A looser one waits in the vault for its fixed delay, and you can cancel it until
