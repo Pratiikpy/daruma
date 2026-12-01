@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from daruma_core.chain.reader import Block, ChainError, Reverted, Rpc, call_view
 from daruma_core.chain.v2 import Pair, pairs_for
 from daruma_core.chain.v3 import Pool, read_pool, word_reader
+from daruma_core.deploy.inspect import HSKSWAP
 from daruma_core.execution.arb import Out, best
 from daruma_core.kernel.arb import ArbPlan
 
@@ -28,12 +29,34 @@ class Venue:
     """Asset in, quote out."""
 
 
-def venues_for(rpc: Rpc, chain_id: int, pool: Pool, asset: str, quote: str, block: Block) -> list[Venue]:
+FEE_TIERS = (100, 500, 3000, 10_000)
+"""HSKSwap's fee tiers: the same two tokens may have a pool at each, and any two of them are two venues. The executor
+takes any pool the factory returns for the asset and the quote token (``ArbExecutor._checkVenue``)."""
+
+
+def _v3_venue(name: str, pool: Pool, asset: str, quote: str, rpc: Rpc) -> Venue:
     more = word_reader(rpc, pool)
-    vs = [
-        Venue("HSKSwap", KIND["v3"], pool.address, ZERO,
-              lambda x: pool.amount_out(x, quote, more), lambda y: pool.amount_out(y, asset, more)),
-    ]  # fmt: skip
+    return Venue(name, KIND["v3"], pool.address, ZERO,
+                 lambda x: pool.amount_out(x, quote, more), lambda y: pool.amount_out(y, asset, more))  # fmt: skip
+
+
+def venues_for(rpc: Rpc, chain_id: int, pool: Pool, asset: str, quote: str, block: Block) -> list[Venue]:
+    vs = [_v3_venue("HSKSwap", pool, asset, quote, rpc)]
+    # the same tokens at HSKSwap's other fee tiers, where a pool exists and holds liquidity
+    factory = HSKSWAP.get(chain_id, {}).get("factory")
+    for fee in FEE_TIERS if factory else ():
+        if fee == pool.fee:
+            continue
+        (other,) = call_view(rpc, str(factory), "getPool", ("address", "address", "uint24"), ("address",),
+                             (asset, quote, fee), block)  # fmt: skip
+        if int(str(other), 16) == 0:
+            continue
+        try:
+            tier = read_pool(rpc, str(other), block)
+        except (ChainError, Reverted, ValueError):
+            continue
+        if tier.liquidity > 0:
+            vs.append(_v3_venue(f"HSKSwap {fee / 100:g} bps", tier, asset, quote, rpc))
     for p in pairs_for(rpc, chain_id, asset, quote, block):
         if isinstance(p, Pair):
             vs.append(_v2_venue(p, asset, quote))
