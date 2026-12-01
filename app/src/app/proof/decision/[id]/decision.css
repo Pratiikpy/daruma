@@ -118,6 +118,14 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+/* a row of a list built from pairs, where a wrapper keeps each term beside its value */
+.plan .plan-row {
+  display: contents;
+}
+.decision-page .dm-subtitle {
+  margin: var(--dm-space-4) 0 var(--dm-space-2);
+  font-size: 1rem;
+}
 .sent {
   margin: 0;
   padding-left: var(--dm-space-5);

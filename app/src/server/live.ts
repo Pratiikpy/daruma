@@ -33,13 +33,14 @@ const pausedUntil = new Map<string, number>();
 
 /**
  * The steady pace for a remote RPC (F13). Testnet's public RPC answers one request at a time at up to 8 a second but bans
- * an address after a burst of parallel calls (HSK_FACTS, 2026-12-01), and a cold server used to send 360 to 420 reads in
- * its first minute. The server's steady load is about 1.4 a second, so it takes 2 with bursts of 4; with the gateway's 4
- * and the core's 3 that keeps a host running all three near the measured 8. A read that would wait longer than
+ * an address after a burst of parallel calls (HSK_FACTS, 2026-12-01); a cold server used to send 360 to 420 reads in
+ * its first minute, all at once. The site runs on its own host, apart from the operator stack, so it takes 6 a second
+ * with bursts of 6: inside the measured 8, and enough for a decision page's first reads to arrive within seconds (2 a
+ * second left it showing "still reading" on testnet, found checking E3b). A read that would wait longer than
  * `LONGEST_QUEUE_MS` for its turn fails as busy instead, so a page never hangs on the queue. A node on this machine (a
  * fork, a test chain) is not paced.
  */
-export const APP_PACE = Object.freeze({ perSecond: 2, burst: 4 });
+export const APP_PACE = Object.freeze({ perSecond: 6, burst: 6 });
 const LONGEST_QUEUE_MS = 8_000;
 const paces = new Map<string, { tokens: number; at: number }>();
 

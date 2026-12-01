@@ -49,7 +49,7 @@ describe("the server's paced reads", () => {
     expect(fetch).toHaveBeenCalledTimes(APP_PACE.burst + 1);
     // a queue longer than 8 s is refused as busy rather than hanging a page; the ones within it are sent in turn
     fetch.mockClear();
-    const queued = Array.from({ length: 24 }, () => pacedFetch(RPC, {}).catch((e: unknown) => e));
+    const queued = Array.from({ length: 80 }, () => pacedFetch(RPC, {}).catch((e: unknown) => e));
     await vi.runAllTimersAsync();
     const results = await Promise.all(queued);
     const sent = results.filter((r) => r instanceof Response).length;

@@ -74,3 +74,36 @@ describe("one decision from the record", () => {
     expect(assemble(7, ENTRIES, CHAIN)).toBeNull();
   });
 });
+
+// E3a and B8: the real record of HSK Chain testnet, 2026-12-01, decision 1 (commit 36,461,551, reveal 36,461,560, swap
+// 36,461,590, settle 36,461,879), with its fill marked from the chain's history as entry 142.
+describe("a decision on testnet, with its fill marked", () => {
+  const entries = parse(
+    readFileSync(join(__dirname, "..", "fixture", "decision-testnet", "2026-12-01.jsonl"), "utf8"),
+  ) as unknown as Entry[];
+  const chain = {
+    commit: "0x3e32e21f4a1e070965bf689d7b43971d818e49f76eebfcb3fd6405da7ceac5d8",
+    reveal: "0x554e5661b0b72490b2271b7ac4af4651d323ef69219a3bab00a411934c26e613",
+    swap: "0x511cf0ed48b20589dfb8ff8a5663b5198f04f7f6da7695698ea07b9544dc960d",
+    settle: "0x516626391e731379ff8f934c14983494535735acb841876e9ee1241eaf5113f2",
+  };
+  const d = assemble(1, entries, chain);
+
+  it("joins the markouts of its own fill, every offset and the horizon, with what they were marked against", () => {
+    expect(d?.fill?.entry).toBe(141);
+    expect(d?.markouts?.entry).toBe(142);
+    expect(d?.markouts?.reference).toBe("testnet: the pool's own hour average, not a world price");
+    expect(d?.markouts?.marks.map((m) => [m.at, m.afterS, m.bps])).toEqual([
+      ["1s", 1, "-4.33"],
+      ["5s", 5, "-4.33"],
+      ["30s", 30, "-4.33"],
+      ["300s", 300, "-4.33"],
+      ["horizon", 522, "-4.33"],
+    ]);
+    expect(d?.entries).toContain(142);
+  });
+
+  it("lends no markouts to a decision whose fill the chain does not tie to it", () => {
+    expect(assemble(1, entries, { ...chain, swap: null })?.markouts).toBeNull();
+  });
+});

@@ -51,6 +51,16 @@ export interface Sent {
   readonly final: boolean;
 }
 
+export interface Mark {
+  /** "1s", "5s", "30s", "300s" or "horizon". */
+  readonly at: string;
+  readonly afterS: number;
+  /** Basis points to two decimals, or null when no reference could be had (`why` says why). */
+  readonly bps: string | null;
+  readonly why: string;
+  readonly lateS: number;
+}
+
 export interface DecisionRecord {
   readonly decisionId: number;
   readonly entry: number;
@@ -76,6 +86,15 @@ export interface DecisionRecord {
     readonly amountOut: bigint;
     /** Whether the balances, the `Traded` event and the transfers all agree, as the core checks them. */
     readonly agrees: boolean;
+  } | null;
+  /**
+   * The fill marked against the reference at 1, 5, 30 and 300 s and the horizon (E3a): what it was worth a moment
+   * later, in basis points of what it gave. `reference` names what it was marked against.
+   */
+  readonly markouts: {
+    readonly entry: number;
+    readonly reference: string;
+    readonly marks: readonly Mark[];
   } | null;
   readonly settlement: { readonly entry: number; readonly tx: string } | null;
   /** Every transaction the engine sent for it, with its gas. */
@@ -189,6 +208,11 @@ export function assemble(id: number, entries: readonly Entry[], chain: ChainTx):
   const fillEntry =
     chain.swap === null ? undefined : entries.find((e) => e.kind === "fill" && same(chain.swap, str(e.body.txHash)));
   const swapTx = fillEntry === undefined ? null : str(fillEntry.body.txHash);
+  // the markouts of this fill and no other: the entry names the fill it marks
+  const markEntry =
+    fillEntry === undefined
+      ? undefined
+      : entries.find((e) => e.kind === "markout" && n(e.body.fill) === Number(fillEntry.seq));
   const settle = entries.find((e) => e.kind === "settlement" && n(e.body.decisionId) === id);
   const fillBelongs = fillEntry !== undefined && swapTx !== null && swapTx !== "";
   const sources = fillEntry === undefined ? {} : obj(fillEntry.body.sources);
@@ -246,12 +270,30 @@ export function assemble(id: number, entries: readonly Entry[], chain: ChainTx):
             agrees,
           }
         : null,
+    markouts:
+      markEntry === undefined || !fillBelongs
+        ? null
+        : {
+            entry: Number(markEntry.seq),
+            reference: str(markEntry.body.reference),
+            marks: (Array.isArray(markEntry.body.marks) ? markEntry.body.marks : []).map((raw) => {
+              const m = obj(raw);
+              return {
+                at: str(m.at),
+                afterS: n(m.afterS) ?? 0,
+                bps: m.bps === null || m.bps === undefined ? null : str(m.bps),
+                why: str(m.why),
+                lateS: n(m.lateS) ?? 0,
+              };
+            }),
+          },
     settlement: settle === undefined ? null : { entry: Number(settle.seq), tx: str(settle.body.txHash) },
     sent,
     entries: [
       Number(d.seq),
       ...[committed, traded].flatMap((r) => (r === null ? [] : [r.entry, ...(r.snapshot ? [r.snapshot.entry] : [])])),
       ...(fillEntry === undefined ? [] : [Number(fillEntry.seq)]),
+      ...(markEntry === undefined ? [] : [Number(markEntry.seq)]),
       ...(settle === undefined ? [] : [Number(settle.seq)]),
     ].sort((a, b) => a - b),
   };

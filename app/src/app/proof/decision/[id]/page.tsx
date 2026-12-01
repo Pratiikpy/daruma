@@ -27,6 +27,9 @@ import type { Entry } from "../../../../lib/answer/record";
 export const dynamic = "force-dynamic";
 
 const bi = (en: string, ko: string): Bilingual => ({ en, ko });
+/** The label the core writes on a testnet markout (core/src/daruma_core/spine/run.py, `record_markouts`). */
+const TESTNET_REFERENCE = "testnet: the pool's own hour average, not a world price";
+
 const T = {
   back: bi("All decisions", "모든 결정"),
   none: bi("The book holds no decision #{id}.", "장부에 결정 #{id}이(가) 없습니다."),
@@ -46,6 +49,7 @@ const T = {
   plan: bi("The plan", "계획"),
   sent: bi("What was sent", "보낸 것"),
   turned: bi("How it turned out", "결과"),
+  marked: bi("Marked after the fill", "체결 후 평가"),
   footer: bi("In the record", "기록 속 위치"),
   noRecord: bi(
     "This site does not publish the agent's signed record, so what it saw and its ruling cannot be shown here; the chain's part is above.",
@@ -546,6 +550,41 @@ function RecordParts({
                 : `금고가 정한 최저선(${formatUnits(r.trade.minOut, pool.decimals, 6)} ${pool.symbol}) 이상.`}
             </p>
           ) : null}
+          {r.markouts === null ? null : (
+            <>
+              <h3 id="marked-title" className="dm-subtitle">
+                {T.marked[lang]}
+              </h3>
+              <p className="dm-source">
+                {lang === "en"
+                  ? `What the fill was worth after it, against ${r.markouts.reference === TESTNET_REFERENCE ? "the testnet pool's own hour average (not a world price)" : r.markouts.reference}, in basis points of what it paid. Entry #${r.markouts.entry}.`
+                  : `체결 후 그 가치를 ${r.markouts.reference === TESTNET_REFERENCE ? "테스트넷 풀 자체의 1시간 평균(세계 가격 아님)" : r.markouts.reference} 기준으로, 지불한 금액 대비 bp로 표시합니다. 항목 #${r.markouts.entry}.`}
+              </p>
+              <dl className="plan" aria-labelledby="marked-title">
+                {r.markouts.marks.map((m) => (
+                  <div key={m.at} className="plan-row">
+                    <dt>
+                      {m.at === "horizon"
+                        ? lang === "en"
+                          ? `horizon (${m.afterS} s)`
+                          : `기한 (${m.afterS}초)`
+                        : lang === "en"
+                          ? `after ${m.afterS} s`
+                          : `${m.afterS}초 후`}
+                    </dt>
+                    <dd className="dm-figure">
+                      {m.bps === null
+                        ? lang === "en"
+                          ? `no reading: ${m.why}`
+                          : `측정 없음: ${m.why}`
+                        : `${m.bps} bps`}
+                      {m.lateS > 0 ? (lang === "en" ? ` (read ${m.lateS} s late)` : ` (${m.lateS}초 늦게 측정)`) : ""}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </>
+          )}
         </section>
       )}
 
