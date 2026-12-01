@@ -58,6 +58,8 @@ def test_a_committed_trade_past_its_deadline_goes_to_settlement_not_to_a_swap() 
         real = object.__new__(Spine)
         spine: Any = real  # stand-ins replace the chain-facing steps
         spine.fresh_reference = lambda: calls.append("reference")
+        # the chain's clock, for the swap's window: already open (the deadline is 1,000, so it opens at 880)
+        spine.rpc = SimpleNamespace(request=lambda method, params: {"timestamp": hex(now)})
         spine.facts = lambda stage, trade: SimpleNamespace(now=now)
         spine.ruled = lambda f: (SimpleNamespace(approved_amount_in=approved), 7)
 
@@ -76,6 +78,9 @@ def test_a_committed_trade_past_its_deadline_goes_to_settlement_not_to_a_swap() 
             calls.append(type(e).__name__)
         return state, calls
 
+    # before the vault's window opens (deadline 1,000 less 120 s) the swap waits for it, reading nothing else
+    early, calls = run(now=870, approved=0)
+    assert early.step == "swap" and calls == ["Waiting"]
     lapsed, calls = run(now=1_001, approved=0)
     assert lapsed.step == "settle" and lapsed.swap_tx is None
     assert calls == ["reference"]

@@ -28,7 +28,7 @@ from daruma_core.analysis.markout import Fill, Mark, body, mark_after_the_fact, 
 from daruma_core.chain.reader import Rpc, call_view, mean_tick, read_anchors, read_vault
 from daruma_core.chain.safety import SafetyError, certificate
 from daruma_core.chain.safety import fetch as fetch_safety
-from daruma_core.chain.vault import Trade
+from daruma_core.chain.vault import MAX_DEADLINE_AHEAD, Trade
 from daruma_core.costs import fee_ceiling_wei
 from daruma_core.keeper.duties import Target
 from daruma_core.keeper.runner import GatewayClient, GatewayError, Keeper, WorldTargets
@@ -300,6 +300,11 @@ class Spine:
         assert s.plan_trade is not None and s.decision_id is not None
         p = s.plan_trade
         trade = Trade(p["pool"], p["buy"], p["amountIn"], p["minOut"], p["deadline"], s.decision_id)
+        # the vault takes the swap only while its deadline is at most MAX_DEADLINE_AHEAD seconds ahead: early, it waits
+        opens = int(p["deadline"]) - MAX_DEADLINE_AHEAD
+        now = int(self.rpc.request("eth_getBlockByNumber", ["latest", False])["timestamp"], 16)
+        if now < opens:
+            raise Waiting(opens + 2)
         self.fresh_reference()
         f = self.facts(SimulationStage.VAULT, trade)
         r, ruling_seq = self.ruled(f)

@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from daruma_core.chain.pricing import BPS, mul_div, trade_floor
-from daruma_core.chain.vault import MAX_DEADLINE_AHEAD, Trade, execution_hash
+from daruma_core.chain.vault import Trade, execution_hash
 from daruma_core.costs import MAX_FEE_CEILING_WEI
 from daruma_core.costs import fee_ceiling_wei as ceiling_for
 from daruma_core.hashing import canonical_json
@@ -67,6 +67,10 @@ KINDS = frozenset(
     }
 )
 
+
+MAX_COMMIT_AGE_S = 590
+"""Inside ``DecisionBook.MAX_COMMIT_AGE_BLOCKS`` (300 blocks, 600 s at two-second blocks): an older commitment is
+refused."""
 
 class ApprovalError(KernelError):
     """The minter refused: what it was handed does not re-derive to an approvable trade."""
@@ -203,7 +207,11 @@ def derive_trade(r: Ruling, f: Facts) -> TradePlan:
     min_out = max(agent_floor, vault_floor)
     if min_out > quoted:
         raise ApprovalError(f"the vault's floor {min_out} is above the quote {quoted}: the swap would revert")
-    deadline = f.now + min(f.policy.deadline_s, MAX_DEADLINE_AHEAD)
+    # fixed now, at the commitment, and judged by the vault at the swap: it may be up to 120 s ahead of that block, so a
+    # deadline past 120 s from now opens the swap's window later rather than closing it sooner
+    if not 0 < f.policy.deadline_s <= MAX_COMMIT_AGE_S:
+        raise ApprovalError(f"a trade's deadline is 1 to {MAX_COMMIT_AGE_S} s after its commitment")
+    deadline = f.now + f.policy.deadline_s
     trade = Trade(f.pool.config.pool, p.buy, amount, min_out, deadline, 0)
     h = execution_hash(f.vault.chain_id, f.vault.vault, m.version, trade)
     return TradePlan(trade.pool, trade.buy, amount, min_out, deadline, "0x" + h.hex(), r.ruling_id)
