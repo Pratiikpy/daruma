@@ -37,8 +37,21 @@ export const spreadCommand = (atMs: number): string => `${CORE} daruma_core.exec
 /** A decision's ruling, ruled again from the downloaded record: the ruling at entry `seq` of the record. */
 export const replayCommand = (seq: number): string => `${CORE} daruma_core.ledger replay ${RECORD_FILE} --seq ${seq}`;
 
-/** The downloaded record's hash chain and every signature. */
-export const verifyRecordCommand = (): string => `${CORE} daruma_core.ledger verify ${RECORD_FILE}`;
+/** Where a record's anchors are read: a public RPC, the vault, and the block the vault was deployed in. */
+export interface AnchorSource {
+  readonly rpc: string;
+  readonly vault: string;
+  readonly fromBlock: bigint;
+}
+
+/**
+ * The downloaded record's hash chain and every signature; with `at`, also the anchors the vault's own book holds on
+ * chain and the record's binding to that chain and vault, which is what shows the record is this agent's and not a
+ * well-formed forgery (F7 security review, M5). Without `at` the verifier says the signer was not checked.
+ */
+export const verifyRecordCommand = (at?: AnchorSource): string =>
+  `${CORE} daruma_core.ledger verify ${RECORD_FILE}` +
+  (at === undefined ? "" : ` --rpc ${at.rpc} --vault ${at.vault} --from-block ${at.fromBlock.toString()}`);
 
 /** A deployment's contracts, wiring and listings against its manifest and the chain. */
 export const deployCheckCommand = (manifests: readonly string[]): string =>
@@ -73,7 +86,9 @@ export const COMMANDS: readonly Command[] = [
   {
     id: "verify-record",
     builder: "verifyRecordCommand",
-    pattern: exact(`${esc(CORE)} daruma_core\\.ledger verify ${esc(RECORD_FILE)}`),
+    pattern: exact(
+      `${esc(CORE)} daruma_core\\.ledger verify ${esc(RECORD_FILE)}( --rpc https://[^ ]+ --vault 0x[0-9a-fA-F]{40} --from-block \\d+)?`,
+    ),
     where: ["a decision's page: the record"],
   },
   {

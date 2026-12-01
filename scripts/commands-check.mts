@@ -186,6 +186,35 @@ function checkRecord(): Verdict[] {
           : `verified ${String(o?.count)} of ${entries.length}`;
       }),
     );
+    // the form a decision's page publishes, with the deployment's anchors: the rehearsal's record was signed on a fork,
+    // so the testnet vault's book holds none of its anchors and the verifier must refuse to call it that vault's
+    const testnet = JSON.parse(readFileSync(join(root, "deployments", "133.json"), "utf8")) as {
+      contracts: { vault: string };
+      transactions: { block: number | string }[];
+    };
+    const anchored = verifyRecordCommand({
+      rpc: "https://testnet.hsk.xyz",
+      vault: testnet.contracts.vault,
+      fromBlock: BigInt(Math.min(...testnet.transactions.map((t) => Number(t.block)))),
+    });
+    out.push(
+      judge(
+        anchored,
+        run(anchored),
+        (r) => {
+          const o = printedJson(r);
+          const problems = Array.isArray(o?.problems) ? (o.problems as unknown[]) : [];
+          // refused for what the record is, not because the chain could not be asked
+          return o?.ok === false &&
+            o.authenticated === false &&
+            problems.some((p) => String(p).includes("names another vault")) &&
+            !problems.some((p) => String(p).includes("could not be read"))
+            ? null
+            : `a record signed elsewhere was not refused for this vault (${problems.map(String).join("; ")})`;
+        },
+        1,
+      ),
+    );
     for (const seq of rulings) {
       const replay = replayCommand(seq);
       out.push(

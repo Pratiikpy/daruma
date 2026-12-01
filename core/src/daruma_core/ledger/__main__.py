@@ -17,7 +17,7 @@ import argparse
 import json
 from pathlib import Path
 
-from daruma_core.chain.reader import Rpc, call_view, read_anchors, read_book_state
+from daruma_core.chain.reader import Reverted, Rpc, call_view, read_anchors, read_book_state
 from daruma_core.ledger.anchors import verify_anchors, verify_binding
 from daruma_core.ledger.chain import read_record, verify_directory
 from daruma_core.ledger.replay import ReplayError, replay_directory
@@ -49,13 +49,18 @@ def main(argv: list[str] | None = None) -> int:
                     json.dumps({"ok": False, "error": "--rpc needs --vault: the vault whose record this is"}, indent=2)
                 )
                 return 1
-            anchored = _anchored(a.record, a.rpc, a.vault, a.from_block)
-            problems += list(anchored)
+            try:
+                anchored = _anchored(a.record, a.rpc, a.vault, a.from_block)
+            except (OSError, ValueError, RuntimeError, Reverted) as error:
+                # the chain could not be asked: say so, never call the record authenticated or forged on that ground
+                problems.append(f"the anchors on chain could not be read from {a.rpc}: {error}")
+            else:
+                problems += list(anchored)
         verdict = {"ok": not problems, "count": v.count, "head": v.head, "problems": problems,
                # whose record it is: a record forged whole is consistent with itself, so only a pinned key or the
                # anchors the vault's own book holds on chain show it is the agent's (F7 security review, M5)
                "authenticated": not problems and (a.key is not None or anchored is not None),
-               "how": ("the anchors on chain" if anchored is not None else
+               "how": ("the anchors on chain" if a.rpc is not None else
                        "the key given" if a.key is not None else
                        "not checked: pass --key, or --rpc with --vault to check the anchors on chain")}  # fmt: skip
         print(json.dumps(verdict, indent=2, default=str))

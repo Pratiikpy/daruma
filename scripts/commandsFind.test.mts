@@ -89,6 +89,15 @@ describe("judging them", () => {
     expect(judge("uv run x", { ...ok, stdout: "not json" }, (r) => (printedJson(r) ? null : "no JSON")).ok).toBe(false);
     expect(judge("uv run x", ok, () => null)).toEqual({ ok: true, what: "uv run x" });
   });
+
+  it("a command whose right answer is a refusal must exit 1 and print the refusal", () => {
+    const refused: Run = { status: 1, stdout: '{"ok": false, "authenticated": false}', stderr: "" };
+    const says = (r: Run) => (printedJson(r)?.authenticated === false ? null : "not refused");
+    expect(judge("uv run x", refused, says, 1)).toEqual({ ok: true, what: "uv run x" });
+    // passing where it should refuse, or crashing, is a failure
+    expect(judge("uv run x", ok, says, 1).ok).toBe(false);
+    expect(judge("uv run x", { status: 2, stdout: "", stderr: "Traceback" }, says, 1).ok).toBe(false);
+  });
 });
 
 describe("saying why", () => {

@@ -10,11 +10,12 @@ import "./decision.css";
 import Link from "next/link";
 import { mascotSvg, type MascotState } from "@daruma/brand";
 import { formatUnits } from "../../../../lib/card";
-import { explorerAddress, explorerTx } from "../../../../lib/chains";
-import { RECORD_FILE, replayCommand, verifyRecordCommand } from "../../../../lib/commands";
+import { CHAINS, explorerAddress, explorerTx } from "../../../../lib/chains";
+import { RECORD_FILE, replayCommand, verifyRecordCommand, type AnchorSource } from "../../../../lib/commands";
 import { assemble, GATES, type DecisionRecord, type Ruling, type Snapshot } from "../../../../lib/decision";
 import type { Bilingual, Lang, Theme } from "../../../../lib/i18n";
 import { noteSentence, outcomeLines, tickPrice, UNREVEALED, type PoolIn } from "../../../../lib/proof";
+import { birthBlock } from "../../../../server/birth";
 import { live } from "../../../../server/live";
 import { readPrefs } from "../../../../server/prefs";
 import { readOneDecisionWithin, type DecisionFacts, type OneDecision } from "../../../../server/proof";
@@ -103,6 +104,7 @@ export default async function DecisionPage({ params }: { params: Promise<{ id: s
     d === null || entries === null
       ? null
       : assemble(d.id, entries, { commit: d.tx.commit, reveal: d.tx.reveal, swap: d.tx.swap, settle: d.tx.settle });
+  const anchors = record === null ? undefined : await anchorSource(l);
   return (
     <main className="shell limits desk proof decision-page">
       <p>
@@ -130,7 +132,7 @@ export default async function DecisionPage({ params }: { params: Promise<{ id: s
           ) : record === null ? (
             <p className="dm-source">{T.notInRecord[lang]}</p>
           ) : (
-            <RecordParts r={record} one={one} lang={lang} />
+            <RecordParts r={record} one={one} lang={lang} anchors={anchors} />
           )}
         </>
       ) : null}
@@ -392,7 +394,34 @@ function Gates({ r, lang }: { r: Ruling; lang: Lang }) {
   );
 }
 
-function RecordParts({ r, one, lang }: { r: DecisionRecord; one: OneDecision; lang: Lang }) {
+/**
+ * Where a visitor's verifier reads the record's anchors: this chain's public RPC (never the server's own, which may be
+ * private), the vault, and the block it was deployed in (found once per process and shared with the proof screens).
+ * When the chain cannot be asked just now the command is published without them, and the verifier then says plainly
+ * that it did not check whose record it is.
+ */
+async function anchorSource(l: ReturnType<typeof live>): Promise<AnchorSource | undefined> {
+  const rpc = CHAINS[l.config.chainId]?.rpc;
+  if (rpc === undefined) return undefined;
+  try {
+    const fromBlock = await birthBlock(l.client, l.config.vault, await l.client.getBlockNumber());
+    return { rpc, vault: l.config.vault, fromBlock };
+  } catch {
+    return undefined;
+  }
+}
+
+function RecordParts({
+  r,
+  one,
+  lang,
+  anchors,
+}: {
+  r: DecisionRecord;
+  one: OneDecision;
+  lang: Lang;
+  anchors: AnchorSource | undefined;
+}) {
   const pool = poolOf(one);
   const ruling = r.traded ?? r.committed;
   const anchor = one.anchors.find((a) => a.fromRecord <= r.entry && r.entry <= a.toRecord) ?? null;
@@ -431,10 +460,14 @@ function RecordParts({ r, one, lang }: { r: DecisionRecord; one: OneDecision; la
                 {lang === "en" ? "the agent's record" : "에이전트의 기록"}
               </a>
               {lang === "en"
-                ? ", then, in a copy of Daruma's repository, check its signatures and replay this ruling:"
-                : "을 내려받은 뒤, 다루마 저장소 사본에서 서명을 확인하고 이 판정을 다시 실행하세요:"}
+                ? anchors === undefined
+                  ? ", then, in a copy of Daruma's repository, check its signatures and replay this ruling:"
+                  : ", then, in a copy of Daruma's repository, check its signatures against the anchors this vault holds on HSK Chain, and replay this ruling:"
+                : anchors === undefined
+                  ? "을 내려받은 뒤, 다루마 저장소 사본에서 서명을 확인하고 이 판정을 다시 실행하세요:"
+                  : "을 내려받은 뒤, 다루마 저장소 사본에서 이 금고가 HSK Chain에 남긴 앵커와 서명을 대조하고 이 판정을 다시 실행하세요:"}
             </p>
-            <code className="dm-command">{verifyRecordCommand()}</code>
+            <code className="dm-command">{verifyRecordCommand(anchors)}</code>
             <code className="dm-command">{replayCommand(ruling.entry)}</code>
           </div>
         </section>

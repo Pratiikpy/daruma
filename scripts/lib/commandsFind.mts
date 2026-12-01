@@ -132,8 +132,10 @@ function why(r: Run): string {
   return `${r.stdout}\n${r.stderr}`.trim().split(/\r?\n/).slice(-6).join(" | ");
 }
 
-export function judge(command: string, r: Run, says: (r: Run) => string | null): Verdict {
-  if (r.status !== 0) return { ok: false, what: `${command}: exit ${r.status ?? "none"}: ${why(r)}` };
+/** A command's verdict: it exits with `status` (0, or 1 for a command whose correct answer is a refusal) and `says` finds
+ *  nothing wrong in what it printed. */
+export function judge(command: string, r: Run, says: (r: Run) => string | null, status = 0): Verdict {
+  if (r.status !== status) return { ok: false, what: `${command}: exit ${r.status ?? "none"}: ${why(r)}` };
   const wrong = says(r);
   return wrong === null ? { ok: true, what: command } : { ok: false, what: `${command}: ${wrong}` };
 }

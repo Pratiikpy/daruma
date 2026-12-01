@@ -19,6 +19,14 @@ describe("the published commands", () => {
       ["spread", spreadCommand(1795946478071)],
       ["replay", replayCommand(8)],
       ["verify-record", verifyRecordCommand()],
+      [
+        "verify-record",
+        verifyRecordCommand({
+          rpc: "https://testnet.hsk.xyz",
+          vault: "0x58767cdfc12aa4b289f2cb330b35960058db58fa",
+          fromBlock: 36_346_319n,
+        }),
+      ],
       ["deploy-check", deployCheckCommand(["deployments/133.json", "deployments/177.json"])],
       ["claims", claimsCommand()],
     ];
@@ -28,6 +36,15 @@ describe("the published commands", () => {
 
   it("runs from the repository's root with the core's own environment", () => {
     expect(twinCommand(1000)).toBe("uv run --project core python -m daruma_core.analysis twin --seeds 1000 --check");
+    expect(
+      verifyRecordCommand({
+        rpc: "https://testnet.hsk.xyz",
+        vault: "0x58767cdfc12aa4b289f2cb330b35960058db58fa",
+        fromBlock: 1n,
+      }),
+    ).toBe(
+      "uv run --project core python -m daruma_core.ledger verify daruma-record.jsonl --rpc https://testnet.hsk.xyz --vault 0x58767cdfc12aa4b289f2cb330b35960058db58fa --from-block 1",
+    );
     expect(replayCommand(8)).toBe(
       "uv run --project core python -m daruma_core.ledger replay daruma-record.jsonl --seq 8",
     );
@@ -39,6 +56,10 @@ describe("the published commands", () => {
       "uv run --project core python -m daruma_core.ledger replay <record> --since x --until x",
       "uv run --project core python -m daruma_core.execution evidence/raw/133 --at 1795946478071",
       "uv run --project core python -m daruma_core.ledger verify daruma-record.jsonl; rm -rf /",
+      // the anchored form only with all three, a real address and a whole block number
+      "uv run --project core python -m daruma_core.ledger verify daruma-record.jsonl --rpc https://testnet.hsk.xyz",
+      "uv run --project core python -m daruma_core.ledger verify daruma-record.jsonl --rpc https://x --vault 0x12 --from-block 1",
+      "uv run --project core python -m daruma_core.ledger verify daruma-record.jsonl --rpc http://x --vault 0x58767cdfc12aa4b289f2cb330b35960058db58fa --from-block 1",
     ])
       expect(registered(cmd), cmd).toBeNull();
   });

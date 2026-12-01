@@ -178,3 +178,8 @@ def test_a_record_is_not_called_the_agents_unless_its_signer_is_pinned(
     assert json.loads(capsys.readouterr().out)["authenticated"] is False
     assert main(["verify", str(record), "--rpc", "http://127.0.0.1:9"]) == 1
     assert "--vault" in json.loads(capsys.readouterr().out)["error"]
+    # a chain that cannot be asked: a verdict, not a crash, and never authenticated on that ground
+    assert main(["verify", str(record), "--rpc", "http://127.0.0.1:9", "--vault", "0x" + "1" * 40]) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is False and out["authenticated"] is False and out["how"] == "the anchors on chain"
+    assert any("could not be read" in p for p in out["problems"])
