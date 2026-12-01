@@ -4,10 +4,21 @@
 // fork takes a free port the system assigns. An RPC error is raised, never returned as an empty result. A fresh wallet
 // is a random address the fork impersonates, so no private key exists anywhere. Reads from the public node are paced
 // and retried, because the node bans a client that asks too fast (Cloudflare error 1015, seen 2026-11-28).
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { createServer } from "node:net";
-import { createPublicClient, getAddress, http, type Address, type Hex, type PublicClient } from "viem";
+import {
+  createPublicClient,
+  encodeAbiParameters,
+  getAddress,
+  http,
+  keccak256,
+  parseAbi,
+  toHex,
+  type Address,
+  type Hex,
+  type PublicClient,
+} from "viem";
 
 const START_TIMEOUT_MS = 60_000;
 const START_ATTEMPTS = 4;
@@ -17,6 +28,29 @@ const CALL_TIMEOUT_MS = 180_000;
 const PACING = ["--compute-units-per-second", "100", "--retries", "12", "--fork-retry-backoff", "5000"];
 
 export class ForkError extends Error {}
+
+/**
+ * The anvil to start (`DARUMA_ANVIL`, else `anvil` on the path), refused when older than 1.10.1: an older anvil can
+ * deadlock in fork mode when fork reads and `eth_getLogs` run together (foundry-rs/foundry#17596), which this gateway
+ * does. The same check as the core's paper launcher and fork tests.
+ */
+export function anvilBinary(env: Readonly<Record<string, string | undefined>> = process.env): string {
+  const exe = env.DARUMA_ANVIL ?? "anvil";
+  const out = spawnSync(exe, ["--version"], { encoding: "utf8", windowsHide: true });
+  const m = /Version: (\d+)\.(\d+)\.(\d+)/.exec(out.stdout ?? "");
+  const [a, b, c] = m === null ? [0, 0, 0] : [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (a < 1 || (a === 1 && (b < 10 || (b === 10 && c < 1))))
+    throw new ForkError(
+      `anvil ${a}.${b}.${c} at ${exe} can deadlock in fork mode: set DARUMA_ANVIL to 1.10.1 or later`,
+    );
+  return exe;
+}
+
+/** Where an ERC-20's `balanceOf` mapping may live: a plain slot (Solidity's layout, or Vyper's argument order), or
+ *  OpenZeppelin 5's namespaced `ERC20Storage`, whose first field is the balances mapping (ERC-7201). */
+const OZ5_ERC20_STORAGE = 0x52c63247e1f47db19d5ce0460030c497f067ca4cebf71ba98eeadabe20bace00n;
+const MAX_PLAIN_SLOT = 50n;
+const balanceAbi = parseAbi(["function balanceOf(address) view returns (uint256)"]);
 
 /** Every fork this process started and has not stopped: stopped when the process ends, so none outlives the gateway. */
 const LIVE = new Set<AnvilFork>();
@@ -72,7 +106,7 @@ export class AnvilFork {
     this.rpcUrl = `http://127.0.0.1:${port}`;
     const args = ["--fork-url", this.upstream, "--port", String(port), "--chain-id", String(this.chainId), "--silent"];
     if (this.at !== undefined) args.push("--fork-block-number", String(this.at));
-    this.proc = spawn("anvil", [...args, ...PACING], { stdio: "ignore", windowsHide: true });
+    this.proc = spawn(anvilBinary(), [...args, ...PACING], { stdio: "ignore", windowsHide: true });
     LIVE.add(this);
     const failed = new Promise<never>((_, reject) => {
       this.proc?.once("error", (e) => reject(new ForkError(`anvil could not start: ${e.message}`)));
@@ -119,6 +153,32 @@ export class AnvilFork {
     await this.call("anvil_setBalance", [address, `0x${nativeWei.toString(16)}`]);
     await this.call("anvil_impersonateAccount", [address]);
     return address;
+  }
+
+  /**
+   * Give `holder` exactly `amount` of `token` by writing its balance where the token keeps it, found by trying each
+   * candidate slot and reading `balanceOf` back (a wrong slot is put back as it was). The fork alone changes: this
+   * funds a test without depending on someone on the real chain holding enough. False when no candidate fits.
+   */
+  async deal(token: Address, holder: Address, amount: bigint): Promise<boolean> {
+    const keys: Hex[] = [
+      keccak256(encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [holder, OZ5_ERC20_STORAGE])),
+    ];
+    for (let slot = 0n; slot <= MAX_PLAIN_SLOT; slot++) {
+      keys.push(keccak256(encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [holder, slot])));
+      keys.push(keccak256(encodeAbiParameters([{ type: "uint256" }, { type: "address" }], [slot, holder])));
+    }
+    const value = toHex(amount, { size: 32 });
+    for (const key of keys) {
+      const before = (await this.call("eth_getStorageAt", [token, key, "latest"])) as Hex;
+      await this.call("anvil_setStorageAt", [token, key, value]);
+      const got = await this.pub
+        .readContract({ address: token, abi: balanceAbi, functionName: "balanceOf", args: [holder] })
+        .catch(() => -1n);
+      if (got === amount) return true;
+      await this.call("anvil_setStorageAt", [token, key, toHex(BigInt(before), { size: 32 })]);
+    }
+    return false;
   }
 
   async impersonate(address: Address): Promise<void> {

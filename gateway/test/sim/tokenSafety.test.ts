@@ -71,6 +71,15 @@ describe("listed tokens", () => {
     expect(s.safe, s.reasons.join("; ")).toBe(true);
     expect(s.token).toBe(TESTNET.tokens.WHSK!.address);
   }, 1_500_000);
+
+  it("WHSK passes on testnet at its head, though the listed pool holds less USDT than the largest vector spends", async () => {
+    // seen on 2026-12-01: the pool held 79.7 USDT, so the 100 and 1,000 USDT vectors could not be funded from it and
+    // the check never concluded; holders are now given their USDT in the token's storage on the fork
+    const s = await checkToken(TESTNET, TESTNET.rpcUrl, TESTNET.pools[0]!.address);
+    expect(s.conclusive, s.reasons.join("; ")).toBe(true);
+    expect(s.safe, s.reasons.join("; ")).toBe(true);
+    expect(s.vectors.every((v) => v.outcome === "ok")).toBe(true);
+  }, 1_500_000);
 });
 
 describe("hostile tokens", () => {

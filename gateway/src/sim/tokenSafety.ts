@@ -174,11 +174,16 @@ async function vector(c: Case, plan: Plan): Promise<Measured> {
     buyDevBps: null, transferDevBps: null, quotedBack: "0", receivedBack: "0", sellDevBps: null }; // prettier-ignore
   const defect = (m: Partial<Measured>, reason: string): Measured => ({ ...base, ...m, outcome: "defect", reason });
   const call = (to: Address, data: Hex) => fork.send(holder, to, data);
-  // the pool holds USDT: on the fork it hands the holder what the test spends, on top of anything it holds already
-  await fork.impersonate(c.pool);
-  const funded = await fork.send(c.pool, quoteToken, encodeFunctionData({ abi: token20, functionName: "transfer",
-    args: [holder, plan.quoteIn] })); // prettier-ignore
-  if (!funded.ok) throw new ForkError(`the test could not be funded: ${funded.reason}`);
+  // the holder is given exactly what the test spends on top of what it holds, written into the quote token's storage on
+  // the fork: a thin pool (testnet's held 79.7 USDT on 2026-12-01) cannot hand over 1,000; the pool funds it only when
+  // the token keeps its balances where no candidate slot finds them
+  const held = await balanceOf(fork, quoteToken, holder);
+  if (!(await fork.deal(quoteToken, holder, held + plan.quoteIn))) {
+    await fork.impersonate(c.pool);
+    const funded = await fork.send(c.pool, quoteToken, encodeFunctionData({ abi: token20, functionName: "transfer",
+      args: [holder, plan.quoteIn] })); // prettier-ignore
+    if (!funded.ok) throw new ForkError(`the test could not be funded: ${funded.reason}`);
+  }
   const before = await balanceOf(fork, token, holder);
   if (
     !(

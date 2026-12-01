@@ -1,6 +1,7 @@
 // A local HSK Chain for the engine's tests: Anvil forking mainnet at a fixed block, Daruma's contracts deployed by the
 // real deploy script, the vault funded, the WHSK/USDT pool listed, the agent set and the world reference written.
 // RPC faults are injected by a fetch that sits between the engine and Anvil.
+import { anvilBinary } from "../../src/sim/fork.js";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -50,22 +51,6 @@ export interface Rule {
   readonly hook?: () => Promise<void> | void;
   /** how many matching calls to affect; Infinity for all */
   times: number;
-}
-
-/**
- * The node the fork tests run on (`DARUMA_ANVIL`, else `anvil` on the path), refused when older than 1.10.1: an older
- * anvil can deadlock in fork mode when fork reads and `eth_getLogs` run together (foundry-rs/foundry#17596), which the
- * gateway's pool scan does. The same check as the core's paper launcher.
- */
-export function anvilBinary(): string {
-  const exe = process.env.DARUMA_ANVIL ?? "anvil";
-  const out = spawnSync(exe, ["--version"], { encoding: "utf8" });
-  const m = /Version: (\d+)\.(\d+)\.(\d+)/.exec(out.stdout ?? "");
-  const v = m === null ? [0, 0, 0] : [Number(m[1]), Number(m[2]), Number(m[3])];
-  const [a = 0, b = 0, c = 0] = v;
-  if (a < 1 || (a === 1 && (b < 10 || (b === 10 && c < 1))))
-    throw new Error(`anvil ${v.join(".")} at ${exe} can deadlock in fork mode: set DARUMA_ANVIL to 1.10.1 or later`);
-  return exe;
 }
 
 export class Chain {
