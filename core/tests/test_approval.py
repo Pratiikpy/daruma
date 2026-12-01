@@ -24,7 +24,7 @@ from daruma_core.kernel.approval import (
     derive_trade,
 )
 from daruma_core.kernel.kernel import rule
-from daruma_core.kernel.types import Facts, Proposal, Ruling, Simulation, SimulationStage
+from daruma_core.kernel.types import Facts, Policy, Proposal, Ruling, Simulation, SimulationStage
 from kbuild import NOW, USD, VAULT, facts, holding, proposal, vault
 
 KEY = bytes(range(32))
@@ -59,8 +59,8 @@ def test_a_trade_is_derived_from_the_ruling_alone_and_clears_the_vaults_floor() 
                         twap_tick=f.pool.twap_tick, max_slippage_bps=m.max_slippage_bps, ref_fresh=True,
                         ref_tick=f.pool.ref_tick, max_ref_dev_bps=m.max_ref_dev_bps)  # fmt: skip
     assert floor <= plan.min_out <= f.quote.amount_out
-    # the policy's 180 s: the vault judges the 120 s limit at the swap, so the swap's window is 60 s to 180 s after this
-    assert plan.deadline == NOW + 180
+    # the policy's deadline: the vault judges its 120 s limit at the swap, so the swap's window opens 120 s before it
+    assert plan.deadline == NOW + Policy().deadline_s
     t = Trade(plan.pool, True, plan.amount_in, plan.min_out, plan.deadline, 0)
     assert plan.execution_hash == "0x" + execution_hash(177, VAULT, m.version, t).hex()
 

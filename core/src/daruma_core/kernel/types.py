@@ -167,11 +167,12 @@ class Policy:
     max_consecutive_rejections: int = 5
     owner_approval_above_quote: int = 0
     """Buys above this many quote units need the owner's approval of the exact terms (0: never)."""
-    deadline_s: int = 180
-    """A committed trade's deadline, in seconds after the commitment. The vault takes a swap only while its deadline is
-    at most 120 s ahead (``TradeGates.MAX_DEADLINE_AHEAD``), so the swap may go from 60 s to 180 s after the commit:
-    room for the reveal in a later block and the paced reads before the swap. At 110 s a testnet swap lapsed
-    (2026-12-01). The book keeps a commitment for 300 blocks, 600 s."""
+    deadline_s: int = 300
+    """A committed trade's deadline, in seconds after the facts it was ruled on. The vault takes a swap only while its
+    deadline is at most 120 s ahead (``TradeGates.MAX_DEADLINE_AHEAD``), so the swap may go from 180 s to 300 s after
+    them. Measured on testnet, 2026-12-01, with every read paced: the commit landed 61 s after the facts, the reveal and
+    the reference write took 89 s more, the swap's facts 23 s; at 110 s and at 180 s the swap lapsed. The vault sets the
+    swap's floor again when it runs, so the later window cannot trade below it. The book keeps a commitment 600 s."""
     fee_ceiling_wei: int = 2 * 10**18
     """The most any one approval's fee ceiling may be. Each approval's own ceiling is sized for its kind from measured
     gas and the base fee when it is made (``daruma_core.costs.fee_ceiling_wei``, F12); this caps it."""
