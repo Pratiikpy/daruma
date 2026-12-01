@@ -26,9 +26,14 @@ from daruma_core.keeper.duties import FeedState, OpenDecision, Position
 from daruma_core.kernel.types import PoolFacts, Simulation, SimulationStage, VaultFacts
 from daruma_core.ledger.anchors import Anchored, BookState
 
-RATE_LIMIT_TRIES = 5
 RATE_LIMIT_PAUSE_S = 0.5
-"""A rate-limited request waits 0.5, 1, 2 and 4 s before its next try: at most 7.5 s, then it fails."""
+"""A rate-limited request without a ``Retry-After`` waits 0.5 s, then twice as long each time, before its next try."""
+RATE_LIMIT_MAX_PAUSE_S = 300.0
+"""The longest single wait, whatever the node asks: HSK Chain's public RPC answers a ban with ``Retry-After: 300``."""
+RATE_LIMIT_BUDGET_S = 600.0
+"""The most a request waits in all before it fails. A ban (Cloudflare 1015) lasts minutes, and an operator's decision
+run outlives it rather than dying at its first 429 (seen 2026-12-01 on testnet: B8 stopped twice); a node that stays
+shut is still reported."""
 
 MANDATE_TUPLE = (
     "(uint64,uint64,uint128,uint128,uint128,uint16,uint32,uint16,uint16,uint16,uint16,uint16,uint16,uint16,uint16,"
@@ -108,10 +113,19 @@ def selector(name: str, args: tuple[str, ...]) -> bytes:
     return keccak(f"{name}({','.join(args)})".encode("ascii"))[:4]
 
 
+def rate_limit_pause(error: urllib.error.HTTPError, attempt: int) -> float:
+    """How long to wait after a 429: the node's ``Retry-After`` in seconds when it gives one, else a growing pause;
+    never longer than ``RATE_LIMIT_MAX_PAUSE_S``."""
+    asked = error.headers.get("Retry-After") if error.headers is not None else None
+    if asked is not None and asked.strip().isdigit():
+        return min(float(str(asked).strip()), RATE_LIMIT_MAX_PAUSE_S)
+    return min(RATE_LIMIT_PAUSE_S * (1 << attempt), RATE_LIMIT_MAX_PAUSE_S)
+
+
 class Rpc:
     """JSON-RPC over HTTP with the standard library: one request at a time and a timeout. Only a request the node
-    refused for its rate limit (HTTP 429, so never served) is sent again, after a growing pause; every other failure is
-    raised at once."""
+    refused for its rate limit (HTTP 429, so never served) is sent again, after the wait the node asks for or a growing
+    pause, for at most ``RATE_LIMIT_BUDGET_S`` in all; every other failure is raised at once."""
 
     def __init__(self, url: str, timeout_s: float = 20.0) -> None:
         self.url = url
@@ -123,16 +137,20 @@ class Rpc:
         # HSK Chain's public RPC refuses Python's default User-Agent with 403 (found 2026-11-28): name ourselves
         headers = {"content-type": "application/json", "user-agent": "daruma-core/0.1"}
         req = urllib.request.Request(self.url, body, headers)
-        for attempt in range(RATE_LIMIT_TRIES):
+        waited = 0.0
+        attempt = 0
+        while True:
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout_s) as res:
                     answer = json.loads(res.read())
                 break
             except urllib.error.HTTPError as error:
-                if error.code == 429 and attempt + 1 < RATE_LIMIT_TRIES:
-                    time.sleep(RATE_LIMIT_PAUSE_S * 2**attempt)
-                    continue
-                raise ChainError(f"{method}: HTTP {error.code} from the node") from error
+                pause = rate_limit_pause(error, attempt) if error.code == 429 else None
+                if pause is None or waited + pause > RATE_LIMIT_BUDGET_S:
+                    raise ChainError(f"{method}: HTTP {error.code} from the node") from error
+                time.sleep(pause)
+                waited += pause
+                attempt += 1
             except (OSError, ValueError) as error:
                 raise ChainError(f"{method}: {error}") from error
         if "error" in answer:
