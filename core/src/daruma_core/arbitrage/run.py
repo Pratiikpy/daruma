@@ -70,6 +70,8 @@ def calldata(p: ArbPlan, deadline: int) -> bytes:
 def gas_in_quote(rpc: Rpc, chain_id: int, vault: str, quote: str, gas_wei: int, block: int) -> int:
     """``gas_wei`` of native HSK in quote units, at the vault's WHSK pool's price at ``block``."""
     (pool,) = call_view(rpc, vault, "poolOfAsset", ("address",), ("address",), (WHSK[chain_id],), block)
+    if int(str(pool), 16) == 0:
+        raise ValueError("the vault lists no WHSK pool, so gas, paid in HSK, cannot be valued in the quote token")
     return wei_in_quote(rpc, chain_id, str(pool), gas_wei, block, quote)
 
 
@@ -108,7 +110,12 @@ def build_facts(rpc: Rpc, chain_id: int, vault: str, executor: str, agent: str, 
     except ChainError as error:
         gas, simulated, note = 0, False, f"the call could not be estimated: {error}"
     gas_price = int(rpc.request("eth_gasPrice", []), 16)
-    gas_quote = gas_in_quote(rpc, chain_id, vault, str(quote), gas * gas_price, block) if gas else 0
+    gas_quote = 0
+    if gas:
+        try:
+            gas_quote = gas_in_quote(rpc, chain_id, vault, str(quote), gas * gas_price, block)
+        except ValueError as error:  # no priced gas is never free gas: gate 6 refuses it and the ruling says why
+            note = f"{note}; the gas is not priced: {error}"
     return ArbFacts(
         chain_id=chain_id, vault=vault, executor=executor, agent=agent, block=block,
         block_time=int(head["timestamp"], 16), now=now, paused=bool(paused), entries_paused=bool(entries),

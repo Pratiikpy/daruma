@@ -119,7 +119,10 @@ interface Store {
 }
 const store: Store = ((globalThis as unknown as { __darumaDesk?: Store }).__darumaDesk ??= { scans: new Map() });
 
-/** Value a token amount in quote units at the pool's price at that block; the quote token is itself. */
+/**
+ * Value a token amount in quote units at the pool's price at that block; the quote token is itself. Null for another
+ * token whose pool the vault no longer lists: its worth is not known, and a guess of zero would misstate the return.
+ */
 async function flowValue(
   client: PublicClient,
   quote: Address,
@@ -127,10 +130,10 @@ async function flowValue(
   amount: bigint,
   pools: ReadonlyMap<Address, Address>,
   block: bigint,
-): Promise<bigint> {
+): Promise<bigint | null> {
   if (token === quote) return amount;
   const pool = pools.get(token);
-  if (pool === undefined) return 0n;
+  if (pool === undefined) return null;
   const [sqrt] = await client.readContract({ address: pool, abi: POOL_ABI, functionName: "slot0", blockNumber: block });
   const token0 = BigInt(token) < BigInt(quote);
   // price of token0 in token1 is (sqrt / 2^96)^2
@@ -205,7 +208,7 @@ async function scan(
           pools,
           l.blockNumber,
         );
-        s.flows.push({ block: l.blockNumber, amount: l.eventName === "Deposited" ? v : -v });
+        s.flows.push({ block: l.blockNumber, amount: v === null ? null : l.eventName === "Deposited" ? v : -v });
       } else if (l.eventName === "Traded") {
         s.tradingCost += a.cost as bigint;
         s.trades += 1;

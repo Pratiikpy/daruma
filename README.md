@@ -28,6 +28,11 @@ Built for the AI Agent Trading track of the HSK Chain Horizon Hackathon, Seoul.
   right decides how much it may trade.
 - **The vault checks the trade again.** Whatever the agent decides, the vault itself refuses a swap outside your
   limits, at a price too far from the world's, or after the agent has gone silent.
+- **It never swaps in the pool's own price for a missing one.** A pool's spot price is the one price a single swap can
+  move, so a guard that falls back to it when its reference is missing guards nothing. When Daruma's world price, the
+  pool's average or a quote is missing, stale or down, it refuses the trade and records why; where a figure cannot be
+  valued, such as gas without an average for HSK's pool, it is left out and marked, never replaced by spot. The test
+  that fails if any price path does otherwise is `core/tests/test_no_spot_fallback.py`.
 - **Anyone can check it.** The proof page recomputes the agent's signed record in your browser, lets you try to break
   the vault with real calls at the latest block, and replays any ruling. Nothing needs an account or a wallet to read.
 
@@ -148,13 +153,13 @@ runs.
 
 | Kind | Tests | What they cover |
 |---|---|---|
-| Unit | <!--f:tests-unit-->1,577<!--/f--> | the kernel, the planner, the ledger, the chat's checks, the screens' logic |
+| Unit | <!--f:tests-unit-->1,623<!--/f--> | the kernel, the planner, the ledger, the chat's checks, the screens' logic |
 | Property | <!--f:tests-property-->8<!--/f--> | fuzzed contract calls and generated inputs for the price fusion |
 | Invariant | <!--f:tests-invariant-->4<!--/f--> | the vault's rules under random sequences of calls, on a fork |
 | Fork | <!--f:tests-fork-->164<!--/f--> | the whole path on local forks of HSK Chain: deploy, trade, settle, refuse |
 | Fault injection | <!--f:tests-fault-->51<!--/f--> | the transaction engine at every crash point and RPC fault |
 | Live chain | <!--f:tests-live-->84<!--/f--> | reads from HSK Chain itself, checked against the chain's own views |
-| **Total** | **<!--f:tests-total-->1,888<!--/f-->** | |
+| **Total** | **<!--f:tests-total-->1,934<!--/f-->** | |
 
 A fork test is one that starts a local fork of HSK Chain, and a live test one that reads the real chain or the
 exchanges; the test session refuses either without its marker, so the kinds are what the tests do.

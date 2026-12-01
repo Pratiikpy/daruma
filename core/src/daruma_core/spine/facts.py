@@ -108,7 +108,8 @@ def build(
     gas_price = int(rpc.request("eth_gasPrice", []), 16)
     # the whole decision, as measured: commit, reveal, the vault's swap and the settlement (daruma_core.costs)
     gas_wei = decision_gas_units(q.gas_estimate) * gas_price
-    # gas is paid in HSK, so it is valued at the WHSK pool's price, whichever pool trades
+    # gas is paid in HSK, so it is valued at the WHSK pool's TWAP, whichever pool trades; with no TWAP it is not valued
+    # (None, which gate 12 refuses a buy for) and never taken at the pool's spot price, which one swap can move
     gas_pool = hsk_pool(
         pool,
         cfg.asset,
@@ -116,11 +117,11 @@ def build(
         lambda a: str(call_view(rpc, vault, "poolOfAsset", ("address",), ("address",), (a,), at)[0]),
     )
     if gas_pool.lower() == pool.lower():
-        gas_quote = value_at_tick(cfg.asset_is_token0, pf.twap_tick or pf.spot_tick, gas_wei)
+        gas_quote = None if pf.twap_tick is None else value_at_tick(cfg.asset_is_token0, pf.twap_tick, gas_wei)
     else:
         _gvf, gcfg, _gbook, gref = read_vault(rpc, vault, gas_pool, chain_id, at)
         gpf = read_pool(rpc, vault, gcfg, gref, vf.mandate.twap_window, now, certified=certified, block=at)
-        gas_quote = value_at_tick(gcfg.asset_is_token0, gpf.twap_tick or gpf.spot_tick, gas_wei)
+        gas_quote = None if gpf.twap_tick is None else value_at_tick(gcfg.asset_is_token0, gpf.twap_tick, gas_wei)
     if stage is SimulationStage.VAULT:
         if trade is None:
             raise ValueError("the vault's own check needs the trade it would run")

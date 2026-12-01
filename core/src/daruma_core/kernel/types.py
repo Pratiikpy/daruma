@@ -108,8 +108,10 @@ class QuoteFacts:
     age_s: int
     gas_units: int
     gas_price_wei: int
-    gas_cost_quote: int
-    """Gas for the whole decision (commit, reveal, swap) valued in the quote token."""
+    gas_cost_quote: int | None
+    """Gas for the whole decision (commit, reveal, swap) valued in the quote token at the TWAP of the pool that prices
+    HSK; None when that pool has no TWAP, so the gas cannot be valued and gate 12 says so (it never falls back to the
+    pool's spot price)."""
 
 
 class SimulationStage(StrEnum):

@@ -488,6 +488,8 @@ def g12_edge(p: Proposal, f: Facts) -> GateVerdict:
         return _pass(12, "edge", "a reduction needs no edge")
     if f.quote is None:
         return _not_evaluated(12, "edge", p, "no quote to cost gas against")
+    if f.quote.gas_cost_quote is None:
+        return _not_evaluated(12, "edge", p, "gas could not be valued: the pool that prices HSK has no TWAP")
     fee_bps = f.pool.config.fee * BPS // FEE_UNIT
     gas_bps = (f.quote.gas_cost_quote * BPS + p.amount_in - 1) // p.amount_in
     if gas_bps > f.policy.gas_share_max_bps:

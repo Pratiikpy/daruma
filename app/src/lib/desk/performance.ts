@@ -15,8 +15,11 @@ export interface Sample {
 
 export interface Flow {
   readonly block: bigint;
-  /** In quote units: positive put in, negative taken out. */
-  readonly amount: bigint;
+  /**
+   * In quote units: positive put in, negative taken out. Null when the token moved is not the quote token and the
+   * pool that would value it is no longer listed: its worth is unknown, and is never taken as zero.
+   */
+  readonly amount: bigint | null;
 }
 
 export interface Performance {
@@ -29,15 +32,21 @@ export interface Performance {
   readonly used: number;
   readonly taken: number;
   readonly firstTime: number | null;
-  /** What was put in less what was taken out, in quote units, and the value now less that. */
+  /** What was put in less what was taken out, in quote units, over the flows that could be valued. */
   readonly netIn: bigint;
+  /**
+   * How many deposits or withdrawals could not be valued. Any makes the time-weighted figures unknowable (money moved
+   * by the owner would read as gain or loss), so they are null rather than computed on a guess.
+   */
+  readonly unvaluedFlows: number;
 }
 
 const SCALE = 10n ** 18n;
 
 export function performance(samples: readonly Sample[], flows: readonly Flow[]): Performance {
   const ordered = [...samples].sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0));
-  const netIn = flows.reduce((s, f) => s + f.amount, 0n);
+  const netIn = flows.reduce((s, f) => s + (f.amount ?? 0n), 0n);
+  const unvaluedFlows = flows.filter((f) => f.amount === null).length;
   let index = SCALE;
   let peak = SCALE;
   let worst = 0n;
@@ -58,7 +67,7 @@ export function performance(samples: readonly Sample[], flows: readonly Flow[]):
     }
     const added = flows
       .filter((f) => f.block > (prev as Sample).block && f.block <= s.block)
-      .reduce((sum, f) => sum + f.amount, 0n);
+      .reduce((sum, f) => sum + (f.amount ?? 0n), 0n);
     const grown = s.value - added;
     index = (index * grown) / prev.value;
     if (index > peak) peak = index;
@@ -70,7 +79,7 @@ export function performance(samples: readonly Sample[], flows: readonly Flow[]):
     prev = s;
     used += 1;
   }
-  const enough = used >= 2;
+  const enough = used >= 2 && unvaluedFlows === 0;
   return {
     returnBps: enough ? Number(((index - SCALE) * 10_000n) / SCALE) : null,
     maxDrawdownBps: enough ? Number(worst) : null,
@@ -79,6 +88,7 @@ export function performance(samples: readonly Sample[], flows: readonly Flow[]):
     taken: samples.length,
     firstTime,
     netIn,
+    unvaluedFlows,
   };
 }
 

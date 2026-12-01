@@ -40,6 +40,9 @@ Kinds of check:
 | paper-mode | README | Paper mode runs the whole product on a fork of mainnet, configured by the same tools as live, and every screen and API answer says it is paper. | test:app/test/unit/mode.test.ts |
 | paper-same-config | README | Paper and live configurations differ only in the endpoint. | test:core/tests/test_paper_config.py |
 | one-trade | README | The kernel rules on freshness, size, price, the day's losses, frequency, cost and the agent's record, simulates the trade before it is sent, and writes every gate's verdict into a signed record. | test:core/tests/test_spine_fork.py |
+| no-spot-fallback | README | When Daruma's world price, a pool's average or a quote is missing, stale or down, it refuses the trade or marks the figure as not valued, and never takes the pool's spot price in its place; the core's tests fail on any price path that does, and on any new module that reads spot without a recorded verdict. | test:core/tests/test_no_spot_fallback.py |
+| no-spot-fallback-app | README | The same holds in the app: a gas figure, a desk return and an exit floor that cannot be valued are null or the TWAP's floor, never spot or zero. | test:app/test/unit/no-spot-fallback.test.ts |
+| no-spot-fallback-gateway | README | The same holds in the gateway: a quote is the quoter's simulation or an error, the router's absence is stated, and a pool with no price history has no average. | test:gateway/test/unit/no-spot-fallback.test.ts |
 | tests-by-kind | README | The tests by kind are counted from each runner's own listing, one kind per test. | test:scripts/testCount.test.mts |
 | tests-kinds-enforced | README | A test that starts a fork or reads a real network without its marker fails. | test:core/tests/test_kinds_guard.py |
 | tests-counts | README | The count of tests of each kind is as stated. | facts:tests-total |

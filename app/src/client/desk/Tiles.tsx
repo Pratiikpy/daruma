@@ -21,6 +21,10 @@ const T = {
   computed: bi("computed", "계산"),
   record: bi("signed record", "서명 기록"),
   notYet: bi("not enough readings yet", "아직 읽은 값이 부족함"),
+  unvalued: bi(
+    "a deposit or withdrawal could not be valued, so no figure is shown",
+    "입출금 중 가치를 알 수 없는 것이 있어 수치를 표시하지 않음",
+  ),
 };
 
 /** A decimal string cut to 8 places, never rounded up. */
@@ -46,9 +50,10 @@ export function Tiles({ f, lang }: { f: Facts; lang: Lang }) {
   const sym = card.quoteSymbol;
   const equity = `${formatUnits(BigInt(card.equityAtPool), q)} ${sym}`;
   const p = f.perf;
+  const missing = p.unvaluedFlows > 0 ? T.unvalued[lang] : T.notYet[lang];
   const since =
     p.returnBps === null
-      ? { value: "—", caption: T.notYet[lang] }
+      ? { value: "—", caption: missing }
       : {
           value: `${p.returnBps > 0 ? "▲" : p.returnBps < 0 ? "▼" : "◇"} ${pctBps(Math.abs(p.returnBps))}`,
           caption:
@@ -68,7 +73,7 @@ export function Tiles({ f, lang }: { f: Facts; lang: Lang }) {
         };
   const dd =
     p.maxDrawdownBps === null
-      ? { value: "—", caption: T.notYet[lang] }
+      ? { value: "—", caption: missing }
       : {
           value: p.maxDrawdownBps === 0 ? "0.00%" : `▼ ${pctBps(p.maxDrawdownBps)}`,
           caption:
