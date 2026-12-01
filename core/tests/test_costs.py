@@ -60,7 +60,8 @@ def test_fee_ceilings_cover_what_the_engine_needs_at_mainnets_base_fee() -> None
         fee = base
         for _ in range(7):
             fee = (fee * 9 + 7) // 8
-        first = -(-units * 125 // 100) * (fee + 2 * 10**9)
+        # the engine's gas limit: the estimate with a quarter more, never below its 60,000 floor
+        first = max(-(-units * 125 // 100), 60_000) * (fee + 2 * 10**9)
         assert fee_ceiling_wei(kind, base) >= first * 13_225 // 10_000, kind
         assert fee_ceiling_wei(kind, base) < MAX_FEE_CEILING_WEI, kind
     # an action not measured yet takes the largest measured step's ceiling

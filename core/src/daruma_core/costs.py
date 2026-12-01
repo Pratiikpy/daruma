@@ -56,6 +56,9 @@ A kind not measured yet takes the largest measured step: a ceiling is a cap, not
 
 GAS_HEADROOM_PCT = 125
 """The gateway's gas limit: the estimate times this, in percent (``gateway/src/engine/fees.ts``)."""
+GAS_FLOOR = 60_000
+"""The gateway's smallest gas limit (``fees.ts`` ``gasFloor``): a heartbeat of 29,886 is sent with 60,000. Leaving it
+out sized the heartbeat's ceiling below what the engine needs, and the engine retired it (paper run, 2026-12-01)."""
 FEE_GROWTH_BLOCKS = 7
 """The next block's base fee and six more of growth, each at most an eighth, as the engine bounds its fee cap."""
 MAX_TIP_WEI = 2_000_000_000
@@ -72,7 +75,7 @@ def fee_ceiling_wei(kind: str, base_fee_wei: int) -> int:
     and replace it twice, by its own rules, never above the absolute cap. Rounded up: a ceiling one wei short refuses
     a transaction that should go."""
     units = STEP_GAS.get(kind, max(STEP_GAS.values()))
-    limit = -(-units * GAS_HEADROOM_PCT // 100)
+    limit = max(-(-units * GAS_HEADROOM_PCT // 100), GAS_FLOOR)
     fee = base_fee_wei
     for _ in range(FEE_GROWTH_BLOCKS):
         fee = (fee * 9 + 7) // 8
