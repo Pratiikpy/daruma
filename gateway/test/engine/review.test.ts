@@ -120,6 +120,33 @@ describe("the engine review's findings", () => {
     expect(p.journal.eventsSince(0).some((e) => e.type === "engine.stale")).toBe(true);
   });
 
+  it("a simulation slower than the lease still lets the pass write its verdict (testnet, 2026-12-01)", async () => {
+    const journal = new Journal(tempJournalPath(), "177:agent", "review-lease");
+    const leaseMs = 300;
+    const engine = new Engine({
+      client: chain.client(),
+      journal,
+      wiring: chain.wiring(),
+      signer: ACCOUNTS.agent,
+      timings: TIMINGS,
+      leaseMs,
+    });
+    const id = heartbeat({ engine, journal }, "slow-sim");
+    await engine.tick(); // PLANNED -> VERIFIED
+    // the node takes three leases' time to answer the simulation, as a fresh fork on a paced public RPC did
+    chain.rules.push({
+      method: "eth_simulateV1",
+      action: "hook",
+      times: 1,
+      hook: () => new Promise((resolve) => setTimeout(resolve, leaseMs * 3)),
+    });
+    await engine.tick();
+    chain.rules.length = 0;
+    expect(journal.intent(id)?.state).not.toBe("VERIFIED");
+    expect(journal.eventsSince(0).some((e) => e.type === "engine.pass-failed")).toBe(false);
+    journal.close();
+  });
+
   it("F3, F4: an attempt stored by a process that stopped before moving its intent is sent, never signed again", async () => {
     const before = await nonce();
     const path = tempJournalPath();

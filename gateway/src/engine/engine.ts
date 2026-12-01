@@ -369,6 +369,12 @@ export class Engine {
   // ------------------------------------------------------------------------------------------------ one pass
 
   /** One pass over every unsettled intent: advance each by what the chain now says. */
+  /** Renew this process's lease, or stop: renewal succeeds only while no other process has taken it. */
+  private holdLease(): void {
+    if (this.d.journal.acquireLease(this.d.leaseMs ?? 15_000) === null)
+      throw new Error("LEASE_NOT_HELD: another process holds this key");
+  }
+
   async tick(): Promise<void> {
     const token = this.d.journal.acquireLease(this.d.leaseMs ?? 15_000);
     if (token === null) throw new Error("LEASE_NOT_HELD: another process holds this key");
@@ -382,6 +388,9 @@ export class Engine {
       const intent = this.d.journal.intent(listed.intent_id);
       if (intent === undefined) continue;
       try {
+        // each intent's steps start with the lease renewed: a pass with slow reads would otherwise outlive it, and
+        // every write after that would fail, pass after pass (found on testnet, 2026-12-01)
+        this.holdLease();
         await this.advance(intent, ctx);
       } catch (error) {
         if (error instanceof Error && /LEASE_NOT_HELD|CRASH/.test(error.message)) throw error;
@@ -514,6 +523,8 @@ export class Engine {
       // the whole call run on a copy of the chain at the head; its effect on the vault's money is checked, not only
       // that it does not revert
       const sim = await this.simulator().simulate(call, ctx.head.number);
+      // a simulation on a fresh fork can outlast the lease: renewed here, so its verdict can be written
+      this.holdLease();
       if (sim.status !== "0x1") {
         // decoded by the contracts' own error names, as a failed eth_call would be
         const data = sim.error?.data ?? (sim.returnData !== "0x" ? sim.returnData : undefined);
@@ -524,6 +535,7 @@ export class Engine {
         return;
       }
       const expect = await expectationFor(termsFromJson(i.terms_json), this.vaultView(ctx.head.number));
+      this.holdLease();
       const verdict = judgeSimulation(sim, this.d.wiring.vault, expect);
       if (!verdict.ok) {
         this.d.journal.transition(i.intent_id, "VERIFIED", "REJECTED", `SIMULATION_FAILED: ${verdict.reason}`, {
