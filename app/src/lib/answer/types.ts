@@ -82,6 +82,8 @@ export type AnswerKind =
   | "activity"
   | "help"
   | "setting"
+  /** An order to buy or sell at a price limit: answered with a rule card the owner signs. */
+  | "rule"
   | "unknown";
 
 export interface Answer {

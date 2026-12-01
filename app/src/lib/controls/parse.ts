@@ -106,7 +106,7 @@ function seconds(amount: string, unit: string): string | null {
 }
 
 /** Lower case, ASCII spacing, and the Korean particles that do not change the meaning stripped from numbers. */
-function normalise(text: string): string {
+export function normalise(text: string): string {
   return text.normalize("NFKC").toLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
 }
 
@@ -523,7 +523,7 @@ const SCALE_DIGITS: Readonly<Record<string, number>> = { k: 3, 천: 3, 만: 4, �
  * "5k", "3만", "1.5억" written out in full, exactly ("5k" is 5000, "3만" is 30000), so an amount is read at its size.
  * "m" is not expanded: it is minutes as often as millions.
  */
-function expandScales(s: string): string {
+export function expandScales(s: string): string {
   return s.replace(
     /(?<![a-z0-9.])(\d+)(?:\.(\d+))?\s?(k|천|만|억)(?![a-z])/g,
     (_m, whole: string, frac: string | undefined, unit: string) => {

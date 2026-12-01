@@ -158,10 +158,15 @@ export interface SignTarget {
   readonly deadline: bigint;
 }
 
+/** The vault's EIP-712 domain: the mandate and every owner-signed rule are signed under it. */
+export function vaultDomain(chainId: number, vault: Address) {
+  return { name: "Daruma MandateVault", version: "1", chainId, verifyingContract: vault };
+}
+
 /** What the owner's wallet signs (`eth_signTypedData_v4`): the vault's EIP-712 domain and the mandate with its nonce. */
 export function typedData(m: Mandate, t: SignTarget) {
   return {
-    domain: { name: "Daruma MandateVault", version: "1", chainId: t.chainId, verifyingContract: t.vault },
+    domain: vaultDomain(t.chainId, t.vault),
     types: MANDATE_TYPES,
     primaryType: "Mandate" as const,
     message: { ...m, nonce: t.nonce, deadline: t.deadline },

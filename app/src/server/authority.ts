@@ -25,6 +25,13 @@ export const MUTATING_ROUTES: Readonly<Record<string, Authority>> = {
       "the owner's EIP-712 signature over exactly the new mandate at the vault's current nonce, valid for at most 30 " +
       "minutes: checked here against the vault's owner (ERC-1271 too), by the gateway's preflight, and by the vault",
   },
+  "/api/rules/relay": {
+    method: "POST",
+    changes: "the agent's list of the owner's rules: a signed rule is kept by the gateway for the agent to carry out",
+    requires:
+      "the owner's EIP-712 signature over exactly this rule at the vault's current rule epoch: checked here against " +
+      "the vault's owner (ERC-1271 too), by the gateway against the vault's own digest, and by the vault on every fill",
+  },
 };
 
 /**

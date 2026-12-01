@@ -4,7 +4,7 @@
 import type { AnswerKind } from "../../src/lib/answer/types";
 import type { Intent } from "../../src/lib/controls/parse";
 
-export const QUESTIONS: Readonly<Record<Exclude<AnswerKind, "setting" | "unknown">, readonly string[]>> = {
+export const QUESTIONS: Readonly<Record<Exclude<AnswerKind, "setting" | "rule" | "unknown">, readonly string[]>> = {
   positions: [
     "what tokens do I have",
     "show the open positions",

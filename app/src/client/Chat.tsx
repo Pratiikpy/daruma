@@ -1,7 +1,7 @@
 "use client";
 /**
  * The conversation (PRD C3, C4, C5; PRODUCT 4.3): one place to type. A question is answered from what the chain shows
- * this turn, each line with its source and the receipt beneath; a setting said in words goes to the proposal card. Every
+ * this turn, each line with its source and the receipt beneath; a setting said in words goes to the proposal card, and an order with a price limit goes to the rule card the owner signs. Every
  * reply has passed the number checker and the narration screen on the server; when a reply was replaced, it says so.
  *
  * While an answer is made, a status line above the composer shows the phase, the time and Stop; the composer stays
@@ -14,6 +14,7 @@ import { matchCommands, questionOf, STRIP_EVENT, type Command } from "../lib/cha
 import type { Bilingual } from "../lib/controls/proposal";
 import { Checklist } from "./Checklist";
 import { Controls } from "./Controls";
+import { RuleProposal } from "./RuleProposal";
 import { LineChart } from "./LineChart";
 import { readTag, type Mode } from "../lib/mode";
 import { useLive } from "./LiveProvider";
@@ -99,6 +100,7 @@ export function Chat({ pageLang = "en", initial = "" }: { pageLang?: Lang; initi
   const [pill, setPill] = useState(false);
   const [menuAt, setMenuAt] = useState(0);
   const [setting, setSetting] = useState<{ text: string; n: number } | undefined>(undefined);
+  const [rule, setRule] = useState<{ text: string; n: number } | undefined>(undefined);
   const abortRef = useRef<AbortController | null>(null);
   const nextId = useRef(1);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -144,6 +146,7 @@ export function Chat({ pageLang = "en", initial = "" }: { pageLang?: Lang; initi
       };
       setTurns((t) => [...t, turn]);
       if (turn.kind === "setting") setSetting({ text: q, n: id });
+      if (turn.kind === "rule") setRule({ text: q, n: id });
     } catch (e) {
       const stopped = controller.signal.aborted;
       setTurns((t) => [
@@ -321,6 +324,7 @@ export function Chat({ pageLang = "en", initial = "" }: { pageLang?: Lang; initi
       ) : null}
       {/* the proposal card and the queued changes belong to the conversation, above the place to type */}
       <Controls embedded {...(setting === undefined ? {} : { request: setting })} />
+      <RuleProposal {...(rule === undefined ? {} : { request: rule })} />
       {running === null ? null : (
         <p className="status-line">
           {/* announced once per question; the seconds beside it count on screen only */}

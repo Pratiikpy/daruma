@@ -9,6 +9,7 @@
  */
 import { priceAtTick, type CardFacts, type LiveCard } from "../card";
 import { parseAll } from "../controls/parse";
+import { isRuleMessage } from "../rules/parse";
 import type { Bilingual, VaultState } from "../controls/proposal";
 import { LABEL, show } from "../controls/fields";
 import { Figures } from "./figures";
@@ -58,6 +59,8 @@ export function route(text: string): AnswerKind {
   const t = text.normalize("NFKC").trim();
   if (t.length === 0 || t.length > 280) return "unknown";
   if (/\?|\b(what|how|which|are|is|show|list|tell)\b|뭐|어떻|얼마|보여|알려|인가|나요|니\??$/i.test(t) === false) {
+    // an order to buy or sell is a rule, before it could be read as a setting
+    if (isRuleMessage(t)) return "rule";
     if (isSetting(t)) return "setting";
   }
   for (const [kind, re] of RULES) if (re.test(t)) return kind;
@@ -359,12 +362,21 @@ export function answer(text: string, t: Turn): Answer {
     }
     case "help":
       say(
-        "Ask what I hold, how I am doing, my limits, the market, my status, or what I did today. Change a setting in plain words: “max 25 a trade”, “be more careful”, “stop trading WBTC”.",
-        "보유 자산, 수익, 한도, 시장, 상태, 오늘 한 일을 물어보세요. 설정은 말로 바꿀 수 있습니다: “한 번에 25까지”, “더 조심해”, “WBTC 거래 그만”.",
+        "Ask what I hold, how I am doing, my limits, the market, my status, or what I did today. Change a setting in plain words: “max 25 a trade”, “be more careful”, “stop trading WBTC”. Or give an order with a price limit: “buy 20 USDT of WHSK under 0.015”.",
+        "보유 자산, 수익, 한도, 시장, 상태, 오늘 한 일을 물어보세요. 설정은 말로 바꿀 수 있습니다: “한 번에 25까지”, “더 조심해”, “WBTC 거래 그만”. 가격 한도가 있는 주문도 가능합니다: “WHSK를 0.015 이하에서 20 USDT 매수”.",
         { kind: "rule" },
       );
       // the examples' figures are the product's own words, not readings
       f.field("25", "plain");
+      f.field("20", "plain");
+      f.field("0.015", "plain");
+      break;
+    case "rule":
+      say(
+        "That reads as an order with a price limit: see below.",
+        "가격 한도가 있는 주문으로 읽었습니다. 아래를 보세요.",
+        { kind: "rule" },
+      );
       break;
     case "setting":
       say("That is a setting: see the proposal card below.", "설정 변경입니다. 아래 제안 카드를 보세요.", {

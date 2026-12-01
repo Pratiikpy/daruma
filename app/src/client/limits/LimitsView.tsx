@@ -16,6 +16,7 @@ import { History } from "./History";
 import { LimitsForm, entriesOf, type Entries } from "./LimitsForm";
 import { MandateCard } from "./MandateCard";
 import { Presets } from "./Presets";
+import { RulesCard } from "./RulesCard";
 import { bi, mandateOf, type Facts } from "./shared";
 import { StaysYours } from "./StaysYours";
 import { StopPanel } from "./StopPanel";
@@ -143,6 +144,7 @@ export function LimitsView({
             />
             <Controls embedded onChanged={refresh} {...(request === undefined ? {} : { request })} />
           </section>
+          <RulesCard f={facts} lang={lang} />
           <VaultCard f={facts} lang={lang} onDone={refresh} now={serverNow} />
           <StopPanel f={facts} lang={lang} onDone={refresh} />
           <History f={facts} lang={lang} />

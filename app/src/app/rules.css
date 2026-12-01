@@ -1,0 +1,117 @@
+/* Rules (HUMAN 14): the card the owner signs and the list of the rules already kept. Plain and exact: the figures keep
+   the figure face and sit in a label and value list, never in decoration. */
+.rule-words {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.rule-lead {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--dm-muted);
+  font-size: var(--dm-text-sm);
+  line-height: 1.5;
+}
+/* Korean breaks between words, not inside "UTC까지" */
+html:lang(ko) :is(.rule-words, .rule-rows dd, .rule-state, .rule-card .notes) {
+  word-break: keep-all;
+}
+.rule-rows {
+  margin: 0;
+  display: grid;
+}
+.rule-rows > div {
+  display: grid;
+  grid-template-columns: minmax(7.5em, 11em) minmax(0, 1fr);
+  gap: var(--dm-space-1) var(--dm-space-3);
+  padding: var(--dm-space-2) 0;
+  border-bottom: 1px solid var(--dm-line);
+}
+.rule-rows dt {
+  color: var(--dm-muted);
+  font-size: var(--dm-text-sm);
+}
+.rule-rows dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.rule-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--dm-space-3);
+}
+.rule-item {
+  border: 1px solid var(--dm-line-strong);
+  border-radius: var(--dm-radius-doc);
+  background: var(--dm-ground);
+  padding: var(--dm-space-4);
+  display: grid;
+  gap: var(--dm-space-2);
+}
+.rule-item.state-filled,
+.rule-item.state-expired,
+.rule-item.state-cancelled,
+.rule-item.state-revoked {
+  opacity: 0.82;
+}
+.rule-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dm-space-1) var(--dm-space-3);
+  align-items: baseline;
+  justify-content: space-between;
+}
+.rule-state {
+  font-size: var(--dm-text-sm);
+  font-weight: 700;
+  color: var(--dm-muted);
+}
+.rule-state.active {
+  color: var(--dm-gain);
+}
+.rule-state.waiting {
+  color: var(--dm-risk);
+}
+.rule-state.cancelled,
+.rule-state.revoked {
+  color: var(--dm-refuse);
+}
+.rule-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--dm-sunk);
+  overflow: hidden;
+}
+.rule-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--dm-accent);
+}
+.rule-progress {
+  margin: 0;
+  font-size: var(--dm-text-sm);
+}
+.rule-item summary {
+  cursor: pointer;
+  min-height: var(--dm-touch);
+  display: flex;
+  align-items: center;
+  font-size: var(--dm-text-sm);
+  color: var(--dm-muted);
+}
+.rule-stop {
+  border-top: 1px solid var(--dm-line);
+  padding-top: var(--dm-space-4);
+  display: grid;
+  gap: var(--dm-space-2);
+}
+.rule-card .notes {
+  margin: 0;
+}
+@media (max-width: 759px) {
+  .rule-rows > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

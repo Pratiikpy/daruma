@@ -5,6 +5,7 @@ import localFont from "next/font/local";
 import type { ReactNode } from "react";
 import "@daruma/brand/brand.css";
 import "./app.css";
+import "./rules.css";
 import { LiveProvider } from "../client/LiveProvider";
 import { Nav } from "../client/Nav";
 import { Prefs } from "../client/Prefs";

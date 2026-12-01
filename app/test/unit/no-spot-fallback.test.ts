@@ -33,6 +33,9 @@ const PRICE_PATHS: Readonly<Record<string, string>> = {
   "app/src/server/history.ts":
     "the chart's pool line is the pool's price; the world line is null when the reference is stale",
   "app/src/server/limits.ts": "impact from a quoter simulation; a failed quote is null",
+  "app/src/lib/rules/parse.ts": "the word 'spot' in a list of words the rule parser ignores; it reads no price",
+  "app/src/server/rules.ts":
+    "reads each listed pool's tick only to show the pool's price on a rule card and to set the default margin the owner sees and signs; the vault checks every fill against its own TWAP gates",
   "app/src/server/read.ts": "the card's pool price is labelled the pool's; the TWAP value is null when unavailable",
 };
 const SPOT_READ = /slot0|sqrtPriceX96|spotTick|\bspot\b/;
