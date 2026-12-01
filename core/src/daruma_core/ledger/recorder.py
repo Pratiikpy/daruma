@@ -132,8 +132,13 @@ class Recorder:
             raise RecordError(f"entry {seq} is not an approval")
 
     def approval(self, a: Approval, ruling_seq: int) -> Entry:
+        """An approval and the entry that authorised it: the agent's ruling, an arbitrage ruling, or the owner's signed
+        rule (HUMAN 14), whose id the approval carries as its ruling id."""
         kind = self.ledger.kind_of(ruling_seq) if 0 <= ruling_seq < self.ledger.count() else ""
-        self._expect(ruling_seq, "arbRuling" if kind == "arbRuling" else "ruling", "rulingId", a.ruling_id)
+        if kind == "rule":
+            self._expect(ruling_seq, "rule", "ruleId", a.ruling_id)
+        else:
+            self._expect(ruling_seq, "arbRuling" if kind == "arbRuling" else "ruling", "rulingId", a.ruling_id)
         return self.ledger.append(
             "approval",
             {"approvalId": a.approval_id, "ruling": ruling_seq, "rulingId": a.ruling_id, "signer": a.signer,

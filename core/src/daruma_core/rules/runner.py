@@ -13,7 +13,6 @@ its intent states arrive through the bridge like any other.
 
 from __future__ import annotations
 
-import time
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -109,9 +108,10 @@ def _largest_fill(rpc: Rpc, chain_id: int, vault: str, agent: str, r: dict[str, 
     return f"{why}, and so does every piece down to 1/{2**SPLITS}: waiting"
 
 
-def recorded_rules(recorder: Recorder) -> set[str]:
+def recorded_rules(recorder: Recorder) -> dict[str, int]:
+    """Each rule in the record, by id, with its entry: the authority every approval to fill it points at."""
     led = recorder.ledger
-    return {str(led.body_of(i).get("ruleId", "")).lower() for i in range(led.count()) if led.kind_of(i) == "rule"}
+    return {str(led.body_of(i).get("ruleId", "")).lower(): i for i in range(led.count()) if led.kind_of(i) == "rule"}
 
 
 def rules_once(rpc: Rpc, chain_id: int, vault: str, agent: str, recorder: Recorder, key: bytes, signer: Signer,
@@ -152,12 +152,16 @@ def rules_once(rpc: Rpc, chain_id: int, vault: str, agent: str, recorder: Record
             out.append(Outcome(rid, False, fill))
             continue
         amount, floor = fill
-        if rid not in recorded_rules(recorder):
-            recorder.ledger.append("rule", {"ruleId": rid, "rule": terms_rule(r), "signature": row["signature"],
-                                            "text": row.get("text", ""), "chainId": chain_id})  # fmt: skip
+        rule_seq = recorded_rules(recorder).get(rid)
+        if rule_seq is None:
+            rule_seq = recorder.ledger.append("rule", {"ruleId": rid, "rule": terms_rule(r),
+                                                       "signature": row["signature"], "text": row.get("text", ""),
+                                                       "chainId": chain_id}).seq  # fmt: skip
         terms = {"kind": "ruleFill", "rule": terms_rule(r), "signature": str(row["signature"]).lower(),
                  "amountIn": amount, "minOut": floor, "deadline": deadline}  # fmt: skip
-        a: Approval = approve(terms, signer, ceiling_wei, deadline, key, f"agent:rule:{rid[:18]}:{time.time_ns()}")
+        # the approval names the rule as its authority, and is recorded before it is sent, as every approval is
+        a: Approval = approve(terms, signer, ceiling_wei, deadline, key, rid)
+        recorder.approval(a, rule_seq)
         tx = send(a)
         out.append(Outcome(rid, True, f"filled {amount} at a floor of {floor}: {tx}", terms))
         sent = True

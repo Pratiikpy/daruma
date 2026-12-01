@@ -4,6 +4,7 @@ The real path (vault, engine, chain) is covered by the gateway's fork test and t
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 from eth_abi.abi import encode
@@ -101,13 +102,20 @@ class Ledger:
     def body_of(self, i: int) -> dict[str, Any]:
         return self.entries[i][1]
 
-    def append(self, kind: str, body: dict[str, Any]) -> None:
+    def append(self, kind: str, body: dict[str, Any]) -> Any:
         self.entries.append((kind, body))
+        return SimpleNamespace(seq=len(self.entries) - 1)
 
 
 class Rec:
     def __init__(self) -> None:
         self.ledger = Ledger()
+
+    def approval(self, a: Any, ruling_seq: int) -> Any:
+        # as the real recorder: the authority entry must be the rule this approval names
+        kind, body = self.ledger.entries[ruling_seq]
+        assert kind == "rule" and body["ruleId"] == a.ruling_id
+        return self.ledger.append("approval", {"approvalId": a.approval_id, "ruling": ruling_seq})
 
 
 def run(rows: list[dict[str, Any]], chain: Chain) -> tuple[list[runner.Outcome], list[Any], Rec]:
@@ -144,7 +152,9 @@ def test_each_rule_says_why_it_waits_and_one_fill_goes_per_cycle() -> None:
     t = sent[0].terms
     assert (t["kind"], t["amountIn"], t["minOut"]) == ("ruleFill", 10, 7), "the rule's most per fill, the vault's floor"
     # the rule itself is recorded before its first fill, once
-    assert [k for k, _ in rec.ledger.entries] == ["rule"]
+    # and the approval, pointing at the rule, before it is sent
+    assert [k for k, _ in rec.ledger.entries] == ["rule", "approval"]
+    assert rec.ledger.entries[1][1]["ruling"] == 0
     assert rec.ledger.entries[0][1]["ruleId"] == f"0x{5:064x}"
 
 
@@ -171,3 +181,28 @@ def test_a_thin_pool_fills_the_largest_piece_that_keeps_the_owners_price() -> No
     assert sent and sent[0].terms["amountIn"] == 2
     assert sent[0].terms["minOut"] == 7 * 2 // 10, "the vault's own floor for the piece"
     assert out[0].sent
+
+
+def test_the_record_takes_a_rule_fills_approval_only_against_the_rule_it_names(tmp_path: Any) -> None:
+    """A rule fill's authority is the owner's signed rule: its approval points at the rule's entry, as an agent trade's
+    points at its ruling, so the bridge can carry the fill (found on testnet, 2026-12-01: the close step refused it)."""
+    import pytest
+
+    from daruma_core.kernel.approval import approve
+    from daruma_core.ledger.chain import Ledger
+    from daruma_core.ledger.chain import Signer as LedgerSigner
+    from daruma_core.ledger.recorder import Recorder, RecordError
+
+    ledger = Ledger(tmp_path / "record", LedgerSigner(bytes(range(32))))
+    ledger.genesis(chain_id=133, vault=VAULT, book="0x" + "66" * 20, policy_hash="ab" * 32)
+    rid = f"0x{5:064x}"
+    rule_seq = ledger.append("rule", {"ruleId": rid, "rule": runner.terms_rule(rule(5)), "signature": "0x",
+                                      "text": "buy", "chainId": 133}).seq  # fmt: skip
+    terms = {"kind": "ruleFill", "rule": runner.terms_rule(rule(5)), "signature": "0x" + "ab" * 65, "amountIn": 10,
+             "minOut": 7, "deadline": NOW + 100}  # fmt: skip
+    rec = Recorder(ledger)
+    ok = rec.approval(approve(terms, Signer(133, VAULT, AGENT), 10**15, NOW + 100, bytes(32), rid), rule_seq)
+    assert ok.kind == "approval" and int(ok.body["ruling"]) == rule_seq
+    with pytest.raises(RecordError):
+        rec.approval(approve(terms, Signer(133, VAULT, AGENT), 10**15, NOW + 100, bytes(32), f"0x{6:064x}"), rule_seq)
+    ledger.close()
