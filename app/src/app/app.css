@@ -1,8 +1,9 @@
-/* the brand's faces, self-hosted by next/font (layout.tsx), in the brand's order of fallbacks */
+/* the brand's faces, self-hosted by next/font (layout.tsx) and, for the Korean faces, by server/koFaces.ts, in the
+   brand's order of fallbacks */
 :root {
-  --dm-font-display: var(--dm-face-display), var(--dm-face-serif-kr), serif;
-  --dm-font-ui: var(--dm-face-ui), var(--dm-face-sans-kr), system-ui, sans-serif;
-  --dm-font-figure: var(--dm-face-figure), var(--dm-face-sans-kr), ui-monospace, monospace;
+  --dm-font-display: var(--dm-face-display), "Noto Serif KR", serif;
+  --dm-font-ui: var(--dm-face-ui), "Noto Sans KR", system-ui, sans-serif;
+  --dm-font-figure: var(--dm-face-figure), "Noto Sans KR", ui-monospace, monospace;
 }
 /* The app's own layout on top of the brand kit (docs/DESIGN.md). */
 html,

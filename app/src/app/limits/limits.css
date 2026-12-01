@@ -26,10 +26,60 @@
   width: 64px;
   height: 64px;
 }
-.limits .card {
+.limits > .card {
   padding: var(--dm-space-5);
   display: grid;
   gap: var(--dm-space-4);
+  /* a card below the screen is laid out, and its text shaped, only when it nears the screen: every re-layout of this
+     long page (each web font arriving, each hydration) used to cost all of it, about half a second on a phone (F4b).
+     The browser keeps what it measured; until then each card stands in at about its height (below, a phone's and a
+     desktop's), so the page's length is nearly right and little moves as the cards are reached */
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--card-height, 480px);
+}
+.limits > .mandate-card {
+  --card-height: 760px;
+}
+.limits > .change {
+  --card-height: 3700px;
+}
+.limits > .vault-card {
+  --card-height: 700px;
+}
+.limits > .stop-panel {
+  --card-height: 620px;
+}
+.limits > .history {
+  --card-height: 900px;
+}
+.limits > .stays-yours {
+  --card-height: 680px;
+}
+@media (min-width: 760px) {
+  .limits > .mandate-card {
+    --card-height: 470px;
+  }
+  .limits > .change {
+    --card-height: 2100px;
+  }
+  .limits > .vault-card {
+    --card-height: 500px;
+  }
+  .limits > .stop-panel {
+    --card-height: 430px;
+  }
+  .limits > .history {
+    --card-height: 600px;
+  }
+  .limits > .stays-yours {
+    --card-height: 320px;
+  }
+}
+/* a printed page has every card */
+@media print {
+  .limits > .card {
+    content-visibility: visible;
+  }
 }
 .limits .banner button {
   margin-left: var(--dm-space-2);
@@ -406,6 +456,13 @@
 }
 .stays-yours p {
   margin: 0;
+}
+.history-more {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--dm-space-3);
+  align-items: center;
 }
 .limits a {
   color: var(--dm-ink);
