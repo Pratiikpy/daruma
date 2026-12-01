@@ -304,9 +304,9 @@ async function readHistory(client: PublicClient, vault: Address, head: bigint): 
     });
     for (const l of logs) {
       if (l.blockNumber === null || l.transactionHash === null) continue;
-      const base = { block: l.blockNumber, tx: l.transactionHash };
-      if (l.eventName === "MandateApplied") {
-        const a = l.args as { version: bigint; mandateHash: Hex };
+      const base = { block: l.blockNumber, tx: l.transactionHash, logIndex: l.logIndex ?? 0 };
+      if (l.eventName === "MandateApplied" || l.eventName === "MandateTightened") {
+        const a = l.args as { version: bigint; mandateHash: Hex; tightening?: bigint };
         const mandate = (await client
           .readContract({
             address: vault,
@@ -318,6 +318,7 @@ async function readHistory(client: PublicClient, vault: Address, head: bigint): 
         found.push({
           kind: "applied",
           version: a.version,
+          tightening: l.eventName === "MandateTightened" ? Number(a.tightening ?? 0n) : null,
           hash: a.mandateHash,
           mandate: mandate !== null && mandate.version === a.version ? mandate : null,
           changes: null,

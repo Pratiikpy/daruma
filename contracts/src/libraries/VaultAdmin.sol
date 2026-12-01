@@ -56,17 +56,21 @@ library VaultAdmin {
     }
 
     /// @notice Apply `m` only if it is at least as tight as the mandate in force in every field.
-    ///         This is the agent's path: the version moves by exactly one, and the exit rules stay as they are.
+    ///         This is the agent's path: the version stays the owner's (counted apart in `tightenings`), so an owner's
+    ///         change signed for the next version cannot be front-run by a trivial tightening (F7b, M3); the exit rules
+    ///         stay as they are.
     function tighten(MandateVault.State storage s, MandateVault.Mandate calldata m) external {
         // the agent cannot take the place of the owner's queued change while it can still be applied; meanwhile the
         // agent may still pause buying
         if (s.loosenAt != 0 && block.timestamp <= s.loosenAt + APPLY_WINDOW) revert MandateVault.LooseningPending();
         MandateRules.validate(m);
-        if (m.version != s.mandate.version + 1) revert MandateVault.InvalidMandate("version");
+        if (m.version != s.mandate.version) revert MandateVault.InvalidMandate("version");
         uint8 field = MandateRules.looserField(m, s.mandate);
         if (field == 0) field = MandateRules.exitRuleChanged(m, s.mandate);
         if (field != 0) revert MandateVault.NotTighter(field);
-        _apply(s, m);
+        s.mandate = m;
+        s.tightenings += 1;
+        emit MandateVault.MandateTightened(m.version, s.tightenings, MandateRules.structHash(m, 0, 0));
     }
 
     /// @notice Apply the queued loosening once its delay has passed, unless a later mandate superseded it.
@@ -105,6 +109,7 @@ library VaultAdmin {
 
     function _apply(MandateVault.State storage s, MandateVault.Mandate memory m) private {
         s.mandate = m;
+        s.tightenings = 0;
         if (s.loosenAt != 0 && s.pendingMandate.version <= m.version) {
             delete s.pendingMandate;
             s.loosenAt = 0;

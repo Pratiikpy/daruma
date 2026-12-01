@@ -201,6 +201,11 @@ export const SENTENCES: Readonly<Record<string, Say>> = {
       "기준 가격이 이 구간에서 움직일 수 있는 한도에 닿았습니다.",
     ),
   BoundsInvalid: () => bi("The price feed settings are out of range.", "가격 피드 설정이 범위를 벗어났습니다."),
+  ReferenceLocked: () =>
+    bi(
+      "This pool already has a reference price: its limits can change, but only the keeper moves the price, step by step.",
+      "이 풀에는 이미 기준 가격이 있습니다. 한도는 바꿀 수 있지만 가격은 키퍼만 한 단계씩 움직일 수 있습니다.",
+    ),
   LengthMismatch: () => bi("The lists sent do not have the same length.", "보낸 목록들의 길이가 다릅니다."),
 
   // limits on a trade

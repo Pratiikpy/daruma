@@ -126,6 +126,9 @@ contract MandateVault is EIP712, ReentrancyGuardTransient {
         Mandate pendingMandate;
         uint64 loosenAt;
         uint256 sigNonce;
+        /// the agent's tightenings of the owner's current version: counted apart from the version, so a tightening
+        /// never takes the version number an owner's signed change was made for (F7b, M3)
+        uint64 tightenings;
         // roles
         address agent;
         uint64 agentExpiry;
@@ -214,6 +217,8 @@ contract MandateVault is EIP712, ReentrancyGuardTransient {
     event Deposited(address indexed token, uint256 amount);
     event Withdrawn(address indexed token, uint256 amount);
     event MandateApplied(uint64 indexed version, bytes32 mandateHash);
+    /// @notice The agent narrowed the mandate in force; `version` is the owner's version it narrowed, unchanged.
+    event MandateTightened(uint64 indexed version, uint64 tightening, bytes32 mandateHash);
     event LooseningQueued(uint64 indexed version, bytes32 mandateHash, uint64 at);
     event LooseningCancelled(address by);
     event PoolQueued(address indexed pool, uint64 at);
@@ -380,7 +385,8 @@ contract MandateVault is EIP712, ReentrancyGuardTransient {
         VaultAdmin.proposeMandateWithSig(s, owner, LOOSEN_DELAY, m, deadline, digest, signature);
     }
 
-    /// @notice The agent may narrow any limit, never widen one.
+    /// @notice The agent may narrow any limit, never widen one. It keeps the owner's version number: `m.version` is the
+    ///         version in force, so an owner's change signed for the next version stays valid whatever the agent does.
     function tighten(Mandate calldata m) external {
         if (msg.sender != s.agent) revert NotAgent();
         VaultAdmin.tighten(s, m);
@@ -644,6 +650,11 @@ contract MandateVault is EIP712, ReentrancyGuardTransient {
 
     function sigNonce() external view returns (uint256) {
         return s.sigNonce;
+    }
+
+    /// @notice How many times the agent has narrowed the owner's current version (zero once the owner sets another).
+    function tightenings() external view returns (uint64) {
+        return s.tightenings;
     }
 
     /// @notice A pool waiting for its delay, its liquidity floor, and when it may be added (zero when none is).

@@ -12,6 +12,11 @@ import { bi, hex, short, utc, type Facts } from "./shared";
 const T = {
   title: bi("History of your limits", "한도 기록"),
   applied: bi("Version {v} applied", "버전 {v} 적용"),
+  tightened: bi("The agent narrowed version {v}", "에이전트가 버전 {v}를 좁힘"),
+  tightenedWhy: bi(
+    "The agent may only narrow a limit, and it keeps your version number, so a change you signed for the next version still applies.",
+    "에이전트는 한도를 좁히기만 할 수 있고 버전 번호는 그대로 두므로, 다음 버전으로 서명한 변경은 그대로 적용됩니다.",
+  ),
   first: bi("the first limits, set when the vault was made", "금고를 만들 때 정한 첫 한도"),
   unread: bi("what changed could not be read", "바뀐 내용을 읽지 못했습니다"),
   queued: bi("Loosening to version {v} queued; it may apply from {at}", "버전 {v}로 완화 대기, {at}부터 적용 가능"),
@@ -63,9 +68,11 @@ export function History({ f, lang }: { f: Facts; lang: Lang }) {
                   <strong>{fill(T.queued[lang], { v: r.version, at: utc(r.at) })}</strong> {when}
                 </li>
               );
+            const byAgent = r.tightening !== null && r.tightening !== undefined;
             return (
-              <li key={r.tx + r.kind}>
-                <strong>{fill(T.applied[lang], { v: r.version })}</strong> {when}
+              <li key={r.tx + r.kind + String(r.logIndex)}>
+                <strong>{fill((byAgent ? T.tightened : T.applied)[lang], { v: r.version })}</strong> {when}
+                {byAgent ? <p className="dm-source">{T.tightenedWhy[lang]}</p> : null}
                 {r.changes === null ? (
                   <p className="dm-source">{r.version === "1" ? T.first[lang] : T.unread[lang]}</p>
                 ) : (

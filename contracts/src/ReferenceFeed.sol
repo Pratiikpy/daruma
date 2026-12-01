@@ -61,6 +61,7 @@ contract ReferenceFeed is Ownable2Step {
     error Stale(address pool, uint64 updatedAt);
     error LengthMismatch();
     error RenounceDisabled();
+    error ReferenceLocked(address pool, int24 tick);
 
     modifier onlyKeeper() {
         if (msg.sender != keeper) revert NotKeeper();
@@ -84,15 +85,26 @@ contract ReferenceFeed is Ownable2Step {
         emit KeeperSet(keeper_);
     }
 
-    /// @notice Set a pool's bounds and its starting reference. A disabled pool always reads as stale.
+    /// @notice Set a pool's bounds and, the first time, its starting reference. A disabled pool always reads as stale.
+    ///         Once a pool has a reference the owner may change its bounds but never its tick: `initialTick` must be
+    ///         the tick in force, and only the keeper moves it, within the bounds (F7b, M4). The hour's budget left is
+    ///         kept, capped at the new bounds, and the time of the last write stays the keeper's.
     function configure(address pool, Config calldata config, int24 initialTick) external onlyOwner {
         if (pool == address(0)) revert ZeroAddress();
         if (
             config.maxStepTicks == 0 || config.maxStepTicks > MAX_STEP_LIMIT || config.maxHourTicks > MAX_HOUR_LIMIT
                 || config.maxStepTicks > config.maxHourTicks || config.maxAge == 0 || config.maxAge > MAX_AGE_LIMIT
         ) revert BoundsInvalid();
-        configOf[pool] = config;
-        refOf[pool] = Ref({tick: initialTick, updatedAt: uint64(block.timestamp), budget: config.maxHourTicks});
+        Ref memory r = refOf[pool];
+        if (r.updatedAt != 0) {
+            if (initialTick != r.tick) revert ReferenceLocked(pool, r.tick);
+            if (r.budget > config.maxHourTicks) r.budget = config.maxHourTicks;
+            configOf[pool] = config;
+            refOf[pool] = r;
+        } else {
+            configOf[pool] = config;
+            refOf[pool] = Ref({tick: initialTick, updatedAt: uint64(block.timestamp), budget: config.maxHourTicks});
+        }
         emit Configured(pool, config, initialTick);
     }
 

@@ -105,7 +105,7 @@ contract MandateVaultReview2ForkTest is VaultForkBase {
     /// The agent narrows the trading bands to one tick; stops use their own fields, so they still run.
     function test_N3_NarrowTradingBandsDoNotBlockStops() public {
         uint256 got = _swap(_decide(_trade(whskPool, true, 20e6), 6000));
-        MandateVault.Mandate memory m = _mandate(2);
+        MandateVault.Mandate memory m = _mandate(1);
         m.maxSpotTwapBps = 1;
         m.maxImpactBps = 1;
         vm.prank(agent);
@@ -172,7 +172,7 @@ contract MandateVaultReview2ForkTest is VaultForkBase {
         loose.maxTradeQuote = 80e6;
         vm.prank(owner);
         vault.setMandate(loose);
-        MandateVault.Mandate memory tight = _mandate(2);
+        MandateVault.Mandate memory tight = _mandate(1);
         tight.maxTradeQuote = 10e6;
         vm.prank(agent);
         vm.expectRevert(MandateVault.LooseningPending.selector);
@@ -218,7 +218,7 @@ contract MandateVaultReview2ForkTest is VaultForkBase {
         vm.prank(owner);
         vault.setMandate(loose);
         vm.warp(vm.getBlockTimestamp() + LOOSEN_DELAY + 7 days + 1);
-        MandateVault.Mandate memory tight = _mandate(2);
+        MandateVault.Mandate memory tight = _mandate(1);
         tight.expiry = uint64(vm.getBlockTimestamp() + 1 days);
         tight.maxTradeQuote = 10e6;
         vm.prank(agent);

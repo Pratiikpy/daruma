@@ -105,8 +105,15 @@ contract MandateVaultReviewForkTest is VaultForkBase {
         vault.tighten(m);
         m.version = 2;
         vm.prank(agent);
+        // the next version is the owner's to sign, never the agent's to take (F7b, M3)
+        // a short string literal fits bytes32
+        // forge-lint: disable-next-line(unsafe-typecast)
+        vm.expectRevert(abi.encodeWithSelector(MandateVault.InvalidMandate.selector, bytes32("version")));
         vault.tighten(m);
-        assertEq(vault.currentMandate().maxTradeQuote, 10e6, "an honest narrowing by one version applies");
+        m.version = 1;
+        vm.prank(agent);
+        vault.tighten(m);
+        assertEq(vault.currentMandate().maxTradeQuote, 10e6, "an honest narrowing of the version in force applies");
     }
 
     function test_H2_OwnerVersionStepIsBounded() public {
@@ -126,7 +133,7 @@ contract MandateVaultReviewForkTest is VaultForkBase {
         _swap(_decide(_trade(whskPool, true, 20e6), 6000));
         uint8[6] memory fields = [uint8(17), 18, 21, 20, 16, 19];
         for (uint256 i; i < fields.length; ++i) {
-            MandateVault.Mandate memory m = _mandate(2);
+            MandateVault.Mandate memory m = _mandate(1);
             if (fields[i] == 17) m.maxHolding = 1;
             if (fields[i] == 18) m.takeProfitBps = 1;
             if (fields[i] == 21) m.heartbeatTimeout = 1;

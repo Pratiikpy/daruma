@@ -2273,6 +2273,19 @@ export const mandateVaultAbi = [
   },
   {
     "type": "function",
+    "name": "tightenings",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "unpause",
     "inputs": [],
     "outputs": [],
@@ -2553,6 +2566,31 @@ export const mandateVaultAbi = [
         "name": "version",
         "type": "uint64",
         "indexed": true,
+        "internalType": "uint64"
+      },
+      {
+        "name": "mandateHash",
+        "type": "bytes32",
+        "indexed": false,
+        "internalType": "bytes32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "MandateTightened",
+    "inputs": [
+      {
+        "name": "version",
+        "type": "uint64",
+        "indexed": true,
+        "internalType": "uint64"
+      },
+      {
+        "name": "tightening",
+        "type": "uint64",
+        "indexed": false,
         "internalType": "uint64"
       },
       {
@@ -5350,6 +5388,22 @@ export const referenceFeedAbi = [
         "name": "pool",
         "type": "address",
         "internalType": "address"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "ReferenceLocked",
+    "inputs": [
+      {
+        "name": "pool",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "tick",
+        "type": "int24",
+        "internalType": "int24"
       }
     ]
   },

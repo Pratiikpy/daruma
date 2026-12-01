@@ -91,6 +91,43 @@ contract ReferenceFeedTest is Test {
         feed.update(pool, -25_000);
     }
 
+    /// F7b, M4: once a pool has a reference, the owner may change its bounds but never jump its tick; only the keeper
+    ///          moves it, within the bounds.
+    function test_ConfigureCannotMoveAConfiguredReference() public {
+        vm.prank(owner);
+        vm.expectRevert(abi.encodeWithSelector(ReferenceFeed.ReferenceLocked.selector, pool, int24(-25_000)));
+        feed.configure(pool, cfg, 0);
+        // nor by disabling the pool and enabling it again
+        ReferenceFeed.Config memory off = cfg;
+        off.enabled = false;
+        vm.prank(owner);
+        feed.configure(pool, off, -25_000);
+        vm.prank(owner);
+        vm.expectRevert(abi.encodeWithSelector(ReferenceFeed.ReferenceLocked.selector, pool, int24(-25_000)));
+        feed.configure(pool, cfg, -20_000);
+
+        // narrower bounds at the same tick are taken: the tick and the keeper's time are kept, the budget capped
+        (, uint64 at0,) = feed.read(pool);
+        vm.warp(vm.getBlockTimestamp() + 60);
+        ReferenceFeed.Config memory narrow = cfg;
+        narrow.maxStepTicks = 20;
+        narrow.maxHourTicks = 40;
+        vm.prank(owner);
+        feed.configure(pool, narrow, -25_000);
+        (int24 tick, uint64 at, uint24 budget) = feed.refOf(pool);
+        assertEq(tick, -25_000);
+        assertEq(at, at0, "the time of the last write stays the keeper's");
+        assertLe(budget, narrow.maxHourTicks, "the budget is capped at the new bounds");
+        // and the keeper still moves it, by no more than the new step
+        vm.prank(keeper);
+        vm.expectRevert(abi.encodeWithSelector(ReferenceFeed.StepTooLarge.selector, uint256(50), uint24(20)));
+        feed.update(pool, -24_950);
+        vm.prank(keeper);
+        feed.update(pool, -24_980);
+        (tick,,) = feed.read(pool);
+        assertEq(tick, -24_980);
+    }
+
     function test_UnconfiguredPoolIsStale() public {
         (,, bool fresh) = feed.read(makeAddr("other"));
         assertFalse(fresh);

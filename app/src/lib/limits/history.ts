@@ -16,6 +16,14 @@ export interface FieldChange {
 export interface Applied {
   readonly kind: "applied";
   readonly version: bigint;
+  /**
+   * Null for a version the owner set; for the agent narrowing the version in force, its count within that version
+   * (`MandateTightened`). A tightening keeps the owner's version number (F7b, M3), so rows are ordered by where they
+   * happened on chain, never by version.
+   */
+  readonly tightening: number | null;
+  /** The event's position in its block, so two changes in one block keep their order. */
+  readonly logIndex: number;
   /** `MandateApplied`'s hash: the vault's `structHash(m, 0, 0)` of the version applied. */
   readonly hash: Hex;
   readonly block: bigint;
@@ -31,6 +39,7 @@ export interface Queued {
   readonly kind: "queued";
   readonly version: bigint;
   readonly hash: Hex;
+  readonly logIndex: number;
   /** When it may be applied. */
   readonly at: number;
   readonly block: bigint;
@@ -41,6 +50,7 @@ export interface Queued {
 export interface Cancelled {
   readonly kind: "cancelled";
   readonly by: Address;
+  readonly logIndex: number;
   readonly block: bigint;
   readonly time: number;
   readonly tx: Hex;
@@ -59,11 +69,14 @@ export function diffMandates(prev: Mandate, next: Mandate): FieldChange[] {
   }));
 }
 
-/** Rows newest first, each applied version compared with the applied version before it. */
+/** Oldest first by block, then by the event's position in it. */
+function chainOrder(a: HistoryRow, b: HistoryRow): number {
+  return a.block < b.block ? -1 : a.block > b.block ? 1 : a.logIndex - b.logIndex;
+}
+
+/** Rows newest first, each applied mandate (the owner's or the agent's narrowing) compared with the one before it. */
 export function buildHistory(rows: readonly HistoryRow[]): HistoryRow[] {
-  const applied = rows
-    .filter((r): r is Applied => r.kind === "applied")
-    .sort((a, b) => (a.version < b.version ? -1 : a.version > b.version ? 1 : 0));
+  const applied = rows.filter((r): r is Applied => r.kind === "applied").sort(chainOrder);
   const withDiff = new Map<Applied, Applied>();
   let prev: Applied | null = null;
   for (const cur of applied) {
@@ -71,12 +84,5 @@ export function buildHistory(rows: readonly HistoryRow[]): HistoryRow[] {
     withDiff.set(cur, { ...cur, changes });
     prev = cur;
   }
-  return rows
-    .map((r) => (r.kind === "applied" ? (withDiff.get(r) ?? r) : r))
-    .sort((a, b) => (a.block > b.block ? -1 : a.block < b.block ? 1 : rank(b) - rank(a)));
-}
-
-/** In one block, a queue comes before an apply that replaces it. */
-function rank(r: HistoryRow): number {
-  return r.kind === "queued" ? 0 : r.kind === "cancelled" ? 1 : 2;
+  return rows.map((r) => (r.kind === "applied" ? (withDiff.get(r) ?? r) : r)).sort((a, b) => chainOrder(b, a));
 }

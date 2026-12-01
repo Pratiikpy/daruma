@@ -6,6 +6,7 @@ import {MandateVault} from "../src/MandateVault.sol";
 import {IPoolOracle} from "../src/interfaces/IPoolOracle.sol";
 import {VaultForkBase} from "./VaultFork.base.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {Vm} from "forge-std/Vm.sol";
 
 /// @notice The vault against the real HSKSwap router and pools, on a fork of HSK Chain mainnet.
 interface IRouterOpenHelpers {
@@ -555,7 +556,8 @@ contract MandateVaultForkTest is VaultForkBase {
     }
 
     function test_AgentMayOnlyTighten() public {
-        MandateVault.Mandate memory m = _mandate(2);
+        // a tightening keeps the owner's version (F7b, M3)
+        MandateVault.Mandate memory m = _mandate(1);
         m.maxTradeQuote = 80e6;
         vm.prank(agent);
         vm.expectRevert(abi.encodeWithSelector(MandateVault.NotTighter.selector, uint8(2)));
@@ -564,6 +566,77 @@ contract MandateVaultForkTest is VaultForkBase {
         vm.prank(agent);
         vault.tighten(m);
         assertEq(vault.currentMandate().maxTradeQuote, 10e6);
+        assertEq(vault.currentMandate().version, 1, "the owner's version is unchanged");
+        assertEq(vault.tightenings(), 1);
+    }
+
+    /// F7b, M3: a compromised agent cannot front-run an owner's relayed signature with a trivial tightening. Tightenings
+    /// keep the owner's version and are counted apart, so the change signed for the next version still applies.
+    function test_AgentTighteningCannotFrontRunAnOwnersSignature() public {
+        (address signer, uint256 key) = makeAddrAndKey("owner signer");
+        MandateVault v = new MandateVault(
+            signer,
+            guardian,
+            router,
+            factory,
+            usdt,
+            MandateVault(address(vault)).BOOK(),
+            MandateVault(address(vault)).REFERENCE(),
+            LOOSEN_DELAY,
+            _mandate(1)
+        );
+        // the budget first: `_usd` calls the token, and a prank applies to the next call only
+        uint128 budget = uint128(_usd(1000));
+        vm.prank(signer);
+        v.queueAgent(agent, uint64(vm.getBlockTimestamp() + 30 days), budget);
+        vm.warp(vm.getBlockTimestamp() + LOOSEN_DELAY);
+        v.applyAgent();
+        uint128 base = v.currentMandate().maxTradeQuote;
+
+        // the owner signs version 2 for the app to relay
+        MandateVault.Mandate memory m = _mandate(2);
+        m.maxTradeQuote = base - 3;
+        uint256 deadline = vm.getBlockTimestamp() + 1 hours;
+        (uint8 vv, bytes32 r, bytes32 s) = vm.sign(key, v.mandateDigest(m, deadline));
+
+        // the agent sees it waiting and tightens first, twice
+        MandateVault.Mandate memory t = _mandate(1);
+        t.maxTradeQuote = base - 1;
+        vm.recordLogs();
+        vm.prank(agent);
+        v.tighten(t);
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        bool seen;
+        for (uint256 i; i < logs.length; ++i) {
+            if (logs[i].topics[0] != MandateVault.MandateTightened.selector) continue;
+            assertEq(uint256(logs[i].topics[1]), 1, "the event names the owner's version");
+            (uint64 n, bytes32 h) = abi.decode(logs[i].data, (uint64, bytes32));
+            assertEq(n, 1);
+            assertEq(h, v.mandateHash());
+            seen = true;
+        }
+        assertTrue(seen, "a tightening is announced as one");
+        t.maxTradeQuote = base - 2;
+        vm.prank(agent);
+        v.tighten(t);
+        assertEq(v.currentMandate().version, 1, "a tightening keeps the owner's version");
+        assertEq(v.tightenings(), 2);
+
+        // the owner's signature still applies
+        vm.prank(stranger);
+        v.setMandateWithSig(m, deadline, abi.encodePacked(r, s, vv));
+        assertEq(v.currentMandate().version, 2);
+        assertEq(v.currentMandate().maxTradeQuote, base - 3);
+        assertEq(v.tightenings(), 0, "a new owner version starts uncounted");
+
+        // and the agent cannot tighten under a version the vault does not hold
+        t = _mandate(3);
+        t.maxTradeQuote = 1e6;
+        vm.prank(agent);
+        // a short string literal fits bytes32
+        // forge-lint: disable-next-line(unsafe-typecast)
+        vm.expectRevert(abi.encodeWithSelector(MandateVault.InvalidMandate.selector, bytes32("version")));
+        v.tighten(t);
     }
 }
 
