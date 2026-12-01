@@ -451,6 +451,37 @@ describe("RPC faults", () => {
     p.journal.close();
   });
 
+  it("one pass reads the safe and finalized blocks once for all its intents, and no fee history unless it signs (F13)", async () => {
+    const p = proc(tempJournalPath());
+    const ids = ["f13-a", "f13-b", "f13-c"].map((label) => heartbeat(label)(p));
+    const state = (id: string) => p.journal.intent(id)?.state;
+    for (let n = 0; n < 20 && !ids.every((id) => state(id) === "INCLUDED"); n++) await p.engine.tick();
+    expect(ids.map(state)).toEqual(["INCLUDED", "INCLUDED", "INCLUDED"]);
+    chain.seen.length = 0;
+    await p.engine.tick();
+    const tag = (t: string) =>
+      chain.seen.filter((r) => r.method === "eth_getBlockByNumber" && r.params[0] === t).length;
+    // three intents followed to finality in one pass: the safe and finalized blocks once each, for all of them
+    expect(tag("safe")).toBe(1);
+    expect(tag("finalized")).toBe(1);
+    // nothing was signed, so no fee history was read
+    expect(chain.seen.filter((r) => r.method === "eth_feeHistory")).toHaveLength(0);
+    // not yet final (nothing was mined), so they wait; a pass moments later reads no block of their own: each waiting
+    // intent is looked at again only after FINALITY_RECHECK_MS
+    expect(ids.map(state)).toEqual(["INCLUDED", "INCLUDED", "INCLUDED"]);
+    chain.seen.length = 0;
+    await p.engine.tick();
+    const own = chain.seen.filter(
+      (r) => r.method === "eth_getBlockByNumber" && typeof r.params[0] === "string" && /^0x/.test(r.params[0]),
+    );
+    expect(own).toHaveLength(0);
+    // and once mined past them, they move on to final as before
+    await chain.mine(80);
+    for (let n = 0; n < 5 && !ids.every((id) => state(id) === "FINAL"); n++) await p.engine.tick();
+    expect(ids.map(state)).toEqual(["FINAL", "FINAL", "FINAL"]);
+    p.journal.close();
+  });
+
   it("a first send over its ceiling retires the nonce at once, and the next call goes out behind it (F12)", async () => {
     const p = proc(tempJournalPath());
     // the fee cap the engine would use now, by its own rules: a ceiling that pays the 21,000-gas cancel but not the

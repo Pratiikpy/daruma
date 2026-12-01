@@ -95,6 +95,8 @@ export interface EngineDeps {
   /** Called at the named gaps between steps; a test throws here to stop the process (K1 to K10). */
   readonly crash?: (point: string) => void;
   readonly leaseMs?: number;
+  /** Milliseconds now; the system clock unless a test moves time (the finality recheck, F13). */
+  readonly clock?: () => number;
 }
 
 /** The text an approval id signs: chain, terms, fee ceiling and deadline. */
@@ -179,11 +181,21 @@ export function approvalIdFor(
   return `0x${createHmac("sha256", key).update(approvalBody(w, a)).digest("hex")}`;
 }
 
+/**
+ * What one pass reads from the chain, each at most once and only when a step needs it (F13): the head always; the fee
+ * history only for a pass that signs or judges a pending price; the safe and finalized blocks only for a pass that
+ * follows an inclusion to finality. Every intent in the pass shares them.
+ */
 interface PassContext {
   readonly head: { number: bigint; hash: Hex; timestamp: bigint };
-  readonly nextBaseFee: bigint;
-  readonly medianTip: bigint;
+  fees(): Promise<{ readonly nextBaseFee: bigint; readonly medianTip: bigint }>;
+  tags(): Promise<{ readonly safe: bigint; readonly finalized: bigint }>;
 }
+
+/** An intent only waiting for its block to become safe or final is looked at no more often than this (F13): testnet's
+ *  safe tag trails about 400 blocks and finalized about 2,260, so a check every block spent three reads per intent
+ *  every 2 s for over an hour. A reorg of an included fill is then seen within this long. */
+export const FINALITY_RECHECK_MS = 30_000;
 
 const SENT: ReadonlySet<IntentState> = new Set(["BROADCAST", "PENDING", "UNKNOWN", "CANCELLING"]);
 const INCLUDED_STATES: ReadonlySet<IntentState> = new Set(["INCLUDED", "INCLUDED_REVERTED", "SAFE"]);
@@ -201,6 +213,12 @@ export class Engine {
   private readonly timings: EngineTimings;
   /** Head numbers at which a consumed nonce was first seen with no trace of our transaction, per intent. */
   private readonly conflictSeenAt = new Map<string, bigint>();
+  /** When each intent waiting for finality was last looked at, by this process's clock. */
+  private readonly finalityCheckedAt = new Map<string, number>();
+
+  private clock(): number {
+    return this.d.clock?.() ?? Date.now();
+  }
 
   /**
    * Whether this process may send with its key now: the lease is taken when it is free (this process is the one that
@@ -383,14 +401,25 @@ export class Engine {
 
   private async context(): Promise<PassContext> {
     const head = await this.d.client.head();
-    const history = await this.d.client.public.getFeeHistory({
-      blockCount: 10,
-      blockNumber: head.number,
-      rewardPercentiles: [50],
-    });
-    const nextBaseFee = history.baseFeePerGas[history.baseFeePerGas.length - 1] ?? 0n;
-    const tips = (history.reward ?? []).map((r) => r[0] ?? 0n).sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
-    return { head, nextBaseFee, medianTip: tips[Math.floor(tips.length / 2)] ?? 0n };
+    const client = this.d.client;
+    let fees: Promise<{ nextBaseFee: bigint; medianTip: bigint }> | undefined;
+    let tags: Promise<{ safe: bigint; finalized: bigint }> | undefined;
+    return {
+      head,
+      fees: () =>
+        (fees ??= client.public
+          .getFeeHistory({ blockCount: 10, blockNumber: head.number, rewardPercentiles: [50] })
+          .then((history) => {
+            const nextBaseFee = history.baseFeePerGas[history.baseFeePerGas.length - 1] ?? 0n;
+            const tips = (history.reward ?? []).map((r) => r[0] ?? 0n).sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
+            return { nextBaseFee, medianTip: tips[Math.floor(tips.length / 2)] ?? 0n };
+          })),
+      tags: () =>
+        (tags ??= Promise.all([client.block("safe"), client.block("finalized")]).then(([safe, finalized]) => ({
+          safe: safe.number,
+          finalized: finalized.number,
+        }))),
+    };
   }
 
   private async advance(i: IntentRow, ctx: PassContext): Promise<void> {
@@ -590,7 +619,8 @@ export class Engine {
       return this.sign(i, ctx, true, prev);
     }
     const ceiling = BigInt(i.fee_ceiling_wei);
-    const market = initialFees(ctx.nextBaseFee, ctx.medianTip, this.fees);
+    const { nextBaseFee, medianTip } = await ctx.fees();
+    const market = initialFees(nextBaseFee, medianTip, this.fees);
     const gas = cancel ? 21_000n : gasLimitFor(BigInt(this.simulatedGas(i)), this.fees);
     let fees: Fees;
     try {
@@ -795,8 +825,10 @@ export class Engine {
     const since = ctx.head.number - BigInt(newest.first_broadcast_block ?? Number(ctx.head.number));
     // an attempt the market has priced out is replaced (same nonce, higher fees): sending its bytes again cannot help
     const fees = { maxFeePerGas: BigInt(newest.max_fee_wei), maxPriorityFeePerGas: BigInt(newest.max_priority_wei) };
-    if (since >= BigInt(this.timings.inclusionTimeoutBlocks) && underpriced(fees, ctx.nextBaseFee, ctx.medianTip)) {
-      return this.sign(fresh, ctx, newest.is_cancel === 1, newest);
+    if (since >= BigInt(this.timings.inclusionTimeoutBlocks)) {
+      const market = await ctx.fees();
+      if (underpriced(fees, market.nextBaseFee, market.medianTip))
+        return this.sign(fresh, ctx, newest.is_cancel === 1, newest);
     }
     const seen = await this.inMempool(attempts);
     const sinceLast = ctx.head.number - BigInt(newest.last_broadcast_block ?? Number(ctx.head.number));
@@ -935,6 +967,14 @@ export class Engine {
     if (inc === undefined) return;
     const n = BigInt(inc.block_number);
     if (n > ctx.head.number) return this.reorged(i, inc, null); // the chain is now shorter than the inclusion
+    const tags = await ctx.tags();
+    const due = n <= tags.safe || n <= tags.finalized;
+    const needsFill =
+      hasFill(i.kind) && i.state !== "INCLUDED_REVERTED" && this.d.journal.fill(i.intent_id) === undefined;
+    // nothing to move it on yet, and looked at recently: its block is checked again later, not every block
+    const last = this.finalityCheckedAt.get(i.intent_id);
+    if (!due && !needsFill && last !== undefined && this.clock() - last < FINALITY_RECHECK_MS) return;
+    this.finalityCheckedAt.set(i.intent_id, this.clock());
     const now = await this.d.client.block(n);
     if (now.hash !== inc.block_hash) return this.reorged(i, inc, now.hash);
     if (hasFill(i.kind) && i.state !== "INCLUDED_REVERTED" && this.d.journal.fill(i.intent_id) === undefined) {
@@ -943,21 +983,20 @@ export class Engine {
       });
       await this.reconcile(i, r);
     }
-    const safe = await this.d.client.block("safe");
-    const final = await this.d.client.block("finalized");
-    if (n <= final.number) {
+    if (n <= tags.finalized) {
+      this.finalityCheckedAt.delete(i.intent_id);
       this.crash("K8");
       this.d.journal.transition(
         i.intent_id,
         i.state,
         i.state === "INCLUDED_REVERTED" ? "FINAL_REVERTED" : "FINAL",
         "the inclusion block is finalized and still canonical",
-        { block: n, finalized: final.number },
+        { block: n, finalized: tags.finalized },
       );
-    } else if (n <= safe.number && i.state === "INCLUDED") {
+    } else if (n <= tags.safe && i.state === "INCLUDED") {
       this.d.journal.transition(i.intent_id, "INCLUDED", "SAFE", "the inclusion block is safe and still canonical", {
         block: n,
-        safe: safe.number,
+        safe: tags.safe,
       });
     }
   }

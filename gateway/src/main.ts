@@ -1,6 +1,8 @@
 // Start the gateway for one network: verify it, load and refresh the pool index, serve HTTP on localhost.
 //   GATEWAY_CHAIN_ID  133 (testnet, default) or 177 (mainnet)
 //   GATEWAY_RPC_URL   another node for that network (default: its public RPC); its chain id is checked at startup
+//   GATEWAY_RPC_PER_SECOND, GATEWAY_RPC_BURST  the pace for a remote node (default 4 a second, bursts of 4: what
+//                     the public RPC allows, HSK_FACTS); a node on this machine is not paced
 //   GATEWAY_PORT      default 15888
 //   GATEWAY_HOST      default 127.0.0.1; any other host needs GATEWAY_TOKEN
 //   GATEWAY_TOKEN     bearer token required on every route but /v1/health, when set

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_BUDGET,
+  LOCAL_BUDGET,
   TokenBucket,
   backoffMs,
+  budgetFor,
   classify,
   createRpcFetch,
   parseRetryAfter,
@@ -156,5 +159,23 @@ describe("createRpcFetch", () => {
     }) as typeof fetch;
     const f = createRpcFetch({ retry: fastPolicy, bucket: openBucket(), fetchImpl, sleep: noWait });
     await expect(f("https://rpc.example", { signal: controller.signal })).rejects.toThrow();
+  });
+});
+
+describe("the pace for an endpoint (F13)", () => {
+  it("is the measured default for a public endpoint, none for a local node, and set by environment when asked", () => {
+    expect(budgetFor("https://testnet.hsk.xyz", {})).toEqual(DEFAULT_BUDGET);
+    expect(DEFAULT_BUDGET.perSecond).toBeLessThanOrEqual(8); // the highest steady rate measured without a refusal
+    for (const local of ["http://127.0.0.1:8545", "http://localhost:15888/rpc", "http://[::1]:8545"])
+      expect(budgetFor(local, {})).toEqual(LOCAL_BUDGET);
+    // a host that only starts like a local one is still paced
+    expect(budgetFor("http://127.0.0.1.example.com", {})).toEqual(DEFAULT_BUDGET);
+    expect(budgetFor("https://rpc.example", { GATEWAY_RPC_PER_SECOND: "20", GATEWAY_RPC_BURST: "10" })).toEqual({
+      perSecond: 20,
+      burst: 10,
+    });
+    expect(() => budgetFor("https://rpc.example", { GATEWAY_RPC_PER_SECOND: "fast" })).toThrow(/positive number/);
+    expect(() => budgetFor("https://rpc.example", { GATEWAY_RPC_BURST: "0" })).toThrow(/positive number/);
+    expect(() => budgetFor("https://rpc.example", { GATEWAY_RPC_BURST: "2.5" })).toThrow(/whole number/);
   });
 });

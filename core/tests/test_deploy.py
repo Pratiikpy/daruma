@@ -268,6 +268,7 @@ def test_testnet_with_a_real_key_fills_a_thin_pools_history_and_lists_it(testnet
     DONE[133] = m
 
 
+@pytest.mark.fork  # it compares the two fork deployments above, so it runs only with them
 def test_testnet_and_mainnet_run_the_same_compiled_code() -> None:
     from daruma_core.deploy.check import same_code
 

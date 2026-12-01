@@ -84,3 +84,30 @@ def test_a_node_that_stays_shut_fails_once_the_budget_is_spent(
         Rpc(url).request("eth_chainId", [])
     assert sum(slept) <= RATE_LIMIT_BUDGET_S
     assert slept == [300.0, 300.0]
+
+
+def test_one_pacer_per_endpoint_holds_the_whole_process_to_its_rate(monkeypatch: pytest.MonkeyPatch) -> None:
+    """F13: every reader in the process shares one bucket per endpoint, so the spine and the keeper together stay
+    under the node's limit; a local fork is not paced."""
+    from daruma_core.chain import reader
+    from daruma_core.chain.reader import Pacer, pacer_for
+
+    clock = [1_000.0]
+    slept: list[float] = []
+
+    def sleep(s: float) -> None:
+        slept.append(s)
+        clock[0] += s
+
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(time, "sleep", sleep)
+    pace = Pacer(per_second=2.0, burst=3)
+    waits = [pace.take() for _ in range(5)]
+    # the burst goes at once; after it, one request every half second
+    assert waits[:3] == [0.0, 0.0, 0.0]
+    assert waits[3:] == [0.5, 0.5]
+    monkeypatch.setattr(reader, "_PACERS", {})
+    monkeypatch.setenv("DARUMA_RPC_PER_SECOND", "3")
+    a, b = pacer_for("https://rpc.invalid"), pacer_for("https://rpc.invalid")
+    assert a is b and a.per_second == 3.0
+    assert Rpc("http://127.0.0.1:8545").pacer is None

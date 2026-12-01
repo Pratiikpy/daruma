@@ -282,6 +282,13 @@ class Spine:
         self.fresh_reference()
         f = self.facts(SimulationStage.VAULT, trade)
         r, ruling_seq = self.ruled(f)
+        if r.approved_amount_in == 0 and f.now > int(p["deadline"]):
+            # the committed trade can no longer execute: its terms, the deadline among them, are fixed by the
+            # commitment. The ruling just recorded holds the vault's refusal; the decision goes on to settle at its
+            # horizon as committed, so the record and the book close it rather than retrying a swap that cannot
+            # be (B8 on testnet, 2026-12-01: the reveal landed after the deadline on a throttled RPC)
+            s.step = "settle"
+            return
         plan = TradePlan(p["pool"], p["buy"], p["amountIn"], p["minOut"], p["deadline"], p["executionHash"],
                          s.ruling_id or "")  # fmt: skip
         a = approve_swap(plan, s.decision_id, r, f, self.approval_key)

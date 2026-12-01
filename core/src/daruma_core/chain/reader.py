@@ -9,6 +9,8 @@ signatures are written out below; ``tests/test_reader.py`` checks each against t
 from __future__ import annotations
 
 import json
+import os
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -26,6 +28,11 @@ from daruma_core.keeper.duties import FeedState, OpenDecision, Position
 from daruma_core.kernel.types import PoolFacts, Simulation, SimulationStage, VaultFacts
 from daruma_core.ledger.anchors import Anchored, BookState
 
+RPC_PER_SECOND = 3.0
+"""The pace a public endpoint is read at, by default (F13). Testnet's RPC answered one request at a time at up to 8 a
+second without a refusal and banned the address after a burst of parallel calls (HSK_FACTS, 2026-12-01); the core takes
+3 a second and the gateway 4, so the stack stays under the measured 8."""
+RPC_BURST = 3
 RATE_LIMIT_PAUSE_S = 0.5
 """A rate-limited request without a ``Retry-After`` waits 0.5 s, then twice as long each time, before its next try."""
 RATE_LIMIT_MAX_PAUSE_S = 300.0
@@ -113,6 +120,48 @@ def selector(name: str, args: tuple[str, ...]) -> bytes:
     return keccak(f"{name}({','.join(args)})".encode("ascii"))[:4]
 
 
+class Pacer:
+    """One token bucket for every request this process sends to one endpoint (F13): the spine, the keeper and every
+    other reader share it, so together they stay under what the node allows. Thread-safe; a request waits for a token
+    rather than being refused."""
+
+    def __init__(self, per_second: float, burst: int) -> None:
+        if per_second <= 0 or burst < 1:
+            raise ValueError("a pace needs a positive rate and a burst of at least one")
+        self.per_second = per_second
+        self.burst = burst
+        self._tokens = float(burst)
+        self._at = time.monotonic()
+        self._lock = threading.Lock()
+
+    def take(self) -> float:
+        """Wait for a token; how long it waited, in seconds."""
+        with self._lock:
+            now = time.monotonic()
+            self._tokens = min(self.burst, self._tokens + (now - self._at) * self.per_second)
+            self._at = now
+            wait = 0.0 if self._tokens >= 1 else (1 - self._tokens) / self.per_second
+            self._tokens -= 1
+        if wait > 0:
+            time.sleep(wait)
+        return wait
+
+
+_PACERS: dict[str, Pacer] = {}
+_PACERS_LOCK = threading.Lock()
+
+
+def pacer_for(url: str) -> Pacer:
+    """The process's one pacer for ``url``, at ``DARUMA_RPC_PER_SECOND`` (and ``DARUMA_RPC_BURST``) when set, else the
+    measured default for a public endpoint (``RPC_PER_SECOND``)."""
+    with _PACERS_LOCK:
+        if url not in _PACERS:
+            rate = float(os.environ.get("DARUMA_RPC_PER_SECOND", RPC_PER_SECOND))
+            burst = int(os.environ.get("DARUMA_RPC_BURST", RPC_BURST))
+            _PACERS[url] = Pacer(rate, burst)
+        return _PACERS[url]
+
+
 def rate_limit_pause(error: urllib.error.HTTPError, attempt: int) -> float:
     """How long to wait after a 429: the node's ``Retry-After`` in seconds when it gives one, else a growing pause;
     never longer than ``RATE_LIMIT_MAX_PAUSE_S``."""
@@ -127,10 +176,13 @@ class Rpc:
     refused for its rate limit (HTTP 429, so never served) is sent again, after the wait the node asks for or a growing
     pause, for at most ``RATE_LIMIT_BUDGET_S`` in all; every other failure is raised at once."""
 
-    def __init__(self, url: str, timeout_s: float = 20.0) -> None:
+    def __init__(self, url: str, timeout_s: float = 20.0, pacer: Pacer | None = None) -> None:
         self.url = url
         self.timeout_s = timeout_s
         self._ids = count(1)
+        # a local node (a fork, a test chain) is not rate-limited; every other endpoint shares the process's pacer
+        local = url.startswith(("http://127.0.0.1", "http://localhost"))
+        self.pacer = pacer if pacer is not None else (None if local else pacer_for(url))
 
     def request(self, method: str, params: list[Any]) -> Any:
         body = json.dumps({"jsonrpc": "2.0", "id": next(self._ids), "method": method, "params": params}).encode()
@@ -140,6 +192,8 @@ class Rpc:
         waited = 0.0
         attempt = 0
         while True:
+            if self.pacer is not None:
+                self.pacer.take()
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout_s) as res:
                     answer = json.loads(res.read())

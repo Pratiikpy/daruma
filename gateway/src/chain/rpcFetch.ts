@@ -26,7 +26,34 @@ export const DEFAULT_RETRY: RetryPolicy = Object.freeze({
   timeoutMs: 15_000,
 });
 
-export const DEFAULT_BUDGET: Budget = Object.freeze({ perSecond: 15, burst: 30 });
+/**
+ * A public endpoint's pace (F13). HSK Chain's testnet RPC answered one request at a time at up to 8 a second for two
+ * minutes per step without a refusal, but banned the address for five minutes after 150 parallel calls (HSK_FACTS,
+ * 2026-12-01): bursts are what it refuses. The gateway takes 4 a second with bursts of 4 and the Python core 3, so the
+ * stack stays under the measured 8 even with both at full pace.
+ */
+export const DEFAULT_BUDGET: Budget = Object.freeze({ perSecond: 4, burst: 4 });
+
+/** No pace for a node on this machine: a fork or a test chain is not rate-limited, and pacing it only slows tests. */
+export const LOCAL_BUDGET: Budget = Object.freeze({ perSecond: 1_000_000, burst: 1_000_000 });
+
+/**
+ * The pace for `url`: none for a local node; otherwise GATEWAY_RPC_PER_SECOND and GATEWAY_RPC_BURST when set (a
+ * private endpoint allows more), else DEFAULT_BUDGET. A malformed setting is refused rather than ignored.
+ */
+export function budgetFor(url: string, env: NodeJS.ProcessEnv = process.env): Budget {
+  if (/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/.test(url)) return LOCAL_BUDGET;
+  const read = (name: string, fallback: number): number => {
+    const raw = env[name];
+    if (raw === undefined || raw === "") return fallback;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value <= 0) throw new Error(`${name} must be a positive number, not ${raw}`);
+    return value;
+  };
+  const burst = read("GATEWAY_RPC_BURST", DEFAULT_BUDGET.burst);
+  if (!Number.isInteger(burst)) throw new Error(`GATEWAY_RPC_BURST must be a whole number, not ${burst}`);
+  return Object.freeze({ perSecond: read("GATEWAY_RPC_PER_SECOND", DEFAULT_BUDGET.perSecond), burst });
+}
 
 export type Sleep = (ms: number) => Promise<void>;
 export type Clock = () => number;

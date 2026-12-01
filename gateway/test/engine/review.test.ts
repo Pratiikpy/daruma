@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import { encodeFunctionData, keccak256, parseAbi, type Hex } from "viem";
 import { decisionBookAbi } from "@daruma/abi";
-import { approvalIdFor, Engine } from "../../src/engine/engine.js";
+import { approvalIdFor, Engine, MAX_FEE_CEILING_WEI } from "../../src/engine/engine.js";
 import { Journal, type IntentState } from "../../src/engine/journal.js";
 import { ACCOUNTS, approvalId, Chain, tempJournalPath, USDT, WHSK } from "./harness.js";
 
@@ -216,7 +216,7 @@ describe("the engine review's findings", () => {
     expect(p.journal.attempts(next)).toHaveLength(0);
   });
 
-  it("F10 and the fee cap: only the risk kernel's approvals are taken, and no ceiling above 1 HSK", () => {
+  it("F10 and the fee cap: only the risk kernel's approvals are taken, and no ceiling above the cap (2 HSK)", () => {
     const key = new Uint8Array(32).fill(9);
     const p = proc(tempJournalPath(), key);
     const body = { terms: { kind: "heartbeat" } as const, feeCeilingWei: CEILING, deadlineUnix: FAR };
@@ -228,7 +228,7 @@ describe("the engine review's findings", () => {
     expect(p.engine.submit({ approvalId: signed, ...body }).state).toBe("PLANNED");
     const open = proc();
     expect(() =>
-      open.engine.submit({ approvalId: approvalId("too-dear"), ...body, feeCeilingWei: 10n ** 18n + 1n }),
+      open.engine.submit({ approvalId: approvalId("too-dear"), ...body, feeCeilingWei: MAX_FEE_CEILING_WEI + 1n }),
     ).toThrow(/fee ceiling/);
     expect(() => open.engine.submit({ approvalId: approvalId("cancel"), ...body, terms: { kind: "cancel" } })).toThrow(
       /requestCancel/,

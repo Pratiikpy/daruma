@@ -3,6 +3,8 @@ building X1: it had been valued at the trading pool's price, off by the price of
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from daruma_core.spine.facts import WHSK, hsk_pool
@@ -41,3 +43,42 @@ def test_the_addresses_are_the_gateway_table() -> None:
     table = (Path(__file__).resolve().parents[2] / "gateway" / "src" / "config" / "networks.ts").read_text().lower()
     for address in WHSK.values():
         assert address in table
+
+
+def test_a_committed_trade_past_its_deadline_goes_to_settlement_not_to_a_swap() -> None:
+    """B8 on testnet, 2026-12-01: the reveal landed after the committed trade's deadline, and the vault refused the swap
+    (DeadlineInvalid) on every retry. The commitment fixes the deadline, so the swap cannot be repaired; the spine
+    records the refusing ruling and goes on to settle the decision at its horizon. A live trade still swaps."""
+    from types import SimpleNamespace
+
+    from daruma_core.spine.run import Spine, State
+
+    def run(now: int, approved: int) -> tuple[State, list[str]]:
+        calls: list[str] = []
+        real = object.__new__(Spine)
+        spine: Any = real  # stand-ins replace the chain-facing steps
+        spine.fresh_reference = lambda: calls.append("reference")
+        spine.facts = lambda stage, trade: SimpleNamespace(now=now)
+        spine.ruled = lambda f: (SimpleNamespace(approved_amount_in=approved), 7)
+
+        def send(a: Any, seq: Any, kind: str, s: Any) -> str:
+            calls.append(kind)
+            return "0xswap"
+
+        spine.send = send
+        spine.approval_key = b"k" * 32
+        trade = {"pool": "0x" + "1" * 40, "buy": True, "amountIn": 10, "minOut": 1, "deadline": 1_000,
+                 "executionHash": "0x" + "2" * 64}  # fmt: skip
+        state = State(step="swap", decision_id=0, plan_trade=trade, ruling_id="r")
+        try:
+            real.step_swap(state)
+        except Exception as e:  # the live path reaches the real approval, which these stand-ins cannot satisfy
+            calls.append(type(e).__name__)
+        return state, calls
+
+    lapsed, calls = run(now=1_001, approved=0)
+    assert lapsed.step == "settle" and lapsed.swap_tx is None
+    assert calls == ["reference"]
+    # refused while the deadline still stands: not closed, the approval path is taken (and refuses)
+    live, calls = run(now=999, approved=0)
+    assert live.step == "swap" and "swap" not in calls and len(calls) == 2

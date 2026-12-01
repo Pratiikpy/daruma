@@ -68,6 +68,15 @@ Two settings decide whether a stranger can starve the agent of the chain, so the
   then limited on their own. Without it, the site cannot tell callers apart, and only the shared limits for each kind
   of route apply.
 
+### The RPC budget
+
+HSK Chain's public RPC answers a steady stream of up to 8 requests a second from one address, but bans the address for
+five minutes after a burst of parallel calls (measured 2026-12-01, `research/hsk/rpc_rate.py`). The operator stack keeps
+under that by itself: the gateway reads at 4 a second with bursts of 4 and every Python process at 3, each from one
+shared budget per process. Both wait out a 429 for as long as the node asks. On a private node, raise them with
+`GATEWAY_RPC_PER_SECOND` and `GATEWAY_RPC_BURST` (gateway) and `DARUMA_RPC_PER_SECOND` and `DARUMA_RPC_BURST` (Python).
+A node on the same machine, a local fork for instance, is never paced.
+
 ### Clearing a halt
 
 The gateway halts itself when the agent's key may be in someone else's hands: a nonce it never used appears on chain,

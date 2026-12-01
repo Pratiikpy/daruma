@@ -55,6 +55,8 @@ export interface Rule {
 
 export class Chain {
   readonly rules: Rule[] = [];
+  /** Every request a client from `client()` made, in order: what a test counts (F13). */
+  readonly seen: { method: string; params: unknown[] }[] = [];
   private constructor(
     readonly proc: ChildProcess,
     readonly url: string,
@@ -176,12 +178,17 @@ export class Chain {
   /** A chain client whose requests pass through the fault rules. */
   client(): ChainClient {
     const rules = this.rules;
+    const seen = this.seen;
     const url = this.url;
     const fetchImpl = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
       const body = typeof init?.body === "string" ? init.body : "";
       let method = "";
       try {
-        const parsed = JSON.parse(body) as { method?: string } | { method?: string }[];
+        const parsed = JSON.parse(body) as
+          | { method?: string; params?: unknown[] }
+          | { method?: string; params?: unknown[] }[];
+        for (const one of Array.isArray(parsed) ? parsed : [parsed])
+          seen.push({ method: one.method ?? "", params: one.params ?? [] });
         method = Array.isArray(parsed) ? (parsed[0]?.method ?? "") : (parsed.method ?? "");
       } catch {
         // not JSON

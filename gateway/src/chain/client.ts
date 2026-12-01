@@ -2,7 +2,7 @@
 // block that is reported with it (invariant I6 of research/harvest/CHAIN_LAYER_SPEC.md).
 import { createPublicClient, defineChain, http, type Chain, type PublicClient } from "viem";
 import type { NetworkConfig } from "../config/networks.js";
-import { createRpcFetch, type RpcFetchOptions } from "./rpcFetch.js";
+import { budgetFor, createRpcFetch, TokenBucket, type RpcFetchOptions } from "./rpcFetch.js";
 
 /** The block a set of reads was taken at. */
 export interface BlockRef {
@@ -35,7 +35,7 @@ export function createChainClient(net: NetworkConfig, fetchOptions: RpcFetchOpti
     // the retries live in the fetch below, where a revert can be told from a busy endpoint
     retryCount: 0,
     timeout: 60_000,
-    fetchFn: createRpcFetch(fetchOptions),
+    fetchFn: createRpcFetch({ bucket: new TokenBucket(budgetFor(net.rpcUrl)), ...fetchOptions }),
   });
   const client = createPublicClient({ chain: chainOf(net), transport }) as PublicClient;
 
