@@ -213,6 +213,40 @@ function spread(): SpreadView {
 /** USDT has six decimals on HSK Chain (research/hsk/HSK_FACTS.md); the spread view keeps quote units. */
 const usdt = (units: number): string => (units / 1e6).toFixed(6);
 
+/**
+ * F9: what a decision costs at mainnet's prices, recomputed at the block `evidence/gas/mainnet-177.json` names by the
+ * core's own command (the block's base fee and the WHSK/USDT pool's price there, both served again by any archive
+ * node), over the cycle measured on a fork (`evidence/gas/fork-133.json`).
+ */
+interface GasPrice {
+  block: number;
+  measuredUnits: number;
+  measuredFeeQuote: string;
+  pricedUnits: number;
+  pricedFeeQuote: string;
+  smallestBuyQuote: string;
+  quoteDecimals: number;
+}
+let gasPriced: GasPrice | null = null;
+function gasPrice(): GasPrice {
+  if (gasPriced) return gasPriced;
+  const at = JSON.parse(readFileSync(join(root, "evidence", "gas", "mainnet-177.json"), "utf8")) as GasPrice & {
+    pool: string;
+  };
+  const r = spawnSync(
+    "uv",
+    ["run", "--frozen", "python", "-m", "daruma_core.analysis", "gas-price", "--rpc", MAINNET, "--pool", at.pool,
+     "--block", String(at.block)], // prettier-ignore
+    { cwd: join(root, "core"), encoding: "utf8", timeout: 5 * 60_000 },
+  );
+  if (r.status !== 0) throw new Error(`the gas price could not be recomputed: ${(r.stderr || r.stdout).trim()}`);
+  gasPriced = JSON.parse(r.stdout) as GasPrice;
+  return gasPriced;
+}
+const units = (n: number): string => n.toLocaleString("en-US");
+const quoteAt = (raw: string, decimals: number, places: number): string =>
+  (Number(raw) / 10 ** decimals).toFixed(places);
+
 /** Each README fact, recomputed from its source. */
 const FACTS: Record<string, () => Promise<string>> = {
   "twin-frames": async () => String(twin().frames),
@@ -225,6 +259,11 @@ const FACTS: Record<string, () => Promise<string>> = {
   "spread-block": async () => spread().block.toLocaleString("en-US"),
   "spread-arb-gross": async () => usdt(spread().arb.best.gross),
   "spread-arb-gas": async () => usdt(spread().arb.gasQuote),
+  "gas-cycle-measured": async () => units(gasPrice().measuredUnits),
+  "gas-cycle-priced": async () => units(gasPrice().pricedUnits),
+  "gas-mainnet-block": async () => units(gasPrice().block),
+  "gas-mainnet-fee": async () => quoteAt(gasPrice().measuredFeeQuote, gasPrice().quoteDecimals, 3),
+  "gas-smallest-buy": async () => quoteAt(gasPrice().smallestBuyQuote, gasPrice().quoteDecimals, 2),
   "testnet-decisions": async () =>
     String(BigInt(await rpc(TESTNET, "eth_call", [{ to: contract(133, "book"), data: "0x06661abd" }, "latest"]))),
   "tests-unit": async () => tests("unit"),
@@ -240,6 +279,23 @@ const FACTS: Record<string, () => Promise<string>> = {
   "testnet-feed": async () => contract(133, "feed"),
   "chain-mainnet": async () => String(parseInt(await rpc(MAINNET, "eth_chainId", []), 16)),
   "chain-testnet": async () => String(parseInt(await rpc(TESTNET, "eth_chainId", []), 16)),
+  // the anvil the fork tests and paper mode require, as the core's launcher checks it; CI must install that version
+  "anvil-min": async () => {
+    const launch = readFileSync(join(root, "core/src/daruma_core/paper/launch.py"), "utf8");
+    const m = /^ANVIL_MIN = \((\d+), (\d+), (\d+)\)/m.exec(launch);
+    if (m === null) throw new Error("ANVIL_MIN not found in the paper launcher");
+    const v = `${m[1]}.${m[2]}.${m[3]}`;
+    if (!readFileSync(join(root, ".github/workflows/ci.yml"), "utf8").includes(`/v${v}/foundry_v${v}_linux_amd64`))
+      throw new Error(`CI does not install anvil ${v}`);
+    return v;
+  },
+  "forge-ci": async () => {
+    const m = /foundry-toolchain@[0-9a-f]+[^\n]*\n\s+with:\n\s+version: v(\d+\.\d+\.\d+)/.exec(
+      readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"),
+    );
+    if (m === null) throw new Error("the toolchain's version is not pinned in CI");
+    return m[1] ?? "";
+  },
   "openzeppelin-version": async () =>
     (
       JSON.parse(readFileSync(join(root, "contracts/lib/openzeppelin-contracts/package.json"), "utf8")) as {

@@ -10,6 +10,7 @@ import {
   spreadCommand,
   twinCommand,
   verifyRecordCommand,
+  gasCommand,
 } from "../../src/lib/commands";
 
 describe("the published commands", () => {
@@ -25,6 +26,22 @@ describe("the published commands", () => {
           rpc: "https://testnet.hsk.xyz",
           vault: "0x58767cdfc12aa4b289f2cb330b35960058db58fa",
           fromBlock: 36_346_319n,
+        }),
+      ],
+      [
+        "gas",
+        gasCommand({
+          rpc: "http://127.0.0.1:8545",
+          vault: "0x58767cdfc12aa4b289f2cb330b35960058db58fa",
+          fromBlock: 1n,
+        }),
+      ],
+      [
+        "gas",
+        gasCommand({
+          rpc: "https://testnet.hsk.xyz",
+          vault: "0x58767cdfc12aa4b289f2cb330b35960058db58fa",
+          fromBlock: 1n,
         }),
       ],
       ["deploy-check", deployCheckCommand(["deployments/133.json", "deployments/177.json"])],
@@ -56,6 +73,8 @@ describe("the published commands", () => {
       "uv run --project core python -m daruma_core.ledger replay <record> --since x --until x",
       "uv run --project core python -m daruma_core.execution evidence/raw/133 --at 1795946478071",
       "uv run --project core python -m daruma_core.ledger verify daruma-record.jsonl; rm -rf /",
+      // a local node other than paper mode's loopback is not one a visitor can reach
+      "uv run --project core python -m daruma_core.analysis gas --rpc http://10.0.0.5:8545 --vault 0x58767cdfc12aa4b289f2cb330b35960058db58fa --from-block 1",
       // the anchored form only with all three, a real address and a whole block number
       "uv run --project core python -m daruma_core.ledger verify daruma-record.jsonl --rpc https://testnet.hsk.xyz",
       "uv run --project core python -m daruma_core.ledger verify daruma-record.jsonl --rpc https://x --vault 0x12 --from-block 1",

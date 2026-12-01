@@ -15,10 +15,13 @@ import time
 import urllib.request
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from daruma_core.analysis.gas import read, summary
 from daruma_core.chain.reader import Rpc, call_view, view
+from daruma_core.costs import decision_gas_units
 from daruma_core.deploy.__main__ import main as deploy
 from daruma_core.deploy.owner import main as owner
 from daruma_core.deploy.tool import Manifest
@@ -30,6 +33,7 @@ from test_deploy import TESTNET_BLOCK, TESTNET_RPC, _cli_args, _fresh_key, _warp
 
 PORT = 18_628
 GATEWAY = Path(__file__).resolve().parents[2] / "gateway"
+EVIDENCE_GAS = Path(__file__).resolve().parents[2] / "evidence" / "gas"
 USDT = "0x98B6173A8B7DFc52ce8bc88f1184a918A1CCaa4F"
 DECISION = ("(bytes32,bytes32,uint64,uint64,uint8,bool,bool,bool,bool,bool,(address,bool,int24,uint16,uint32,bool),"
             "int24,int24,int24,uint32)")  # fmt: skip
@@ -79,7 +83,8 @@ def test_one_decision_runs_the_whole_path_on_a_testnet_fork(chain: Rpc, tmp_path
     head = chain.request("eth_getBlockByNumber", ["latest", False])
     _warp_past(chain, f"waiting until {int(head['timestamp'], 16) + 3_600}")
     assert owner([*base, "apply-agent"]) == 0
-    assert owner([*base, "fund", "1"]) == 0
+    # 3 HSK of USDT: the cold start trades 5% of the vault, and on testnet gas must stay within 2% of that (F9)
+    assert owner([*base, "fund", "3"]) == 0
 
     token = secrets.token_hex(32)
     files = {
@@ -118,7 +123,7 @@ def test_one_decision_runs_the_whole_path_on_a_testnet_fork(chain: Rpc, tmp_path
         run = ["--manifest", str(manifest), "--rpc", url, "--gateway", f"http://127.0.0.1:{port}", "--token-file",
                str(files["token"]), "--approval-key-file", str(files["kernel"]), "--keeper-approval-key-file",
                str(files["keeperApproval"]), "--ledger-seed-file", str(files["seed"]), "--record", str(record),
-               "--amount", "3", "--edge-bps", "300", "--horizon-s", "600"]  # fmt: skip
+               "--edge-bps", "300", "--horizon-s", "600"]  # fmt: skip
         assert spine(run) == 0
         state = json.loads((record / "spine.json").read_text(encoding="utf-8"))
         assert state["step"] == "settle", state
@@ -148,9 +153,45 @@ def test_one_decision_runs_the_whole_path_on_a_testnet_fork(chain: Rpc, tmp_path
         report = replay_directory(record)
         assert report.ok, report.differences
         assert report.rulings == kinds.count("ruling") >= 2
+        # F9: a second decision on the same record, so the gas measured is not only a first decision's (whose
+        # storage writes are all fresh)
+        (record / "spine.json").unlink()
+        assert spine(run) == 0
+        head = chain.request("eth_getBlockByNumber", ["latest", False])
+        _warp_past(chain, f"waiting until {int(head['timestamp'], 16) + 660}")
+        assert spine(run) == 0
+        assert json.loads((record / "spine.json").read_text(encoding="utf-8"))["step"] == "done"
+        assert verify_directory(record).ok
+        _gas_is_covered(chain, m, vault, book, record)
     finally:
         gw.terminate()
         log.close()
+
+
+def _gas_is_covered(chain: Rpc, manifest: dict[str, Any], vault: str, book: str, record: Path) -> None:
+    """F9: each decision's commit, reveal, swap and settle, read back from their receipts, cost no more gas than the
+    kernel priced for it. With ``DARUMA_WRITE_GAS_EVIDENCE`` set, the measurement is written to ``evidence/gas``."""
+    first = min(int(t["block"]) for t in manifest["transactions"])
+    head = int(chain.request("eth_blockNumber", []), 16)
+    out = summary(read(chain, vault, book, first, head))
+    assert out["settledCycles"] == 2, out
+    measured = int(out["cycle"]["max"])
+    quotes = [
+        json.loads(line)["body"]["facts"]["quote"]
+        for f in sorted(record.glob("*.jsonl"))
+        for line in f.read_text().splitlines()
+        if json.loads(line)["kind"] == "snapshot" and json.loads(line)["body"]["facts"].get("quote")
+    ]
+    priced = [decision_gas_units(int(q["gas_units"])) for q in quotes]
+    assert priced, "a snapshot holds the quote the kernel priced"
+    if os.environ.get("DARUMA_WRITE_GAS_EVIDENCE"):
+        EVIDENCE_GAS.mkdir(parents=True, exist_ok=True)
+        estimates = sorted({int(q["gas_units"]) for q in quotes})
+        view = {"source": "tests/test_spine_fork.py: two decisions on the real path, on a fork of HSK Chain testnet",
+                "forkOf": TESTNET_RPC, "forkBlock": TESTNET_BLOCK, "chainId": 133,
+                "pricedUnits": min(priced), "quoterEstimates": estimates, **out}  # fmt: skip
+        (EVIDENCE_GAS / "fork-133.json").write_text(json.dumps(view, indent=1) + "\n", encoding="utf-8", newline="\n")
+    assert min(priced) >= measured, f"the kernel priced {min(priced)} units; the cycle used {measured}: {out['steps']}"
 
 
 def _tx_of(port: int, token: str, intent: str) -> str:

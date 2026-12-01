@@ -58,7 +58,9 @@ class Plan:
     """What the operator asks for, recorded with the decision: a trade and the claim that justifies it."""
 
     pool: str
-    amount_in: int
+    amount_in: int | None
+    """What the buy may spend at most, in quote units; None asks for the owner's per-trade limit as the vault holds it
+    at the decision (the kernel narrows it from there: the cold start, the leash, losses, gas)."""
     prob_bps: int
     edge_bps: int
     horizon_s: int
@@ -96,6 +98,8 @@ class Spine:
     book_block: int
     """The block the book was deployed at: anchors are read from there."""
     policy: Policy = field(default_factory=Policy)
+    requested: int | None = field(default=None, init=False)
+    """The amount this decision asks for, fixed when its facts are read (``Plan.amount_in`` or the mandate's limit)."""
 
     # ------------------------------------------------------------------------------------------------ the record
     def state(self) -> State:
@@ -159,6 +163,14 @@ class Spine:
     def facts(self, stage: SimulationStage, trade: Trade | None = None) -> Facts:
         head = self.rpc.request("eth_getBlockByNumber", ["latest", False])
         vf, cfg, _b, _r = read_vault(self.rpc, self.vault, self.plan.pool, self.chain_id, head["hash"])
+        # the request, fixed once per ruling: at the swap, exactly the trade committed to; before it, the plan's amount
+        # or the owner's per-trade limit read from the vault in this same block
+        if trade is not None:
+            self.requested = trade.amount_in
+        elif self.plan.amount_in is not None:
+            self.requested = self.plan.amount_in
+        else:
+            self.requested = vf.mandate.max_trade_quote
         cert = certificate(self.agent_gateway.url, self.agent_gateway.token, self.rpc, self.recorder, asset=cfg.asset,
                            pool=self.plan.pool, quote=vf.quote_token, chain_id=self.chain_id, block=head["hash"],
                            block_number=int(head["number"], 16))  # fmt: skip
@@ -172,7 +184,9 @@ class Spine:
                      proposer=self.plan.proposer, agent=self.agent, trade=trade, policy=self.policy)  # fmt: skip
 
     def proposal(self) -> Proposal:
-        return Proposal(self.plan.pool, True, self.plan.amount_in, self.plan.prob_bps, self.plan.edge_bps, False,
+        if self.requested is None:
+            raise SpineError("the request is read with the facts; ask for the facts first")
+        return Proposal(self.plan.pool, True, self.requested, self.plan.prob_bps, self.plan.edge_bps, False,
                         self.plan.text)  # fmt: skip
 
     def ruled(self, f: Facts) -> tuple[Any, int]:

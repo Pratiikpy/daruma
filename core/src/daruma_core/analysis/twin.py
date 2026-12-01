@@ -41,6 +41,7 @@ import numpy as np
 
 from daruma_core.chain.pricing import PositionView
 from daruma_core.chain.vault import Mandate, PoolConfig, mandate_hash
+from daruma_core.costs import decision_gas_units
 from daruma_core.deploy.inspect import initial_mandate
 from daruma_core.hypotheses.backtest import GAS_PER_SWAP, Point, series, trades
 from daruma_core.hypotheses.registry import DECIMALS, HYPOTHESES, Hypothesis
@@ -199,7 +200,8 @@ def facts_at(s: Signal, h: Hypothesis, paper: Paper, mandate: Mandate) -> Facts:
         "0x" + "00" * 32,
     )
     gas_units = int(pool["buy"]["gas"])
-    gas_quote = int(Decimal(gas_units * p.gas_price_wei) / 10**18 * p.hsk_mid * 10**qd)
+    # the whole decision, priced as the spine prices it from the quoter's estimate (daruma_core.costs)
+    gas_quote = int(Decimal(decision_gas_units(gas_units) * p.gas_price_wei) / 10**18 * p.hsk_mid * 10**qd)
     nav = paper.quote_balance
     vault = VaultFacts(
         chain_id=177,

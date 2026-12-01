@@ -35,9 +35,9 @@ HSK Chain에 먼저 약속하며, 누구나 모든 단계를 확인할 수 있�
 
 - **HSKSwap이 외부 가격보다 낮을 때 WHSK를 사는 것은 손해입니다.** HSK Chain 메인넷에서 <!--f:twin-hours-->22.2<!--/f-->시간
   동안 기록한 <!--f:twin-frames-->166<!--/f-->개의 프레임에서, 한도 없이 이 아이디어를 거래하면 가장 촘촘한 설정에서
-  <!--f:twin-ungoverned-trades-->21<!--/f-->번 거래해 <!--f:twin-ungoverned-loss-->2.81<!--/f--> USDT를 잃었습니다. 다루마의
-  관문 아래에서는 같은 신호로 <!--f:twin-governed-trades-->6<!--/f-->번 거래해
-  <!--f:twin-governed-loss-->0.26<!--/f--> USDT를 잃었습니다. 시험한 <!--f:twin-hsk-settings-->12<!--/f-->가지 설정 모두에서
+  <!--f:twin-ungoverned-trades-->21<!--/f-->번 거래해 <!--f:twin-ungoverned-loss-->4.82<!--/f--> USDT를 잃었습니다. 다루마의
+  관문 아래에서는 같은 신호로 <!--f:twin-governed-trades-->4<!--/f-->번 거래해
+  <!--f:twin-governed-loss-->0.55<!--/f--> USDT를 잃었습니다. 시험한 <!--f:twin-hsk-settings-->12<!--/f-->가지 설정 모두에서
   손해였으므로 에이전트는 이 아이디어로 거래하지 않으며, 데스크에 그렇게 밝힙니다. ETH와 BTC에 대한 같은 아이디어는 한
   번도 신호를 내지 않았습니다. 증거: [`evidence/view/twin.json`](evidence/view/twin.json). 아래 명령이
   [`evidence/raw/177`](evidence/raw/177)의 원본 프레임에서 이를 다시 계산합니다.
@@ -48,6 +48,13 @@ HSK Chain에 먼저 약속하며, 누구나 모든 단계를 확인할 수 있�
 - **HSKSwap과 다른 거래소 사이의 차익거래는 아직 가스비를 벌지 못합니다.** 같은 프레임에서 실행 가능한 가장 좋은
   차익거래는 <!--f:spread-arb-gas-->0.011996<!--/f--> USDT의 가스비에 비해 <!--f:spread-arb-gross-->0.000345<!--/f--> USDT를
   벌었을 것이므로 커널이 거부했습니다. 실행기는 만들어졌고 포크에서 시험되었으며, 가스비만큼의 차이를 기다립니다.
+- **결정 하나는 가스 약 백만을 쓰며, 커널은 이제 그 측정값으로 가격을 매깁니다.** 테스트넷 복사본의 실제 경로에서 내린
+  결정 두 건은 약속, 공개, 스왑, 정산에 가스를 최대 <!--f:gas-cycle-measured-->1,060,158<!--/f--> 썼고, 이는 영수증에서
+  읽은 값입니다. 커널은 결정 하나를 그보다 낮게 잡고 있었으므로, 거래 대비 가스 비율 한도가 말한 것보다 느슨했습니다. 이제
+  측정값에 따라 결정 하나를 <!--f:gas-cycle-priced-->1,328,750<!--/f--> 가스로 잡습니다(수정된 값). 블록
+  <!--f:gas-mainnet-block-->30,871,194<!--/f-->의 메인넷 기본 수수료와 HSK 가격으로 측정된 결정 하나는
+  <!--f:gas-mainnet-fee-->0.042<!--/f--> USDT이므로, 커널이 허용하는 가장 작은 매수는
+  <!--f:gas-smallest-buy-->2.64<!--/f--> USDT입니다. 증거: [`evidence/gas`](evidence/gas).
 - **모든 가설은 시험 전에 등록되었습니다.** 시도 등록부([`evidence/registry/trials.jsonl`](evidence/registry/trials.jsonl))는
   해시로 이어져 있어, 시도한 모든 설정이 그 결과보다 먼저 기록되므로 실행 하나를 조용히 빼 버릴 수 없습니다.
 
@@ -111,7 +118,8 @@ uv run --project core python -m daruma_core.execution evidence/raw/177 --at 1795
 ## 실행하기
 
 CI가 쓰는 버전의 Node(`.github/workflows/ci.yml`), `package.json`이 정한 버전의 pnpm, 파이썬 패키지 관리자 uv, Foundry가
-필요합니다. 모두 설치한 뒤 CI가 돌리는 모든 검사를 실행합니다:
+필요합니다. 포크 시험과 모의 모드에는 anvil <!--f:anvil-min-->1.10.1<!--/f--> 이상이 필요하며, 경로에 있는 anvil이 더 오래되었다면 `DARUMA_ANVIL`로
+지정합니다(CI는 컨트랙트를 빌드하는 forge <!--f:forge-ci-->1.7.1<!--/f--> 옆에 따로 설치합니다). 모두 설치한 뒤 CI가 돌리는 모든 검사를 실행합니다:
 
 ```sh
 pnpm install
@@ -130,13 +138,13 @@ uv run --project core python -m daruma_core.paper start
 
 | 종류 | 시험 수 | 다루는 것 |
 |---|---|---|
-| 단위 | <!--f:tests-unit-->1,561<!--/f--> | 커널, 계획기, 원장, 대화의 검사, 화면의 논리 |
+| 단위 | <!--f:tests-unit-->1,577<!--/f--> | 커널, 계획기, 원장, 대화의 검사, 화면의 논리 |
 | 속성 | <!--f:tests-property-->8<!--/f--> | 퍼징한 컨트랙트 호출과 가격 융합에 대해 생성한 입력 |
 | 불변식 | <!--f:tests-invariant-->4<!--/f--> | 포크 위에서 무작위 호출 순서에 대한 금고의 규칙 |
 | 포크 | <!--f:tests-fork-->164<!--/f--> | HSK Chain의 로컬 포크에서 전체 경로: 배포, 거래, 정산, 거부 |
 | 장애 주입 | <!--f:tests-fault-->51<!--/f--> | 모든 중단 지점과 RPC 장애에서의 트랜잭션 엔진 |
 | 실제 체인 | <!--f:tests-live-->84<!--/f--> | HSK Chain 자체에서 읽고, 체인 자신의 조회와 대조 |
-| **합계** | **<!--f:tests-total-->1,872<!--/f-->** | |
+| **합계** | **<!--f:tests-total-->1,888<!--/f-->** | |
 
 포크 시험은 HSK Chain의 로컬 포크를 시작하는 시험이고, 실제 체인 시험은 실제 체인이나 거래소를 읽는 시험입니다. 시험
 세션은 표시가 없는 둘 다를 거부하므로, 종류는 시험이 실제로 하는 일과 같습니다.

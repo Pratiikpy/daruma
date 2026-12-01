@@ -53,6 +53,10 @@ export const verifyRecordCommand = (at?: AnchorSource): string =>
   `${CORE} daruma_core.ledger verify ${RECORD_FILE}` +
   (at === undefined ? "" : ` --rpc ${at.rpc} --vault ${at.vault} --from-block ${at.fromBlock.toString()}`);
 
+/** What each of the vault's decisions cost in gas, from its transactions' receipts (F9, PRD Q8). */
+export const gasCommand = (at: AnchorSource): string =>
+  `${CORE} daruma_core.analysis gas --rpc ${at.rpc} --vault ${at.vault} --from-block ${at.fromBlock.toString()}`;
+
 /** A deployment's contracts, wiring and listings against its manifest and the chain. */
 export const deployCheckCommand = (manifests: readonly string[]): string =>
   `${CORE} daruma_core.deploy.check ${manifests.join(" ")}`;
@@ -61,6 +65,8 @@ export const deployCheckCommand = (manifests: readonly string[]): string =>
 export const claimsCommand = (): string => "pnpm claims:check";
 
 const MS = "\\d{13}";
+/** An RPC a published command may name: a public https endpoint, or paper mode's node on the visitor's own machine. */
+const RPC = String.raw`(?:https://[^ ]+|http://127\.0\.0\.1:\d+)`;
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const exact = (s: string) => new RegExp(`^${s}$`);
 
@@ -87,9 +93,15 @@ export const COMMANDS: readonly Command[] = [
     id: "verify-record",
     builder: "verifyRecordCommand",
     pattern: exact(
-      `${esc(CORE)} daruma_core\\.ledger verify ${esc(RECORD_FILE)}( --rpc https://[^ ]+ --vault 0x[0-9a-fA-F]{40} --from-block \\d+)?`,
+      `${esc(CORE)} daruma_core\\.ledger verify ${esc(RECORD_FILE)}( --rpc ${RPC} --vault 0x[0-9a-fA-F]{40} --from-block \\d+)?`,
     ),
     where: ["a decision's page: the record"],
+  },
+  {
+    id: "gas",
+    builder: "gasCommand",
+    pattern: exact(`${esc(CORE)} daruma_core\\.analysis gas --rpc ${RPC} --vault 0x[0-9a-fA-F]{40} --from-block \\d+`),
+    where: ["the proof screen: What a decision costs"],
   },
   {
     id: "deploy-check",

@@ -81,7 +81,7 @@ def _run_args(out: Path, url: str, port: int) -> list[str]:
     return ["--manifest", str(out / "133.json"), "--rpc", url, "--gateway", f"http://127.0.0.1:{port}",
             "--token-file", str(out / "token.env"), "--approval-key-file", str(out / "kernel.env"),
             "--keeper-approval-key-file", str(out / "keeper-approval.env"), "--ledger-seed-file",
-            str(out / "seed.env"), "--record", str(out / "record"), "--amount", "3", "--edge-bps", "300",
+            str(out / "seed.env"), "--record", str(out / "record"), "--edge-bps", "300",
             "--horizon-s", "600"]  # fmt: skip
 
 
@@ -109,7 +109,7 @@ def trade(rpc: Rpc, url: str, out: Path) -> None:
     head = rpc.request("eth_getBlockByNumber", ["latest", False])
     _warp_past(rpc, f"waiting until {int(head['timestamp'], 16) + 3_600}")
     assert owner([*base, "apply-agent"]) == 0
-    assert owner([*base, "fund", "1"]) == 0
+    assert owner([*base, "fund", "3"]) == 0
     _env_file(out / "agent.env", AGENT_PRIVATE_KEY=agent_key)
     _env_file(out / "keeper.env", KEEPER_PRIVATE_KEY=keeper_key)
     _env_file(out / "kernel.env", APPROVAL_KEY=secrets.token_hex(32))

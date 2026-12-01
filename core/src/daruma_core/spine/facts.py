@@ -18,15 +18,13 @@ from daruma_core.chain.pricing import value_at_tick
 from daruma_core.chain.quote import quote_exact_input
 from daruma_core.chain.reader import Rpc, call_view, read_pool, read_vault, simulate
 from daruma_core.chain.vault import Trade
+from daruma_core.costs import decision_gas_units
 from daruma_core.kernel.types import Facts, Leash, Policy, Proposal, QuoteFacts, Simulation, SimulationStage
 from daruma_core.ledger.chain import Ledger
 from daruma_core.protect.protections import current_locks
 from daruma_core.risk.calibration import Prediction
 from daruma_core.risk.circuit import BookState, assess
 
-GAS_SAFETY = 3
-"""Gas is costed at three times the quoter's estimate, at least 200,000 units: the commit, the reveal and the swap."""
-MIN_GAS_UNITS = 200_000
 WHSK = {177: "0xb210d2120d57b758ee163cffb43e73728c471cf1", 133: "0xca8aaceec5db1e91b9ed3a344ba026c4a2b3ebf6"}
 """Wrapped HSK per chain (the gateway's network table, `gateway/src/config/networks.ts`): gas is paid in HSK."""
 
@@ -108,7 +106,8 @@ def build(
     token_in, token_out = (vf.quote_token, cfg.asset) if proposal.buy else (cfg.asset, vf.quote_token)
     q = quote_exact_input(rpc, chain_id, token_in, token_out, cfg.fee, proposal.amount_in, pf.spot_sqrt, at)
     gas_price = int(rpc.request("eth_gasPrice", []), 16)
-    gas_wei = GAS_SAFETY * max(q.gas_estimate, MIN_GAS_UNITS) * gas_price
+    # the whole decision, as measured: commit, reveal, the vault's swap and the settlement (daruma_core.costs)
+    gas_wei = decision_gas_units(q.gas_estimate) * gas_price
     # gas is paid in HSK, so it is valued at the WHSK pool's price, whichever pool trades
     gas_pool = hsk_pool(
         pool,

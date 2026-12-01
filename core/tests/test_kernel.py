@@ -216,6 +216,22 @@ def test_gas_above_its_share_refuses_a_buy() -> None:
     assert r.approved_amount_in == 0 and r.binding_gate == 12
 
 
+def test_gas_is_judged_at_the_amount_the_trade_is_narrowed_to() -> None:
+    """F9: gas is a floor on a trade's size. 0.3 USDT of gas is 150 bps of the 20 asked for, within the 200 allowed, but
+    the cold start narrows the trade to 10, where the same gas is 300 bps: no trade, and the ruling says why. The edge
+    (600 bps) is ample at either size, so gas alone decides."""
+    p = proposal(amount_in=20 * USD, edge_bps=600)
+    f = facts(p, predictions=(), quote=quote_for(p, gas_cost_quote=300_000))
+    r = rule(p, f)
+    assert r.approved_amount_in == 0 and r.binding_gate == 12
+    assert "at the narrowed 10000000: gas is 300 bps of the trade" in r.binding_reason
+    replay(p, f, r)
+    # with gas a narrowed trade can carry, the narrowing stands
+    f = facts(p, predictions=(), quote=quote_for(p, gas_cost_quote=100_000))
+    r = rule(p, f)
+    assert r.approved_amount_in == 10 * USD and r.binding_gate == 11
+
+
 def test_a_large_buy_needs_the_owners_approval_of_exact_terms() -> None:
     from daruma_core.hashing import content_hash
     from daruma_core.kernel.types import Policy

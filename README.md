@@ -37,9 +37,9 @@ The agent's one directional idea is tested before it is allowed to trade, and th
 
 - **Buying WHSK when HSKSwap sits below the world price loses money.** On <!--f:twin-frames-->166<!--/f-->
   frames recorded on HSK Chain mainnet over <!--f:twin-hours-->22.2<!--/f--> hours, the idea traded with no limits
-  made <!--f:twin-ungoverned-trades-->21<!--/f--> trades and lost <!--f:twin-ungoverned-loss-->2.81<!--/f--> USDT at its
-  tightest setting. Under Daruma's gates the same signals made <!--f:twin-governed-trades-->6<!--/f--> trades and lost
-  <!--f:twin-governed-loss-->0.26<!--/f--> USDT. It lost at every one of its
+  made <!--f:twin-ungoverned-trades-->21<!--/f--> trades and lost <!--f:twin-ungoverned-loss-->4.82<!--/f--> USDT at its
+  tightest setting. Under Daruma's gates the same signals made <!--f:twin-governed-trades-->4<!--/f--> trades and lost
+  <!--f:twin-governed-loss-->0.55<!--/f--> USDT. It lost at every one of its
   <!--f:twin-hsk-settings-->12<!--/f--> settings, so the agent does not trade it, and says so on its desk. The same idea
   for ETH and BTC never fired. Evidence: [`evidence/view/twin.json`](evidence/view/twin.json), recomputed from the raw
   frames in [`evidence/raw/177`](evidence/raw/177) by the command below.
@@ -52,6 +52,14 @@ The agent's one directional idea is tested before it is allowed to trade, and th
   executable arbitrage would have earned <!--f:spread-arb-gross-->0.000345<!--/f--> USDT against
   <!--f:spread-arb-gas-->0.011996<!--/f--> USDT of gas, so the kernel refused it. The executor is built and
   fork-tested, and waits for a gap worth its gas.
+- **A decision costs about a million gas, and the kernel now prices it from that measurement.** Two decisions on the
+  real path on a fork of testnet used up to <!--f:gas-cycle-measured-->1,060,158<!--/f--> gas units for the commit,
+  reveal, swap and settlement, read from their receipts. The kernel had priced a decision below that, so its limit on
+  gas as a share of a trade was looser than it said; it now prices each decision at
+  <!--f:gas-cycle-priced-->1,328,750<!--/f--> units from the measurement, a correction. At mainnet's
+  base fee and HSK's price at block <!--f:gas-mainnet-block-->30,871,194<!--/f--> a measured decision costs
+  <!--f:gas-mainnet-fee-->0.042<!--/f--> USDT, so the smallest buy the kernel allows is
+  <!--f:gas-smallest-buy-->2.64<!--/f--> USDT. Evidence: [`evidence/gas`](evidence/gas).
 - **Every hypothesis was registered before it was tested.** The trial registry
   ([`evidence/registry/trials.jsonl`](evidence/registry/trials.jsonl)) is hash-chained: each setting tried is
   recorded before its result, so a run cannot be dropped quietly.
@@ -118,7 +126,9 @@ Daruma's own claims that the evidence showed wrong, and what changed.
 ## Run it
 
 You need Node at the version CI uses (`.github/workflows/ci.yml`), pnpm at the version `package.json` names, uv
-(Python's package manager) and Foundry. Install everything, then run every check CI runs:
+(Python's package manager) and Foundry. The fork tests and paper mode need anvil <!--f:anvil-min-->1.10.1<!--/f--> or later, named by
+`DARUMA_ANVIL` when the anvil on your path is older (CI installs it beside forge <!--f:forge-ci-->1.7.1<!--/f-->, which builds the contracts).
+Install everything, then run every check CI runs:
 
 ```sh
 pnpm install
@@ -138,13 +148,13 @@ runs.
 
 | Kind | Tests | What they cover |
 |---|---|---|
-| Unit | <!--f:tests-unit-->1,561<!--/f--> | the kernel, the planner, the ledger, the chat's checks, the screens' logic |
+| Unit | <!--f:tests-unit-->1,577<!--/f--> | the kernel, the planner, the ledger, the chat's checks, the screens' logic |
 | Property | <!--f:tests-property-->8<!--/f--> | fuzzed contract calls and generated inputs for the price fusion |
 | Invariant | <!--f:tests-invariant-->4<!--/f--> | the vault's rules under random sequences of calls, on a fork |
 | Fork | <!--f:tests-fork-->164<!--/f--> | the whole path on local forks of HSK Chain: deploy, trade, settle, refuse |
 | Fault injection | <!--f:tests-fault-->51<!--/f--> | the transaction engine at every crash point and RPC fault |
 | Live chain | <!--f:tests-live-->84<!--/f--> | reads from HSK Chain itself, checked against the chain's own views |
-| **Total** | **<!--f:tests-total-->1,872<!--/f-->** | |
+| **Total** | **<!--f:tests-total-->1,888<!--/f-->** | |
 
 A fork test is one that starts a local fork of HSK Chain, and a live test one that reads the real chain or the
 exchanges; the test session refuses either without its marker, so the kinds are what the tests do.

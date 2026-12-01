@@ -38,7 +38,7 @@ def chain() -> Iterator[Rpc]:
 
 
 def _agent(stack: Stack, record: Path, view_path: Path, gateway: str | None = None) -> Agent:
-    args = stack.args(record, "--amount", "3", "--horizon-s", "600")
+    args = stack.args(record, "--horizon-s", "600")
     if gateway is not None:
         args[args.index("--gateway") + 1] = gateway
     x = assemble(parser().parse_args(args))

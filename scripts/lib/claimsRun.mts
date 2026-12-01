@@ -109,9 +109,13 @@ export function runTest(path: string, deps: RunDeps): { ok: boolean; why: string
   if (/(^|\/)test_[^/]*\.py$/.test(path)) {
     // a pytest file: run it in the Python core with its locked environment; a pass needs at least one test run
     const r = deps.spawn("uv", ["run", "--frozen", "pytest", "-q", path.replace(/^core\//, "")], `${deps.root}/core`);
-    const tail = r.stdout.trim().split(/\r?\n/).pop() ?? "";
+    const lines = r.stdout.trim().split(/\r?\n/);
+    const tail = lines.pop() ?? "";
     const ran = /(\d+) passed/.exec(tail);
-    return { ok: r.status === 0 && !!ran && !/failed|error|skipped/.test(tail), why: tail || `exit ${r.status}` };
+    const ok = r.status === 0 && !!ran && !/failed|error|skipped/.test(tail);
+    // a failure says why: pytest's own error lines ("E   ..."), so a failing claim can be diagnosed from the report
+    const errors = ok ? [] : lines.filter((l) => /^E\s/.test(l)).slice(0, 6);
+    return { ok, why: [tail || `exit ${r.status}`, ...errors].join("\n    ") };
   }
   // a vitest file: run it in the package that owns it
   let dir = posix.dirname(full);

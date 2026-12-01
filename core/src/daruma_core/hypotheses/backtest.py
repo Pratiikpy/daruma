@@ -23,11 +23,13 @@ from typing import Any
 
 import numpy as np
 
+from daruma_core.costs import POOL_SWAP_UNITS, decision_gas_units
 from daruma_core.validation.deflated_sharpe import deflated_sharpe_ratio
 from daruma_core.validation.pbo import cscv
 
-GAS_PER_SWAP = 150_000
-"""A swap through the vault, as measured on mainnet forks (about 120,000 for the router alone)."""
+GAS_PER_SWAP = decision_gas_units(POOL_SWAP_UNITS)
+"""One decision's gas, entry or exit, priced as the spine prices it (``daruma_core.costs``, measured in F9); a round
+trip is two decisions."""
 MIN_TRADES = 30
 DSR_MIN = 0.95
 PBO_MAX = 0.5

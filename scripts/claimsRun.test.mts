@@ -51,6 +51,15 @@ describe("a pytest row runs in the Python core", () => {
     const none = deps({ spawn: () => ({ status: 5, stdout: "no tests ran in 0.01s" }) });
     expect(runTest("core/tests/test_kernel.py", none)).toMatchObject({ ok: false });
   });
+
+  it("says why a failing test failed, from pytest's own error lines", () => {
+    const stdout = ["F.", "E       ForkError: the node did not answer", "E       assert False", "1 failed, 1 passed"];
+    const failing = deps({ spawn: () => ({ status: 1, stdout: stdout.join("\n") }) });
+    expect(runTest("core/tests/test_arb_fork.py", failing)).toEqual({
+      ok: false,
+      why: "1 failed, 1 passed\n    E       ForkError: the node did not answer\n    E       assert False",
+    });
+  });
 });
 
 describe("a judge row passes only on its own step ", () => {

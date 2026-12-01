@@ -1,4 +1,8 @@
-"""``python -m daruma_core.analysis twin``: the governed and ungoverned twin on every recorded frame, written to
+"""``python -m daruma_core.analysis gas --rpc <url> --vault <address> --from-block <n>``: what each decision cost
+in gas, read from the book's and the vault's events and their receipts (F9, PRD Q8), priced in the quote token at the
+vault's WHSK pool, with the smallest buy the kernel allows at today's gas price (gas may take at most 2% of a buy).
+
+``python -m daruma_core.analysis twin``: the governed and ungoverned twin on every recorded frame, written to
 ``evidence/view/twin.json`` for the proof screen (PRD V6). Atomic: the file is replaced whole.
 
 ``--check`` writes nothing: it recomputes the twin from the recorded frames and compares it with the published view,
@@ -24,11 +28,21 @@ EVIDENCE = HERE.parents[4] / "evidence"
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m daruma_core.analysis", description=__doc__)
-    ap.add_argument("cmd", choices=["twin"])
+    ap.add_argument("cmd", choices=["twin", "gas", "gas-price"])
+    ap.add_argument("--rpc", help="gas: an HSK Chain RPC")
+    ap.add_argument("--vault", help="gas: the vault whose decisions to read")
+    ap.add_argument("--from-block", type=int, help="gas: the vault's first block")
+    ap.add_argument("--to-block", type=int, help="gas: the last block read (default: the head)")
+    ap.add_argument("--pool", help="gas-price: a WHSK/USDT pool that values the gas")
+    ap.add_argument("--block", type=int, help="gas-price: the block whose base fee and pool price are used")
     ap.add_argument("--evidence", type=Path, default=EVIDENCE)
     ap.add_argument("--seeds", type=int, default=SEEDS)
     ap.add_argument("--check", action="store_true", help="compare with the published view; write nothing")
     a = ap.parse_args(argv)
+    if a.cmd == "gas":
+        return gas(a.rpc, a.vault, a.from_block, a.to_block)
+    if a.cmd == "gas-price":
+        return gas_price(a.rpc, a.pool, a.block)
     raw = a.evidence / "raw" / "177"
     recorded = [f for f in frames(raw) if "pools" in f and "atMs" in f]
     if not recorded:
@@ -57,6 +71,71 @@ def main(argv: list[str] | None = None) -> int:
     tmp.write_text(json.dumps(view, indent=1), encoding="utf-8", newline="\n")
     os.replace(tmp, out)
     print(out)
+    return 0
+
+
+def gas(rpc_url: str | None, vault: str | None, from_block: int | None, to_block: int | None) -> int:
+    """F9: the gas each decision of ``vault`` cost, from the chain, and what a cycle costs at the head's prices."""
+    from daruma_core.analysis.gas import read, summary
+    from daruma_core.arbitrage.run import gas_in_quote
+    from daruma_core.chain.reader import Rpc, call_view
+    from daruma_core.kernel.types import Policy
+
+    if rpc_url is None or vault is None or from_block is None:
+        print(json.dumps({"ok": False, "error": "gas needs --rpc, --vault and --from-block"}, indent=1))
+        return 1
+    rpc = Rpc(rpc_url)
+    chain_id = int(rpc.request("eth_chainId", []), 16)
+    head = to_block if to_block is not None else int(rpc.request("eth_blockNumber", []), 16)
+    (book,) = call_view(rpc, vault, "BOOK", (), ("address",), (), head)
+    (quote,) = call_view(rpc, vault, "QUOTE", (), ("address",), (), head)
+    out: dict[str, Any] = {"ok": True, "chainId": chain_id, "vault": vault, "book": str(book),
+                           **summary(read(rpc, vault, str(book), from_block, head))}  # fmt: skip
+    gas_price = int(rpc.request("eth_gasPrice", []), 16)
+    share_bps = Policy().gas_share_max_bps
+    if out["cycle"] is not None:
+        cycle_wei = out["cycle"]["median"] * gas_price
+        cycle_quote = gas_in_quote(rpc, chain_id, vault, str(quote), cycle_wei, head)
+        out["atHead"] = {"block": head, "gasPriceWei": str(gas_price), "cycleFeeWei": str(cycle_wei),
+                         "cycleFeeQuote": str(cycle_quote), "quote": str(quote), "gasShareMaxBps": share_bps,
+                         "smallestBuyQuote": str(-(-cycle_quote * 10_000 // share_bps))}  # fmt: skip
+    print(json.dumps(out, indent=1))
+    return 0
+
+
+def gas_price(rpc_url: str | None, pool: str | None, block: int | None) -> int:
+    """F9: what one decision costs at a block's base fee and a WHSK/USDT pool's price at that block, both of which any
+    archive node serves again: as measured (the dearest cycle in ``evidence/gas/fork-133.json``) and as the kernel
+    prices it, and the smallest buy the kernel then allows (gas may take at most 2% of a buy)."""
+    from daruma_core.arbitrage.run import WHSK, wei_in_quote
+    from daruma_core.chain.reader import Rpc, call_view
+    from daruma_core.costs import POOL_SWAP_UNITS, decision_gas_units
+    from daruma_core.kernel.types import Policy
+
+    if rpc_url is None or pool is None or block is None:
+        print(json.dumps({"ok": False, "error": "gas-price needs --rpc, --pool and --block"}, indent=1))
+        return 1
+    measured = json.loads((EVIDENCE / "gas" / "fork-133.json").read_text(encoding="utf-8"))
+    rpc = Rpc(rpc_url)
+    chain_id = int(rpc.request("eth_chainId", []), 16)
+    b = rpc.request("eth_getBlockByNumber", [hex(block), False])
+    base_fee = int(b["baseFeePerGas"], 16)
+    (token0,) = call_view(rpc, pool, "token0", (), ("address",), (), block)
+    (token1,) = call_view(rpc, pool, "token1", (), ("address",), (), block)
+    quote = str(token1 if str(token0).lower() == WHSK[chain_id].lower() else token0)
+    (decimals,) = call_view(rpc, quote, "decimals", (), ("uint8",), (), block)
+    priced_units = decision_gas_units(POOL_SWAP_UNITS)
+    measured_units = int(measured["cycle"]["max"])
+    priced_quote = wei_in_quote(rpc, chain_id, pool, priced_units * base_fee, block, quote)
+    share = Policy().gas_share_max_bps
+    out = {"ok": True, "chainId": chain_id, "block": block, "baseFeeWei": str(base_fee), "pool": pool,
+           "quote": quote, "quoteDecimals": int(decimals),
+           "measuredUnits": measured_units, "measuredFeeWei": str(measured_units * base_fee),
+           "measuredFeeQuote": str(wei_in_quote(rpc, chain_id, pool, measured_units * base_fee, block, quote)),
+           "pricedUnits": priced_units, "pricedFeeWei": str(priced_units * base_fee),
+           "pricedFeeQuote": str(priced_quote),
+           "gasShareMaxBps": share, "smallestBuyQuote": str(-(-priced_quote * 10_000 // share))}  # fmt: skip
+    print(json.dumps(out, indent=1))
     return 0
 
 

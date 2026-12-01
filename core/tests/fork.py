@@ -21,6 +21,7 @@ from typing import Any
 from eth_abi.abi import encode
 
 from daruma_core.chain.reader import ChainError, Reverted, Rpc, selector
+from daruma_core.paper.launch import LaunchError, anvil_binary
 
 MAINNET_RPC = "https://mainnet.hsk.xyz"
 FORK_BLOCK = 30_751_000
@@ -119,13 +120,18 @@ def anvil(
     """A bare Anvil fork with the development accounts funded: nothing deployed."""
     if GUARD is not None:
         GUARD("fork")
-    for tool in ("anvil", "forge"):
-        if shutil.which(tool) is None:
-            raise ForkError(f"{tool} is not installed: the fork tests need Foundry")
+    if shutil.which("forge") is None:
+        raise ForkError("forge is not installed: the fork tests need Foundry")
+    # the same node check as paper mode: an anvil older than 1.10.1 can deadlock in fork mode when fork reads and
+    # eth_getLogs run together (foundry-rs/foundry#17596), which the gateway's pool scan does; seen 2026-12-01
+    try:
+        exe = anvil_binary()
+    except LaunchError as error:
+        raise ForkError(str(error)) from error
     proc = subprocess.Popen(
         # the public node bans an address that asks too fast (Cloudflare error 1015 seen 2026-11-28 during a full CI
         # run): each fork paces its reads and backs off on a refusal instead of failing
-        ["anvil", "--fork-url", rpc_url, "--fork-block-number", str(block), "--port", str(port), "--chain-id",
+        [exe, "--fork-url", rpc_url, "--fork-block-number", str(block), "--port", str(port), "--chain-id",
          str(chain_id), "--silent", *PACING],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

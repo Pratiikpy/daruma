@@ -13,6 +13,8 @@ import { AttackPanel } from "../../client/proof/AttackPanel";
 import { SayPanel } from "../../client/proof/SayPanel";
 import { ArbSection } from "./ArbSection";
 import { TwinSection } from "./TwinSection";
+import { GasSection } from "./GasSection";
+import { readForkGas, readGasCosts, type GasCosts } from "../../server/gasCost";
 import { readArbitrages } from "../../server/arbitrages";
 import { busyLine } from "../../lib/busy";
 import { evidenceDir, readTwin } from "../../server/desk";
@@ -97,12 +99,20 @@ const FACE: Readonly<Record<DecisionFacts["status"], MascotState>> = {
 export default async function ProofPage() {
   const { lang, theme } = await readPrefs();
   const l = live();
-  const [r, twin, mode] = await Promise.all([
+  const [r, twin, mode, fork] = await Promise.all([
     readProof(l.client, l.config.vault),
     readTwin(evidenceDir()),
     readMode(l.client).catch(() => null),
+    readForkGas(evidenceDir()),
   ]);
   const facts = r.ok ? r.facts : r.last;
+  const gas: { costs: GasCosts | null; why: string | null } =
+    facts === null
+      ? { costs: null, why: null }
+      : await readGasCosts(l.client, facts.chainId, facts.vault, facts.decisions).then(
+          (costs) => ({ costs, why: null }),
+          (e: unknown) => ({ costs: null, why: e instanceof Error ? (e.message.split("\n")[0] ?? null) : null }),
+        );
   const executor = l.config.arb;
   const arb =
     facts === null || executor === null
@@ -157,6 +167,27 @@ export default async function ProofPage() {
           executor={executor}
           arbs={arb.arbs}
           why={arb.why}
+          quoteSymbol={facts.quoteSymbol}
+          quoteDecimals={facts.quoteDecimals}
+          lang={lang}
+        />
+      )}
+      {facts === null ? null : (
+        <GasSection
+          costs={gas.costs}
+          why={gas.why}
+          fork={fork}
+          source={
+            CHAINS[facts.chainId] === undefined
+              ? null
+              : {
+                  // paper mode's chain is the local copy it runs on; a live deployment names the public RPC, never
+                  // the server's own
+                  rpc: mode === "paper" ? l.config.rpcUrl : (CHAINS[facts.chainId]?.rpc ?? ""),
+                  vault: facts.vault,
+                  fromBlock: facts.fromBlock,
+                }
+          }
           quoteSymbol={facts.quoteSymbol}
           quoteDecimals={facts.quoteDecimals}
           lang={lang}

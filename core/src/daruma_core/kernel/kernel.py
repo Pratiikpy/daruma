@@ -9,14 +9,14 @@ before a stranger has to.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from daruma_core.chain.pricing import ExitRules as _ExitRules
 from daruma_core.chain.pricing import StopReason, stop_reason
 from daruma_core.hashing import content_hash
-from daruma_core.kernel.gates import GATES
-from daruma_core.kernel.types import Facts, GateStatus, KernelError, Proposal, Ruling
+from daruma_core.kernel.gates import GATES, g12_edge
+from daruma_core.kernel.types import Facts, GateStatus, GateVerdict, KernelError, Proposal, Ruling
 
 
 def facts_plain(f: Facts) -> dict[str, Any]:
@@ -48,6 +48,15 @@ def rule(p: Proposal, f: Facts) -> Ruling:
         default=None,
     )
     approved = p.amount_in if binding is None else max(0, binding.ceiling or 0)
+    # gas is a floor, not a ceiling: a trade narrowed by another gate is judged again for its edge and gas share at the
+    # amount it would actually spend, and refused if it fails there (F9: the gas gate was judging the request only)
+    if 0 < approved < p.amount_in:
+        at_size = g12_edge(replace(p, amount_in=approved), f)
+        if at_size.ceiling == 0:
+            narrowed = GateVerdict(12, "edge", at_size.status, 0,
+                                   f"at the narrowed {approved}: {at_size.reason}")  # fmt: skip
+            verdicts = tuple(narrowed if v.gate == 12 else v for v in verdicts)
+            binding, approved = narrowed, 0
     if binding is None:
         reason = "every gate allows the whole proposal"
     else:

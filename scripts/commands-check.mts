@@ -23,6 +23,7 @@ import {
   registered,
   replayCommand,
   spreadCommand,
+  gasCommand,
   twinCommand,
   verifyRecordCommand,
 } from "../app/src/lib/commands.ts";
@@ -233,6 +234,25 @@ function checkRecord(): Verdict[] {
   }
 }
 
+/** The proof screen's gas command, as it publishes it for the testnet deployment: it must read the vault's decisions. */
+function checkGas(): Verdict {
+  const testnet = JSON.parse(readFileSync(join(root, "deployments", "133.json"), "utf8")) as {
+    contracts: { vault: string };
+    transactions: { block: number | string }[];
+  };
+  const command = gasCommand({
+    rpc: "https://testnet.hsk.xyz",
+    vault: testnet.contracts.vault,
+    fromBlock: BigInt(Math.min(...testnet.transactions.map((t) => Number(t.block)))),
+  });
+  return judge(command, run(command), (r) => {
+    const o = printedJson(r);
+    return o?.ok === true && typeof o.decisions === "number" && typeof o.settledCycles === "number"
+      ? null
+      : "it did not read the vault's decisions";
+  });
+}
+
 function checkDocuments(docs: readonly Found[]): Verdict[] {
   return docs
     .filter((d) => registered(d.command)?.id === "deploy-check")
@@ -253,7 +273,21 @@ function checkClaimsStep(): Verdict {
 // ------------------------------------------------------------------------------------------------- main
 
 const { verdicts, docs } = discover();
-const ran = [checkTwin(), checkSpread(), ...checkRecord(), ...checkDocuments(docs), checkClaimsStep()];
+/** The registered commands this script runs, each by its own check above: a command registered and never run fails. */
+const RUN = new Set(["twin", "spread", "replay", "verify-record", "gas", "deploy-check", "claims"]);
+const unrun: Verdict[] = COMMANDS.filter((c) => !RUN.has(c.id)).map((c) => ({
+  ok: false,
+  what: `${c.id}: registered but never run by this check`,
+}));
+const ran = [
+  checkTwin(),
+  checkSpread(),
+  ...checkRecord(),
+  checkGas(),
+  ...checkDocuments(docs),
+  checkClaimsStep(),
+  ...unrun,
+];
 let failed = 0;
 for (const v of [...verdicts, ...ran]) {
   if (!v.ok) failed++;

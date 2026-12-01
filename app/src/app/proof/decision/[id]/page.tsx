@@ -17,6 +17,7 @@ import type { Bilingual, Lang, Theme } from "../../../../lib/i18n";
 import { noteSentence, outcomeLines, tickPrice, UNREVEALED, type PoolIn } from "../../../../lib/proof";
 import { birthBlock } from "../../../../server/birth";
 import { live } from "../../../../server/live";
+import { readMode } from "../../../../server/nodeMode";
 import { readPrefs } from "../../../../server/prefs";
 import { readOneDecisionWithin, type DecisionFacts, type OneDecision } from "../../../../server/proof";
 import { PendingRead } from "../../../../client/PendingRead";
@@ -396,12 +397,14 @@ function Gates({ r, lang }: { r: Ruling; lang: Lang }) {
 
 /**
  * Where a visitor's verifier reads the record's anchors: this chain's public RPC (never the server's own, which may be
- * private), the vault, and the block it was deployed in (found once per process and shared with the proof screens).
+ * private; in paper mode, the local copy the record lives on), the vault, and the block it was deployed in (found once per process and shared with the proof screens).
  * When the chain cannot be asked just now the command is published without them, and the verifier then says plainly
  * that it did not check whose record it is.
  */
 async function anchorSource(l: ReturnType<typeof live>): Promise<AnchorSource | undefined> {
-  const rpc = CHAINS[l.config.chainId]?.rpc;
+  // paper mode's chain is the local copy it runs on: its record is anchored there, not on the public chain
+  const paper = (await readMode(l.client).catch(() => null)) === "paper";
+  const rpc = paper ? l.config.rpcUrl : CHAINS[l.config.chainId]?.rpc;
   if (rpc === undefined) return undefined;
   try {
     const fromBlock = await birthBlock(l.client, l.config.vault, await l.client.getBlockNumber());

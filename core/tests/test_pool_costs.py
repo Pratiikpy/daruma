@@ -52,11 +52,12 @@ def test_figures_by_hand() -> None:
     assert c.premium_bps.quantize(Decimal("0.01")) == Decimal("-123.46")  # (0.08 - 0.081) / 0.081
     assert c.buy.fee_bps == 30 and abs(c.buy.impact_bps - 20) < Decimal("0.01")
     assert abs(c.sell.impact_bps - 20) < Decimal("0.1")
-    # gas: 3 x 200,000 (floor) x 500 gwei = 0.3 HSK = 0.0243 USDT on 20 USDT = 12.15 bps
-    assert abs(c.buy.gas_bps - Decimal("12.15")) < Decimal("0.01")
-    # buy at 0.0804, world 0.0810: +74.627 bps; less the sell leg (50) and gas on 20.00 in and 19.90 out (24.36)
-    gas_sell = Decimal("0.0243") / Decimal("19.9") * 10_000
-    assert abs(c.edge_buy_bps - (Decimal("74.626865") - 50 - Decimal("12.15") - gas_sell)) < Decimal("0.1")
+    # gas, priced as a whole decision (daruma_core.costs): (980,000 + 100,000) x 1.25 = 1,350,000 units x 500 gwei
+    # = 0.675 HSK at 0.081 = 0.054675 USDT on 20 USDT = 27.3375 bps
+    assert abs(c.buy.gas_bps - Decimal("27.3375")) < Decimal("0.01")
+    # buy at 0.0804, world 0.0810: +74.627 bps; less the sell leg (50) and gas on 20.00 in and on what the sell returns
+    gas_sell = Decimal("0.054675") / (Decimal(back) / 10**6) * 10_000
+    assert abs(c.edge_buy_bps - (Decimal("74.626865") - 50 - Decimal("27.3375") - gas_sell)) < Decimal("0.1")
     assert c.sandwich_bps == 100 - c.buy.impact_bps
     assert c.edge_buy_worst_bps == c.edge_buy_bps - c.sandwich_bps
     legs = c.buy.fee_bps + c.buy.impact_bps + c.sell.fee_bps + c.sell.impact_bps

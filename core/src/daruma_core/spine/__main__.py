@@ -55,7 +55,9 @@ def parser(prog: str = "python -m daruma_core.spine", doc: str | None = __doc__)
     ap.add_argument("--keeper-approval-key-file", type=Path, required=True)
     ap.add_argument("--ledger-seed-file", type=Path, required=True)
     ap.add_argument("--record", type=Path, required=True, help="the record's directory (the keeper's sits beside it)")
-    ap.add_argument("--amount", default="2", help="USDT the buy spends")
+    ap.add_argument("--amount", default="mandate",
+                    help="USDT the buy may spend at most; 'mandate' (the default) asks for the owner's per-trade "
+                         "limit, read from the vault at each decision, and the kernel narrows it")  # fmt: skip
     ap.add_argument("--prob-bps", type=int, default=6000)
     ap.add_argument("--edge-bps", type=int, default=100)
     ap.add_argument("--horizon-s", type=int, default=3600)
@@ -112,7 +114,8 @@ def assemble(a: argparse.Namespace) -> Assembly:
     record = _ledger(a.record, seed, chain, vault, book)
     keeper_record = _ledger(a.record.parent / f"{a.record.name}-keeper", seed, chain, vault, book)
     decimals = {177: 6, 133: 18}[chain]
-    plan = Plan(pool=pool, amount_in=int(Decimal(a.amount) * 10**decimals), prob_bps=a.prob_bps, edge_bps=a.edge_bps,
+    amount = None if a.amount == "mandate" else int(Decimal(a.amount) * 10**decimals)
+    plan = Plan(pool=pool, amount_in=amount, prob_bps=a.prob_bps, edge_bps=a.edge_bps,
                 horizon_s=a.horizon_s, text=a.text,
                 proposer=Proposer(a.baseline_bps, a.tilt_bps, Decimal(a.payoff)))  # fmt: skip
     keeper_gw = GatewayClient(a.gateway, token, prefix="/v1/keeper")

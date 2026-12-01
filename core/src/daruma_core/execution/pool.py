@@ -28,11 +28,11 @@ from dataclasses import asdict, dataclass
 from decimal import Decimal, getcontext
 from typing import Any
 
+from daruma_core.costs import decision_gas_units
+
 getcontext().prec = 50
 
 BPS = Decimal(10_000)
-GAS_SAFETY = 3
-MIN_GAS_UNITS = 200_000
 THIN_IMPACT_BPS = Decimal(10)
 """Impact at the trading size above which the pool is called thin."""
 WORLD_MOVE_BPS = Decimal(50)
@@ -94,8 +94,9 @@ def pool_mid(sqrt_price_x96: int, asset_is_token0: bool, asset_decimals: int, qu
 
 
 def gas_quote(gas_units: int, gas_price_wei: int, hsk_mid: Decimal) -> Decimal:
-    """One decision's gas in USDT: commit, reveal and swap, as the spine costs it."""
-    return Decimal(GAS_SAFETY * max(gas_units, MIN_GAS_UNITS) * gas_price_wei) / Decimal(10) ** 18 * hsk_mid
+    """One decision's gas in USDT, priced as the spine prices it (``daruma_core.costs``): ``gas_units`` is the
+    quoter's estimate for the pool's swap."""
+    return Decimal(decision_gas_units(gas_units) * gas_price_wei) / Decimal(10) ** 18 * hsk_mid
 
 
 def _bps(a: Decimal, b: Decimal) -> Decimal:

@@ -1,0 +1,109 @@
+{
+ "source": "tests/test_spine_fork.py: two decisions on the real path, on a fork of HSK Chain testnet",
+ "forkOf": "https://testnet.hsk.xyz",
+ "forkBlock": 36342000,
+ "chainId": 133,
+ "pricedUnits": 1323433,
+ "quoterEstimates": [
+  81746,
+  82686
+ ],
+ "fromBlock": 36342001,
+ "toBlock": 36342146,
+ "decisions": 2,
+ "settledCycles": 2,
+ "steps": {
+  "commit": {
+   "count": 2,
+   "median": 114257,
+   "max": 122807
+  },
+  "reveal": {
+   "count": 2,
+   "median": 124861,
+   "max": 143440
+  },
+  "swap": {
+   "count": 2,
+   "median": 503899,
+   "max": 599316
+  },
+  "settle": {
+   "count": 2,
+   "median": 160545,
+   "max": 194595
+  }
+ },
+ "cycle": {
+  "median": 903563,
+  "max": 1060158
+ },
+ "cycles": [
+  {
+   "decisionId": 0,
+   "gasUsed": 1060158,
+   "feeWei": "44054141",
+   "steps": {
+    "commit": {
+     "tx": "0x750ce949ca903b062198d5594e699c575029f9cbc4813121220f6499c168adaf",
+     "gasUsed": 122807,
+     "sharedWith": null
+    },
+    "reveal": {
+     "tx": "0x44bde214857e51ae145f863b68307b019b1026a3bfc2bff803d9ec1237efdea7",
+     "gasUsed": 143440,
+     "sharedWith": null
+    },
+    "swap": {
+     "tx": "0xe799c666202090c1f5d8544e99867fb946e1d78ea02e870e4e7bff66f32add1c",
+     "gasUsed": 599316,
+     "sharedWith": null
+    },
+    "settle": {
+     "tx": "0x7d248430cee8bd89fb8791196548b36a5404c402aebbaf0109b5445ed2452fbe",
+     "gasUsed": 194595,
+     "sharedWith": null
+    }
+   }
+  },
+  {
+   "decisionId": 1,
+   "gasUsed": 746968,
+   "feeWei": "10607754",
+   "steps": {
+    "commit": {
+     "tx": "0xf74324c759d90b7ce5aa2518dba14970f84ea1607045fe9ef18f3013a99dfc5e",
+     "gasUsed": 105707,
+     "sharedWith": null
+    },
+    "reveal": {
+     "tx": "0xa447463ee4c7df0ced29d3774afc0f7174770f91449f10c2ba7a90e77925463a",
+     "gasUsed": 106283,
+     "sharedWith": null
+    },
+    "swap": {
+     "tx": "0x3823c2b158d07170d5ec56ccdf364c3fd84da010485bbbcc3000ced68530069e",
+     "gasUsed": 408483,
+     "sharedWith": null
+    },
+    "settle": {
+     "tx": "0x6c1439d87f02ff811449dec941f73aa22927cd8cf7e909fee913546054d87ee4",
+     "gasUsed": 126495,
+     "sharedWith": null
+    }
+   }
+  }
+ ],
+ "running": {
+  "heartbeat": {
+   "count": 2,
+   "median": 29886,
+   "perDay": 19.62
+  },
+  "anchor": {
+   "count": 2,
+   "median": 74601,
+   "perDay": 19.62
+  }
+ }
+}

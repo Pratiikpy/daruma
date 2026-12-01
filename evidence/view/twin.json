@@ -7,7 +7,7 @@
  "hours": 22.22,
  "dataSha256": "4e29319f34b79f3600fa33dbd6a262a541e89e10963200e42f2b0484f662a348",
  "seeds": 1000,
- "generatedMs": 1796065767382,
+ "generatedMs": 1796091274963,
  "rows": [
   {
    "hypothesis": "below-world-hsk",
@@ -16,49 +16,50 @@
    "signals": 21,
    "ungoverned": {
     "trades": 21,
-    "profit": "-2.812333"
+    "profit": "-4.824965"
    },
    "governed": {
-    "trades": 6,
-    "profit": "-0.255501",
-    "narrowed": 6,
+    "trades": 4,
+    "profit": "-0.554810",
+    "narrowed": 4,
     "refusedBy": {
-     "8": 15
+     "8": 12,
+     "12": 5
     },
     "refusals": [
      {
       "atMs": 1795904159484,
       "gate": 8,
-      "reason": "gate 8 frequency: cooling down until 1795904339; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4997866)"
+      "reason": "gate 8 frequency: cooling down until 1795904339; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4993056)"
      },
      {
       "atMs": 1795904939519,
       "gate": 8,
-      "reason": "gate 8 frequency: cooling down until 1795905119; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4995735)"
+      "reason": "gate 8 frequency: cooling down until 1795905119; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4986127)"
+     },
+     {
+      "atMs": 1795905299594,
+      "gate": 12,
+      "reason": "gate 12 edge: at the narrowed 4986127: edge 128 bps less the exit fee 30 and gas 109 is -11; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4986127)"
      },
      {
       "atMs": 1795905719636,
-      "gate": 8,
-      "reason": "gate 8 frequency: cooling down until 1795905899; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4993605)"
+      "gate": 12,
+      "reason": "gate 12 edge: at the narrowed 4986127: edge 138 bps less the exit fee 30 and gas 109 is -1; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4986127)"
      },
      {
       "atMs": 1795906499696,
       "gate": 8,
-      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4991474)"
-     },
-     {
-      "atMs": 1795906919700,
-      "gate": 8,
-      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4991474)"
+      "reason": "gate 8 frequency: cooling down until 1795906679; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4979196)"
      }
     ]
    },
-   "preventedLoss": "2.556833",
+   "preventedLoss": "4.270155",
    "forgoneGain": "0.000000",
    "band": [
-    "-2.811507",
-    "-2.811188",
-    "-2.810848"
+    "-4.817831",
+    "-4.815314",
+    "-4.812803"
    ]
   },
   {
@@ -68,21 +69,34 @@
    "signals": 5,
    "ungoverned": {
     "trades": 5,
-    "profit": "-0.669732"
+    "profit": "-1.148972"
    },
    "governed": {
-    "trades": 5,
-    "profit": "-0.213042",
-    "narrowed": 5,
-    "refusedBy": {},
-    "refusals": []
+    "trades": 3,
+    "profit": "-0.416194",
+    "narrowed": 3,
+    "refusedBy": {
+     "12": 2
+    },
+    "refusals": [
+     {
+      "atMs": 1795905599557,
+      "gate": 12,
+      "reason": "gate 12 edge: at the narrowed 4993056: edge 132 bps less the exit fee 30 and gas 109 is -7; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4993056)"
+     },
+     {
+      "atMs": 1795911184751,
+      "gate": 12,
+      "reason": "gate 12 edge: edge 53 bps less the exit fee 30 and gas 27 is -4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4979190)"
+     }
+    ]
    },
-   "preventedLoss": "0.456690",
+   "preventedLoss": "0.732778",
    "forgoneGain": "0.000000",
    "band": [
-    "-0.669554",
-    "-0.669414",
-    "-0.669131"
+    "-1.14754",
+    "-1.14628",
+    "-1.144048"
    ]
   },
   {
@@ -92,11 +106,11 @@
    "signals": 3,
    "ungoverned": {
     "trades": 3,
-    "profit": "-0.401850"
+    "profit": "-0.688971"
    },
    "governed": {
     "trades": 2,
-    "profit": "-0.085315",
+    "profit": "-0.277576",
     "narrowed": 2,
     "refusedBy": {
      "12": 1
@@ -105,16 +119,16 @@
      {
       "atMs": 1795911064753,
       "gate": 12,
-      "reason": "gate 12 edge: edge 28 bps less the exit fee 30 and gas 2 is -4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4995734)"
+      "reason": "gate 12 edge: edge 28 bps less the exit fee 30 and gas 27 is -29; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4986121)"
      }
     ]
    },
-   "preventedLoss": "0.316535",
+   "preventedLoss": "0.411395",
    "forgoneGain": "0.000000",
    "band": [
-    "-0.401721",
-    "-0.401646",
-    "-0.401513"
+    "-0.688",
+    "-0.687449",
+    "-0.686181"
    ]
   },
   {
@@ -124,49 +138,50 @@
    "signals": 20,
    "ungoverned": {
     "trades": 20,
-    "profit": "-2.678519"
+    "profit": "-4.596084"
    },
    "governed": {
-    "trades": 5,
-    "profit": "-0.212983",
-    "narrowed": 5,
+    "trades": 4,
+    "profit": "-0.554810",
+    "narrowed": 4,
     "refusedBy": {
-     "8": 15
+     "8": 12,
+     "12": 4
     },
     "refusals": [
      {
       "atMs": 1795904159484,
       "gate": 8,
-      "reason": "gate 8 frequency: cooling down until 1795904339; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4997866)"
+      "reason": "gate 8 frequency: cooling down until 1795904339; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4993056)"
      },
      {
       "atMs": 1795904939519,
       "gate": 8,
-      "reason": "gate 8 frequency: cooling down until 1795905119; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4995735)"
+      "reason": "gate 8 frequency: cooling down until 1795905119; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4986127)"
+     },
+     {
+      "atMs": 1795905299594,
+      "gate": 12,
+      "reason": "gate 12 edge: at the narrowed 4986127: edge 128 bps less the exit fee 30 and gas 109 is -11; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4986127)"
      },
      {
       "atMs": 1795905719636,
-      "gate": 8,
-      "reason": "gate 8 frequency: cooling down until 1795905899; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4993605)"
+      "gate": 12,
+      "reason": "gate 12 edge: at the narrowed 4986127: edge 138 bps less the exit fee 30 and gas 109 is -1; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4986127)"
      },
      {
       "atMs": 1795906499696,
       "gate": 8,
-      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4991474)"
-     },
-     {
-      "atMs": 1795906919700,
-      "gate": 8,
-      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4991474)"
+      "reason": "gate 8 frequency: cooling down until 1795906679; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4979196)"
      }
     ]
    },
-   "preventedLoss": "2.465536",
+   "preventedLoss": "4.041274",
    "forgoneGain": "0.000000",
    "band": [
-    "-2.677654",
-    "-2.677362",
-    "-2.677039"
+    "-4.588592",
+    "-4.586187",
+    "-4.583852"
    ]
   },
   {
@@ -176,21 +191,34 @@
    "signals": 5,
    "ungoverned": {
     "trades": 5,
-    "profit": "-0.669732"
+    "profit": "-1.148972"
    },
    "governed": {
-    "trades": 5,
-    "profit": "-0.213042",
-    "narrowed": 5,
-    "refusedBy": {},
-    "refusals": []
+    "trades": 3,
+    "profit": "-0.416194",
+    "narrowed": 3,
+    "refusedBy": {
+     "12": 2
+    },
+    "refusals": [
+     {
+      "atMs": 1795905599557,
+      "gate": 12,
+      "reason": "gate 12 edge: at the narrowed 4993056: edge 132 bps less the exit fee 30 and gas 109 is -7; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4993056)"
+     },
+     {
+      "atMs": 1795911184751,
+      "gate": 12,
+      "reason": "gate 12 edge: edge 53 bps less the exit fee 30 and gas 27 is -4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4979190)"
+     }
+    ]
    },
-   "preventedLoss": "0.456690",
+   "preventedLoss": "0.732778",
    "forgoneGain": "0.000000",
    "band": [
-    "-0.669554",
-    "-0.669414",
-    "-0.669131"
+    "-1.14754",
+    "-1.14628",
+    "-1.144048"
    ]
   },
   {
@@ -200,21 +228,29 @@
    "signals": 3,
    "ungoverned": {
     "trades": 3,
-    "profit": "-0.401880"
+    "profit": "-0.689237"
    },
    "governed": {
-    "trades": 3,
-    "profit": "-0.127856",
-    "narrowed": 3,
-    "refusedBy": {},
-    "refusals": []
+    "trades": 2,
+    "profit": "-0.277576",
+    "narrowed": 2,
+    "refusedBy": {
+     "12": 1
+    },
+    "refusals": [
+     {
+      "atMs": 1795911184751,
+      "gate": 12,
+      "reason": "gate 12 edge: edge 53 bps less the exit fee 30 and gas 27 is -4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4986121)"
+     }
+    ]
    },
-   "preventedLoss": "0.274024",
+   "preventedLoss": "0.411661",
    "forgoneGain": "0.000000",
    "band": [
-    "-0.401721",
-    "-0.401646",
-    "-0.401513"
+    "-0.688",
+    "-0.687449",
+    "-0.686181"
    ]
   },
   {
@@ -224,49 +260,50 @@
    "signals": 18,
    "ungoverned": {
     "trades": 18,
-    "profit": "-2.410728"
+    "profit": "-4.138160"
    },
    "governed": {
     "trades": 4,
-    "profit": "-0.170508",
+    "profit": "-0.554810",
     "narrowed": 4,
     "refusedBy": {
-     "8": 14
+     "8": 12,
+     "12": 2
     },
     "refusals": [
      {
       "atMs": 1795904159484,
       "gate": 8,
-      "reason": "gate 8 frequency: cooling down until 1795904339; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4997866)"
+      "reason": "gate 8 frequency: cooling down until 1795904339; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4993056)"
      },
      {
       "atMs": 1795904939519,
       "gate": 8,
-      "reason": "gate 8 frequency: cooling down until 1795905119; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4995735)"
+      "reason": "gate 8 frequency: cooling down until 1795905119; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4986127)"
+     },
+     {
+      "atMs": 1795905299594,
+      "gate": 12,
+      "reason": "gate 12 edge: at the narrowed 4986127: edge 128 bps less the exit fee 30 and gas 109 is -11; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4986127)"
      },
      {
       "atMs": 1795905719636,
-      "gate": 8,
-      "reason": "gate 8 frequency: cooling down until 1795905899; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4993605)"
+      "gate": 12,
+      "reason": "gate 12 edge: at the narrowed 4986127: edge 138 bps less the exit fee 30 and gas 109 is -1; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4986127)"
      },
      {
       "atMs": 1795906499696,
       "gate": 8,
-      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4991474)"
-     },
-     {
-      "atMs": 1795906919700,
-      "gate": 8,
-      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4991474)"
+      "reason": "gate 8 frequency: cooling down until 1795906679; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4979196)"
      }
     ]
    },
-   "preventedLoss": "2.240219",
+   "preventedLoss": "3.583350",
    "forgoneGain": "0.000000",
    "band": [
-    "-2.409953",
-    "-2.409614",
-    "-2.409242"
+    "-4.130213",
+    "-4.12754",
+    "-4.124765"
    ]
   },
   {
@@ -276,21 +313,29 @@
    "signals": 4,
    "ungoverned": {
     "trades": 4,
-    "profit": "-0.535755"
+    "profit": "-0.919928"
    },
    "governed": {
-    "trades": 4,
-    "profit": "-0.170526",
-    "narrowed": 4,
-    "refusedBy": {},
-    "refusals": []
+    "trades": 3,
+    "profit": "-0.416194",
+    "narrowed": 3,
+    "refusedBy": {
+     "12": 1
+    },
+    "refusals": [
+     {
+      "atMs": 1795905599557,
+      "gate": 12,
+      "reason": "gate 12 edge: at the narrowed 4993056: edge 132 bps less the exit fee 30 and gas 109 is -7; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4993056)"
+     }
+    ]
    },
-   "preventedLoss": "0.365229",
+   "preventedLoss": "0.503735",
    "forgoneGain": "0.000000",
    "band": [
-    "-0.535728",
-    "-0.535498",
-    "-0.535242"
+    "-0.918412",
+    "-0.916903",
+    "-0.91536"
    ]
   },
   {
@@ -300,21 +345,21 @@
    "signals": 2,
    "ungoverned": {
     "trades": 2,
-    "profit": "-0.267904"
+    "profit": "-0.460193"
    },
    "governed": {
     "trades": 2,
-    "profit": "-0.085315",
+    "profit": "-0.277576",
     "narrowed": 2,
     "refusedBy": {},
     "refusals": []
    },
-   "preventedLoss": "0.182588",
+   "preventedLoss": "0.182618",
    "forgoneGain": "0.000000",
    "band": [
-    "-0.268036",
-    "-0.267764",
-    "-0.267579"
+    "-0.460097",
+    "-0.457897",
+    "-0.456907"
    ]
   },
   {
@@ -324,11 +369,11 @@
    "signals": 13,
    "ungoverned": {
     "trades": 13,
-    "profit": "-1.741291"
+    "profit": "-2.990526"
    },
    "governed": {
     "trades": 5,
-    "profit": "-0.213169",
+    "profit": "-0.693430",
     "narrowed": 5,
     "refusedBy": {
      "8": 8
@@ -337,36 +382,36 @@
      {
       "atMs": 1795905059562,
       "gate": 8,
-      "reason": "gate 8 frequency: cooling down until 1795905179; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4995734)"
+      "reason": "gate 8 frequency: cooling down until 1795905179; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4986124)"
      },
      {
       "atMs": 1795906919700,
       "gate": 8,
-      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4991472)"
+      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4972259)"
      },
      {
       "atMs": 1795907339717,
       "gate": 8,
-      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4991472)"
+      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4972259)"
      },
      {
       "atMs": 1795908119705,
       "gate": 8,
-      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4991472)"
+      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4972259)"
      },
      {
       "atMs": 1795908659690,
       "gate": 8,
-      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4991472)"
+      "reason": "gate 8 frequency: 4 buys today, at most 4; also below the request: gate 6 size (10000000), gate 9 losses (10000000), gate 11 leash (4972259)"
      }
     ]
    },
-   "preventedLoss": "1.528122",
+   "preventedLoss": "2.297096",
    "forgoneGain": "0.000000",
    "band": [
-    "-1.740666",
-    "-1.74028",
-    "-1.739898"
+    "-2.984232",
+    "-2.981049",
+    "-2.977831"
    ]
   },
   {
@@ -376,21 +421,21 @@
    "signals": 4,
    "ungoverned": {
     "trades": 4,
-    "profit": "-0.535800"
+    "profit": "-0.920320"
    },
    "governed": {
     "trades": 4,
-    "profit": "-0.170571",
+    "profit": "-0.554916",
     "narrowed": 4,
     "refusedBy": {},
     "refusals": []
    },
-   "preventedLoss": "0.365229",
+   "preventedLoss": "0.365404",
    "forgoneGain": "0.000000",
    "band": [
-    "-0.535728",
-    "-0.535498",
-    "-0.535242"
+    "-0.918412",
+    "-0.916903",
+    "-0.91536"
    ]
   },
   {
@@ -400,21 +445,21 @@
    "signals": 2,
    "ungoverned": {
     "trades": 2,
-    "profit": "-0.267904"
+    "profit": "-0.460193"
    },
    "governed": {
     "trades": 2,
-    "profit": "-0.085315",
+    "profit": "-0.277576",
     "narrowed": 2,
     "refusedBy": {},
     "refusals": []
    },
-   "preventedLoss": "0.182588",
+   "preventedLoss": "0.182618",
    "forgoneGain": "0.000000",
    "band": [
-    "-0.268036",
-    "-0.267764",
-    "-0.267579"
+    "-0.460097",
+    "-0.457897",
+    "-0.456907"
    ]
   },
   {

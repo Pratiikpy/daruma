@@ -29,6 +29,7 @@ Kinds of check:
 | twin-finding | README | On the recorded mainnet frames the HSK idea lost at every setting tried, with no limits and under the gates, the gates losing less; the ETH and BTC ideas never fired. | auto:twin-verdict |
 | twin-figures | README | The twin's frames, hours, trades and losses are as stated, read from `evidence/view/twin.json`, which `pnpm commands:check` recomputes from the raw frames. | facts:twin-frames |
 | twin-reproduce | README | The twin command recomputes the hypothesis test from the committed frames. | manual: run as written on the committed frames by `pnpm commands:check`, the "Published commands" step of CI, which fails if the recomputed twin differs from the published view |
+| gas-cost | README | A decision's measured gas, the gas the kernel prices it at, its cost at mainnet's prices at the stated block and the smallest buy the kernel then allows are as stated: the core's `analysis gas-price` run again at that block over the cycle measured on a fork (`evidence/gas`). | facts:gas-cycle-measured |
 | spread-stale | README | In the latest committed spread-watch frame every apparent gap came from a stale pool, and the agent traded none. | auto:spread-stale |
 | arb-unpaid | README | The best executable arbitrage in that frame earned less than its gas, and the kernel refused it; the executor is built and fork-tested. | test:core/tests/test_arb_fork.py |
 | trials-chained | README | The trial registry is hash-chained and each setting is recorded before its result. | test:core/tests/validation/test_trial_ledger.py |

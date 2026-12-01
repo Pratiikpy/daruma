@@ -57,7 +57,7 @@ class Stack:
         self.log.close()  # type: ignore[attr-defined]
 
 
-def build_testnet_stack(chain: Rpc, port: int, tmp_path: Path, *, fund_usdt: str = "1") -> Stack:
+def build_testnet_stack(chain: Rpc, port: int, tmp_path: Path, *, fund_usdt: str = "3") -> Stack:
     url = f"http://127.0.0.1:{port}"
     deployer, deployer_key = _fresh_key()
     agent, agent_key = _fresh_key()
