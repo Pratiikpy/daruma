@@ -25,8 +25,18 @@ from daruma_core.ledger.recorder import Recorder
 
 WHSK = {177: "0xB210D2120d57b758EE163cFfb43e73728c471Cf1", 133: "0xCA8aAceEC5Db1e91B9Ed3a344bA026c4a2B3ebF6"}
 """The wrapped native token, whose HSKSwap pool prices the gas in the quote token."""
-MAX_IN = 10**12
-"""The most quote an arbitrage may take on credit: far above the venues' depth, so the size is the venues' to set."""
+MAX_IN_WHOLE = 10**6
+"""The most quote an arbitrage may take on credit, in whole tokens: far above the venues' depth, so the size is the
+venues' to set. Scaled by the quote token's own decimals (``max_in``): mainnet's USDT has 6 and testnet's 18, and a cap
+written in base units for one (10**12) was a millionth of a token on the other (found running AR5, 2026-12-01)."""
+
+
+def max_in(rpc: Rpc, quote: str, block: Block) -> int:
+    """``MAX_IN_WHOLE`` in the quote token's base units, from its own ``decimals``."""
+    (decimals,) = call_view(rpc, quote, "decimals", (), ("uint8",), (), block)
+    return int(MAX_IN_WHOLE * 10 ** int(decimals))
+
+
 DEADLINE_S = 60
 ARB_GAS_UNITS = 300_000
 """The gas a frame's arbitrage is priced at when nothing is estimated: one ran at 232,912 on a mainnet fork
@@ -141,7 +151,7 @@ def once(
     """One pass at the head. ``now`` is the wall clock's time unless given (a fork's clock can run ahead of it)."""
     block = int(rpc.request("eth_blockNumber", []), 16)
     (quote,) = call_view(rpc, vault, "QUOTE", (), ("address",), (), block)
-    plan = best_plan(rpc, chain_id, vault, str(quote), block, gas_quote=0, max_in=MAX_IN)
+    plan = best_plan(rpc, chain_id, vault, str(quote), block, gas_quote=0, max_in=max_in(rpc, str(quote), block))
     if plan is None:
         return Pass(block, None)
     at = int(time.time()) if now is None else now

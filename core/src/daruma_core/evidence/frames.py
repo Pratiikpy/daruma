@@ -103,7 +103,7 @@ def venues_part(rpc: Rpc, chain_id: int, spec: PoolSpec, at: str, quote_decimals
 def arb_part(rpc: Rpc, chain_id: int, pools: tuple[PoolSpec, ...], at: str, gas_price_wei: int) -> dict[str, Any]:
     """Every direction between each pool and the other DEXs' pairs for its asset, sized exactly, at block ``at``."""
     from daruma_core.arbitrage.plan import venues_for
-    from daruma_core.arbitrage.run import ARB_GAS_UNITS, MAX_IN, wei_in_quote
+    from daruma_core.arbitrage.run import ARB_GAS_UNITS, max_in, wei_in_quote
 
     directions: list[dict[str, Any]] = []
     missing: dict[str, str] = {}
@@ -111,6 +111,7 @@ def arb_part(rpc: Rpc, chain_id: int, pools: tuple[PoolSpec, ...], at: str, gas_
         try:
             pool = read_pool(rpc, spec.pool, at)
             venues = venues_for(rpc, chain_id, pool, spec.asset, spec.quote, at)
+            cap = max_in(rpc, spec.quote, at)
         except (ChainError, Reverted, ValueError) as error:
             missing[spec.pool] = f"{type(error).__name__}: {error}"
             continue
@@ -118,7 +119,7 @@ def arb_part(rpc: Rpc, chain_id: int, pools: tuple[PoolSpec, ...], at: str, gas_
             for b in venues:
                 if a is b:
                     continue
-                x, gross = peak(a.buy, b.sell, MAX_IN)
+                x, gross = peak(a.buy, b.sell, cap)
                 directions.append({"asset": spec.asset, "buy": a.name, "buyPool": a.pool, "sell": b.name,
                                    "sellPool": b.pool, "amountIn": x, "gross": gross})  # fmt: skip
     try:

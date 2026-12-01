@@ -1,24 +1,33 @@
 {
+  "arbTransactions": [
+    {
+      "block": 36472155,
+      "contract": "ArbExecutor",
+      "function": null,
+      "hash": "0xed318b02fd5e181527ee37d661fc03b4ede50d0edb80fd4fce917d04d6108f27",
+      "kind": "CREATE"
+    }
+  ],
   "broadcast": {
     "mandateDays": 30,
-    "nonce": 0,
-    "startedAt": 1795879249,
+    "nonce": 208,
+    "startedAt": 1796127245,
     "table": [
       "0xff2b7E501C870980Bf5641B4a70D0F9fb0f6f6ab"
     ]
   },
   "chainId": 133,
   "codeChecked": true,
-  "commit": "d3ab956",
+  "commit": "825db09",
   "compiledHashes": {
-    "src/DecisionBook.sol:DecisionBook": "0x6d9453825b1a05f24682be5d9f19ae7361ce6d0e2c8483a01a4210a24d433c78",
-    "src/MandateVault.sol:MandateVault": "0xd63ca14b415881d9a48d4bfec4385b363847bfa5b3a5559b11f87b9fb689224a",
-    "src/ReferenceFeed.sol:ReferenceFeed": "0xaa85e1fc52e34967fe1ac82aa7822a16224b2ee7ba48923081962b652de9f9ac",
-    "src/libraries/MandateRules.sol:MandateRules": "0xa8cc8392b371ae48507057b5f5cae340833039e15d527066634bf448d583b4c5",
-    "src/libraries/TradeGates.sol:TradeGates": "0x706a626e31e878712d55f03f25558014d3ac91e2e3883ca347f04b603ddcbb13",
-    "src/libraries/VaultAdmin.sol:VaultAdmin": "0x8791f32698799f533c789c9484f93d847d9e2adc5bc80d8ee8b9c620b3322d92",
-    "src/libraries/VaultLedger.sol:VaultLedger": "0xa3de4c6c16d75d0847b9bec22aba3618f6fa929872b42b6cb8edd7eb4a3d3725",
-    "src/libraries/VaultPricing.sol:VaultPricing": "0x5c66df6c19c310cd78c444522015c3f72967f8714953db1b76446a0032e145a3"
+    "src/DecisionBook.sol:DecisionBook": "0xbb68aba06cd7b4d639c61cbd0d41bbf379dafb18e8870a5d39503d0d16ff6099",
+    "src/MandateVault.sol:MandateVault": "0xdbe998f9f91517d3a3f76694d85d20fc2d96b90bb00fb60b7a7943b0276a836d",
+    "src/ReferenceFeed.sol:ReferenceFeed": "0xa96627066709503686ed5cd7c3db51ec003dae53dfc53aff297b0b485eb5cf89",
+    "src/libraries/MandateRules.sol:MandateRules": "0x7e56dc6e2fb7f5446b913e49c37b1a0d9eb1f253637f93cad4614309bfc4b790",
+    "src/libraries/TradeGates.sol:TradeGates": "0x7b21991ed319982d00163d46328b415ab300a758368a1f362e3e5568e0f6dec4",
+    "src/libraries/VaultAdmin.sol:VaultAdmin": "0xbad40abe0be5cfa25786dc71f26264c919c775c1e5b722331b74c8cc6a6e1cd4",
+    "src/libraries/VaultLedger.sol:VaultLedger": "0x7ca80ab0a8c5c40403d8488759e3b606e1216bf47d8c6a4fe5fffa3895963b69",
+    "src/libraries/VaultPricing.sol:VaultPricing": "0xf5650b2bcc054d14e1c25abfb2cb1f76bc708576b9d709258d5466f2d76b12cb"
   },
   "compiler": {
     "evmVersion": "cancun",
@@ -30,124 +39,16 @@
     "viaIR": true
   },
   "contracts": {
-    "book": "0x7d0a905327634f0e48b88bf44518f9c5fff61684",
-    "feed": "0xf08ce1b29ac6fe7bcac993738c19484fa66e5592",
-    "vault": "0x58767cdfc12aa4b289f2cb330b35960058db58fa"
+    "arb": "0x2122b170defe13a74ee364ed77c342715ef47f5c",
+    "book": "0x5bf91f17a58b077bb061dab67547664a19921912",
+    "feed": "0x5defdd862f1fd097cd71d21b9f03ae6f7051da7b",
+    "vault": "0xfac2ca70df72bfa6a1bf8745d606f59f93e1caeb"
   },
   "deployer": "0x9b6b4259012307F85c9b692488c02B2c6765ea0f",
-  "filled": {
-    "0xff2b7E501C870980Bf5641B4a70D0F9fb0f6f6ab": {
-      "after": 240,
-      "before": 64,
-      "rounds": 1,
-      "swaps": 49,
-      "transactions": [
-        "0x942337eb3d4e626048de00974127d03f6b89be478be0b28e63a7d0aa7921a259",
-        "0xffcf580c2f3278e8b17abbe277e78ae0a8dda44dee9eed4204906e1683da4654",
-        "0x9a6aa08f3383e84e09f116a3a37321c734da22e95eda2bc0889d79cf6b0612b9",
-        "0x79265477b3b06c6b2e357ff92c9c3e3fc1e9f7e0b8d0c89c0c89966f8c80974b",
-        "0x8333a653f58ee81317d80ab2d8c6956a2f2ecc5685c1fe7942faae6381dd8efd",
-        "0x10719ba80623c972b90455c344e00f013bf312163750ed543aeb3344633dacfe",
-        "0xcb708f61240c934f86c5086fd6f9b2504e1e34f3380def532e1e7c7f5884124b",
-        "0x636581ff7fdd6d93f8af106feb3b4d0c9ca0f0e94bbc9f9bc4a88d10a7d6202d",
-        "0x10d8e323188eade11657766aa824ee4a13f22fa328e7dca2c65de7342f0a2c1e",
-        "0xa9f0f7c1da0c1de7d6c7eaa6d9f1a112d84772e1845478007966b842fedef850",
-        "0xc23b3ac24e216d60d32d4f5da5d232b37e784eab9b5b50c824c214867841fd58",
-        "0xd73034453de5470c5cf38493dfef96813e6d11451bb06688ecd89e6e7322044a",
-        "0x4af239f0594fcf95454afe2706f69419d5bb46b293c662da33bef36a2ef39d54",
-        "0xfd8c9002b52c13c5a951d5cb827031057da770f02ce7372dda2945707889c88d",
-        "0x1f4c2476ab75f3755cf96c30a5ed21a41c0f0ad570ab64f3744823e060747e31",
-        "0x065b852e9a274716894e126d8cbdbf17e2a6b039644506206cc35cad0db3045c",
-        "0xc39f997b1be76578a48e4c7c766ee80c636fd02e62503148e71ac9ab2e9ef699",
-        "0x1da56476e68d481b5880873255db1e3e136c744138521ca8e1dfadbe8f1e2481",
-        "0x68336b6f8576ec9102ed369a00c932401b21e1a43377e2e44d6574579bcf12cf",
-        "0x852e54d536d8283f70d7a3f39cb94eeeac8d2c1dc91eeaa56a44277e3c06887d",
-        "0xb648141727146aebd5599dde447439b83b2b265afd24b07d3331de6ddf2c0249",
-        "0x8bcfd689df9d19a1652a1fb6cb2619c06f40e32f082bcea1951e907bec44e2fc",
-        "0x3b42c2ad455a121776f667b2bd01068428fde4587b8e9dea0879cf99c5e22a12",
-        "0xed7ee423e5a2a1662963a54044d8c12c4e08a4334524443788951e3b2740bd04",
-        "0xf10e8872ad3901d7e7c11fc237856a59c05bc2185d053181012bb30ee0a2346a",
-        "0xe3cbadc3afc885b53d982d16991c7269dccc584818e532a0ea4ac6e9d7fd0e3e",
-        "0x1299ba4171aaace4cf5b6b4b242c01e935db4dfe1cafded382b83e24f733aa37",
-        "0xde9bb4c9be1ef6acfb04d595dfb9f0477f1fe60217529a709aeafc8836c05db2",
-        "0x106166f3893fa45efd27352691bcd598f2b3472c7e5973d1a67a119b6e3cb4a7",
-        "0xea169d8d6372439ef41128a4e86d1601a42bc8a2c1a5db8e23ee6900038037a6",
-        "0x78b599702caa93ea4f8d133cf764b795ec3cf413b7de7ef059038273fc240466",
-        "0xbd431a51f85f597040496399ab6aa86fcbe505a8d8647998256afb15cedc90f7",
-        "0x29659634ab0f2e0a02e358821979fe0646f16bd8d57253fb7e03d0956d844bf2",
-        "0x2af43efcfc9d40ca6f2421fd33561c8c085a17fc06aed9c7d49d2823d5fd8ab3",
-        "0xb8af02f27dfabd3fe92cbe4273ae7cfb847df2634d49420765145b86a1466e62",
-        "0x468d97669a555525dd2e19c2150dff3b9a21d35bd99b0dd94ebb31ed119e5716",
-        "0xb9c798754b4bf229d38109f1bcc6b92514d341e501cc7f114f67dbb3ef95735e",
-        "0x6c7899d4ab704953e17bb12024ba476697baa2bcead407c613f9ac650eaaa6fe",
-        "0x699d0500dd375438b74b5fd9be8f08a315a908a772c25878b0c14078dbd5d2db",
-        "0x34f8870023e856b119a27e4d6dc7336b6402e0c1a6faddf7d5100a0f4e5fcccb",
-        "0xb33ff77e8c0f28d7481e9f3a00da2fcd556ba06fb184755c0693117ed278caf1",
-        "0x63c2abfcf69b5c9abb3b8b5fc5e8b730ae022dac7a0dd7b7f1c77b251e65368e",
-        "0x4b0fb538eea20ae26ab57c3e663e80bf16433b36efb6aa99e5b926eb71aa8d1d",
-        "0x0d0ffdfccafe1d55e45ea771b1bbbc1c007a6fd1accb77a04210ff4b3684a640",
-        "0x7065b854472f3881db434f8b85625123d6c1c873bdcc4489c404281380167086",
-        "0xf0a57be81c1f31cf5fe5660dd881faf624fbec9834c88efcb543ca8d3da13b57",
-        "0x91e4be114cfd284f25ad759c295221f0ed4312312da50f166dea10aa257864f7",
-        "0x9b9ca5cc1e1e2628ca7e83d11e279b813f9669cd1309d95075d02695f80cb78d",
-        "0xe70d5289a2c4563924c3f0fa876276670fddeb5756d6ba85c21aa1976227c813",
-        "0x5ceacb692404161f541a4298dd7ba6302bb0beb53b3ff82828feb25fdf49de87",
-        "0x02168c07ff9202cdbd2db27236dae7181d6f7dbb350c6e2815771272b56865a4",
-        "0x2d77533b2136277733b8a00b710a465ac3b479f7561bbdc2f8c2ceb17b619981",
-        "0x17373e5144dbd4cb7bf83a24f36db93ea70ad70fbd71a93f84ca0c583fd7d61a",
-        "0x005a49ddce07103a1edf0c8d43e9694ae3cb85d2efd81af35d18664d45acc61c",
-        "0x56ee67ecae698fed993dafd84cf31bf0ae9b22c428464a6a416a21ea7985e3e9",
-        "0x602c41f64c091ad69cf353593803cf3725648d5b35322a8e629876a524f8c909",
-        "0xce8fdd047b179913c7c15d40f2aaf4f9caf80c95d8191207200d81809552ea66",
-        "0xdbfd45a9c7d152cb57970c71be048c308106415bb7ab9fd3526cd306bc1bc362",
-        "0x054804aa50bb28ffdb23e72e23f5aeb9b2e1fa9b33bd1233d1156ef48e4434e5",
-        "0x43441297948ab6887343a680c92080597d8f56a66a5aaec8591e386c0ed2350f",
-        "0xf9f7e351d076997b69bc5ed9fa3303757952346860a68ffc68b7f51defc71933",
-        "0x8155813b17f87da82c0150e007e6cbfa5fd8e709c171564b245ab2e3dd5812e9",
-        "0x929139aac94ad305cc5716b51acea44d466e9d2242ad7237588e3fe0c80545bd",
-        "0xb2bf862c2b8ca22229327e09700e139fa649d5b85d3f377bf54b26db60f0f9b1",
-        "0xc8c0fa2e6edb8583866054ee6f0322b5ee51772c8823c5a8812da69f2074ab98",
-        "0xf95f6a0ebb5dba156e19954b7b4d4dcdd1b35af6635374e39387cd18c0daec29",
-        "0x433cc51212eed05d07b6d800b7bcbc44edaa3bae3dcf3d0f27ef79027cc2a76f",
-        "0xd7ff8effbccd9ebf388c5eb18d92b4db6238106558a55616172fad354d74aab5",
-        "0x1e7d04e21858f632ea878370f8cf86941d56d958b647dffaebaf6b8b158b602a",
-        "0xdfac89242bc1954dea406a8110aa130f3de8f921fee8019e36908d8fcbaf16bc",
-        "0xea5608031415f3d57ce24962ba79f08596a52ed76a401bbc33a92545070e2b26",
-        "0x9117d5169571736868cbc69908e9ad4b06b4c46aaf784493a3dae35a5b733ee5",
-        "0xea9e51f0c62b3356696444224edc9c9dfe3cca008fbcc471e2d26f8b64bbfdad",
-        "0x6cb0911cc80e568d36cb43b4ce82ed93c29febef8dca579993397dc47cb17eb0",
-        "0x0028e9fb26f65196dedb5670e6a1631b9b2b0ecbbdd0ca0335bec80461d218d6",
-        "0x61bb3a27523e82317cfd17e9bc2c1fa092971bd00cdabc04c177499870608698",
-        "0x13c4a548993a6caeb646fd495fff389e2f9371e0e2f09870d4f5947938862122",
-        "0x0704a7225ff7bba39b614097931b6e21c5a29d9dced9b073cc05fa3584290639",
-        "0xe577934e92b367f12bd955f0931d2d95b45727e7f2ea03ca1cce60bb543a7bce",
-        "0x10790029a5bbeb25fa8bcca69779f89be46b9cde53588033ebe0e476d4355eb5",
-        "0x88bbe813f0ddf83d8cc27c5abdae54f86938ec32fefc7af838d678b72105b657",
-        "0xf38d6950d835892aa0c7ff342bdf2f8a51339a0bdacd4240934ef309097ec382",
-        "0x14a7c5911f356d399bd37442155ced8097ca35201d3c44b072e03d4a194d3a33",
-        "0x73893a4ba1c3c90ff8b8fde6ee338b7bff145642c17ce36fe0a1c6469a32bad3",
-        "0xcea08b85f6767966368b6ae2d1f253d6a2a25f7cc0035f2fdd46dc56f5d71076",
-        "0x0a3ecd7b819c913aed703485660a80ea959db616eb92b2317c28c4a64df607b8",
-        "0x01cd1e11db9966714dc9fd422df78dd8c59a67262026924e52a1db86dd9f09bb",
-        "0x45c0001142ac3c3a3cdca0ce566e3c55e571133237981cabd59f4280e9d7d6f2",
-        "0x22e8eab34c30c123894a1af96f1b736a2f077f4b4a1edc244cad395e0781aaef",
-        "0x0d95defd66b6ea6133482a4a535b13689c581959e5c1a679e791a564970c1d53",
-        "0xbdb5b53a90293448af75483723a7896525044e795dc215c02276ecce9b421f7c",
-        "0xe4a8527762c755a6f5701c8cbfe3ee7b0488087b0bfeb762d3117f06b5a38437",
-        "0x96fc2dc45610a95cc098004f4efd0ffcdd6c5d1b0a302935f8bfab17be512bca",
-        "0x21d04426f7115def82aed8ab06c4d6ba03ab2587f704ed8222e83803d043926d",
-        "0x8922391880f2458f0c994b3ed794ab0d4fc92176c8abcd23e597ff384ebd5909",
-        "0xec42b6735ea1457d556f1459e044a1da23dcf223ceb715e97de38fb692f637c6",
-        "0x338513c044b54be4dce584e7218abfc97206e36fa42b3a6c5a3e1503646b7f79",
-        "0x3ac34908a968e15bce6b68b88634b6114a8176eab72a39aed9314f0544ac4896",
-        "0xeece2a9d276c45c976d4ff452408da46d8ffaa99268d13e120ab461cc902e17c"
-      ]
-    }
-  },
   "guardian": "0xB4d3e2346E1312CdB4fa3EB9c8ebE3F6Dd0aB3B7",
   "initialMandate": [
     1,
-    1798471282,
+    1798719256,
     20000000000000000000,
     100000000000000000000,
     2000000000000000000,
@@ -172,11 +73,11 @@
   ],
   "keeper": "0x1134569890B9682cF870440c06A8615f0547f46c",
   "libraries": {
-    "src/libraries/MandateRules.sol:MandateRules": "0xdBa69AC502969392F7A0575487283D51A6E503E8",
-    "src/libraries/TradeGates.sol:TradeGates": "0x411759B377F12A93490727F78B00Fc3c6ba79D30",
-    "src/libraries/VaultAdmin.sol:VaultAdmin": "0xB3Df9435fB53F1fD3D3343db2c4b9b8c4A6f7168",
-    "src/libraries/VaultLedger.sol:VaultLedger": "0x87d8085Adf730Cf8129689521B3ffC3A2668B0cb",
-    "src/libraries/VaultPricing.sol:VaultPricing": "0xBc50436A2cb17d111cdF8811Bc2D2BD5226622A7"
+    "src/libraries/MandateRules.sol:MandateRules": "0x9F42211544c1B91cbcBbBf1fecEE8c8e5CE86711",
+    "src/libraries/TradeGates.sol:TradeGates": "0x6F45fa61116871B854270705d389C9B9954AECb5",
+    "src/libraries/VaultAdmin.sol:VaultAdmin": "0xc17Ea28bB1a2258f645d5AD92161A492C6fe0F06",
+    "src/libraries/VaultLedger.sol:VaultLedger": "0xFA4a40528b0fc63B3863bE1606eBcA4c3f83A39f",
+    "src/libraries/VaultPricing.sol:VaultPricing": "0x604058c3b717143A0D130EFAc84B6C7f0483A58D"
   },
   "listing": "listed",
   "loosenDelayS": 3600,
@@ -186,103 +87,90 @@
     "0xff2b7E501C870980Bf5641B4a70D0F9fb0f6f6ab": "listed"
   },
   "preflight": {
-    "balanceWei": "100000000000000000",
+    "balanceWei": "111899002805236096",
     "blockTimeS": 2.0,
     "blocksSampled": 100,
     "chainId": 133,
     "deployer": "0x9b6b4259012307F85c9b692488c02B2c6765ea0f",
-    "estimateWei": "63037264031518632",
-    "sampledTo": 36346261
+    "estimateWei": "55970990027985496",
+    "sampledTo": 36470268
   },
   "sources": {
     "links": {
-      "src/DecisionBook.sol:DecisionBook": "https://testnet-explorer.hskchain.net/address/0x7d0a905327634f0e48b88bf44518f9c5fff61684?tab=contract",
-      "src/MandateVault.sol:MandateVault": "https://repo.sourcify.dev/133/0x58767cdfc12aa4b289f2cb330b35960058db58fa",
-      "src/ReferenceFeed.sol:ReferenceFeed": "https://testnet-explorer.hskchain.net/address/0xf08ce1b29ac6fe7bcac993738c19484fa66e5592?tab=contract",
-      "src/libraries/MandateRules.sol:MandateRules": "https://repo.sourcify.dev/133/0xdBa69AC502969392F7A0575487283D51A6E503E8",
-      "src/libraries/TradeGates.sol:TradeGates": "https://repo.sourcify.dev/133/0x411759B377F12A93490727F78B00Fc3c6ba79D30",
-      "src/libraries/VaultAdmin.sol:VaultAdmin": "https://repo.sourcify.dev/133/0xB3Df9435fB53F1fD3D3343db2c4b9b8c4A6f7168",
-      "src/libraries/VaultLedger.sol:VaultLedger": "https://repo.sourcify.dev/133/0x87d8085Adf730Cf8129689521B3ffC3A2668B0cb",
-      "src/libraries/VaultPricing.sol:VaultPricing": "https://repo.sourcify.dev/133/0xBc50436A2cb17d111cdF8811Bc2D2BD5226622A7"
+      "src/DecisionBook.sol:DecisionBook": "https://testnet-explorer.hskchain.net/address/0x5bf91f17a58b077bb061dab67547664a19921912?tab=contract",
+      "src/ReferenceFeed.sol:ReferenceFeed": "https://testnet-explorer.hskchain.net/address/0x5defdd862f1fd097cd71d21b9f03ae6f7051da7b?tab=contract"
     },
-    "state": "verified"
+    "state": "verifying"
   },
   "transactions": [
     {
-      "block": 36346319,
+      "block": 36470306,
       "contract": "MandateRules",
       "function": null,
-      "hash": "0xeb2c02dbff1cc4464601b1fa19b09e006c5984671f32dc0502c61958928b77ed",
+      "hash": "0xb68e6a95b88e6070d9991976cdbef15763adf9df19deed1da64d0fc9876f6722",
       "kind": "CREATE2"
     },
     {
-      "block": 36346321,
+      "block": 36470307,
       "contract": "VaultPricing",
       "function": null,
-      "hash": "0x86cde84ced80037e07f2aee985adfd0b88acfd627a636cd9f4064767bb21acc8",
+      "hash": "0x7af64478ab95399e330d232eb8f2c9245f07e5c3497cb7fa2324aeb8aae32b5a",
       "kind": "CREATE2"
     },
     {
-      "block": 36346323,
+      "block": 36470308,
       "contract": "TradeGates",
       "function": null,
-      "hash": "0xcfcd2618b81cb7fac2a2a33055ad391391e794b4ed5ae7ce872a1989033464d5",
+      "hash": "0xe3dd10ee6f9db39d8fd5f757c7e975d3f0b75155e91a979bd6898c9ddaf027ba",
       "kind": "CREATE2"
     },
     {
-      "block": 36346325,
+      "block": 36470309,
       "contract": "VaultLedger",
       "function": null,
-      "hash": "0xf521f8689a973bf44d89e534ca29e92856e15b44c4ae3a095aa85c6b11b33b2a",
+      "hash": "0x9b54711d73e075de4187dbe4c2416ecb22af44e4086daa0b18538cc04fb342c7",
       "kind": "CREATE2"
     },
     {
-      "block": 36346327,
+      "block": 36470310,
       "contract": "VaultAdmin",
       "function": null,
-      "hash": "0x7061235c8bbfd92749a183d55018c20ea14b4da0d4fca6c76c3965c2d2ec4248",
+      "hash": "0x25db71fd58ea5e15ba69164e5a0e76d13b5dbe25662dbd7ca5badd837ed706bb",
       "kind": "CREATE2"
     },
     {
-      "block": 36346329,
+      "block": 36470311,
       "contract": "ReferenceFeed",
       "function": null,
-      "hash": "0x7e6417473e11cc93bccb276a2ed4dd53ae1965f8b2b566b3cd9125f2acfaa8cf",
+      "hash": "0x1a3e8b17d17f5e6bd81791863f69916168dee8c72f1ee3230e4f134abb07dce4",
       "kind": "CREATE"
     },
     {
-      "block": 36346331,
+      "block": 36470312,
       "contract": "DecisionBook",
       "function": null,
-      "hash": "0xa9291794509fcce030a1f04e0a76c6e1b610b9ae54b54f6a537e04afa48f8339",
+      "hash": "0xb2ea7768aaca042d8a858d80c3298d4bb3e8e60e8c4e9e182df4ee6ac1a1ee43",
       "kind": "CREATE"
     },
     {
-      "block": 36346332,
+      "block": 36470314,
       "contract": "MandateVault",
       "function": null,
-      "hash": "0x5989ccae4a70a96e68f958cb85244d3f9b46883498e84dde62f979fc14b431a9",
+      "hash": "0x0b63adf75101979b49f4eba03263054bdf800144b3e26a3ca1abf28b231f7ce0",
       "kind": "CREATE"
     },
     {
-      "block": 36346333,
+      "block": 36470316,
       "contract": "DecisionBook",
       "function": "bindVault(address)",
-      "hash": "0x0e504facbc67b99e21918a45cf969a62834f0da12e092ad53278be3f733db63c",
+      "hash": "0x736608b42e247e707acf81208583ebb3e9e2e56214a2cdc7f6ea40bc00992f82",
       "kind": "CALL"
     },
     {
-      "block": 36346334,
-      "contract": null,
-      "function": "increaseObservationCardinalityNext(uint16)",
-      "hash": "0xd0f65db2b8dcf01622a16a4ce9871b426d0a70b6defce512e62fb07ee1d67665",
-      "kind": "CALL"
-    },
-    {
-      "block": 36346335,
+      "block": 36470318,
       "contract": "ReferenceFeed",
       "function": "configure(address,(bool,uint24,uint24,uint32,uint32),int24)",
-      "hash": "0x624e7b039998a5e1148422b5e5a0c637969e1257227cd41f9b2192f1eb4d7ff7",
+      "hash": "0xa06034c13ed546b1405598a6c9fa222d5aa6d2735b7d1834b5ddc915f452c591",
       "kind": "CALL"
     }
   ]
