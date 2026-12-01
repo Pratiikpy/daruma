@@ -100,8 +100,8 @@ def main(argv: list[str] | None = None) -> int:
             (agent,) = call_view(rpc, vault, "agent", (), ("address",), (), "latest")
             print(f"agent {agent}")
         elif a.step == "fund":
-            pool = next(iter(m.data["pools"]))
-            forge(st, ["script", "script/Owner.s.sol", "--sig", "fund(address,address,uint256)", vault, pool,
+            # the script buys through whichever WHSK/USDT pool quotes the most now (F9b)
+            forge(st, ["script", "script/Owner.s.sol", "--sig", "fund(address,uint256)", vault,
                        str(int(Decimal(a.hsk) * WEI)), "--broadcast", "--slow"])  # fmt: skip
             (nav,) = call_view(rpc, vault, "nav", (), ("uint256",), (), "latest")
             print(f"the vault holds {nav} in USDT units")

@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from daruma_core.chain.quote import quote_exact_input
 from daruma_core.chain.reader import Rpc, call_view
 from daruma_core.deploy.owner import main as owner
 from daruma_core.deploy.tool import Manifest
@@ -17,6 +18,7 @@ from test_deploy import TESTNET_BLOCK, TESTNET_RPC, _cli_args, _fresh_key, _warp
 
 PORT = 18_626
 USDT = "0x98B6173A8B7DFc52ce8bc88f1184a918A1CCaa4F"
+WHSK = "0xCA8aAceEC5Db1e91B9Ed3a344bA026c4a2B3ebF6"
 
 
 @pytest.fixture(scope="module")
@@ -54,9 +56,14 @@ def test_the_owner_appoints_the_agent_funds_the_vault_and_pays_an_operators_gas(
     assert str(got).lower() == agent.lower()
     (budget,) = call_view(chain, vault, "agentBudgetQuote", (), ("uint128",), (), "latest")
     assert int(budget) == 100 * 10**18, "testnet USDT has 18 decimals"
+    # F9b: the funding swap goes through whichever WHSK/USDT pool quotes the most, quoted here on our own first
+    quotes = {
+        fee: quote_exact_input(chain, 133, WHSK, USDT, fee, 10**16, 1, "latest") for fee in (100, 500, 3000, 10_000)
+    }
+    best = max(q.amount_out for q in quotes.values() if q.ok)
     assert owner([*base, "fund", "0.01"]) == 0
     (held,) = call_view(chain, USDT, "balanceOf", ("address",), ("uint256",), (vault,), "latest")
-    assert int(held) > 0, "the vault holds the USDT bought with the owner's HSK"
+    assert int(held) >= best * 9_900 // 10_000, (int(held), {f: q.amount_out for f, q in quotes.items()})
     (nav,) = call_view(chain, vault, "nav", (), ("uint256",), (), "latest")
     assert int(nav) == int(held)
     keeper = ACCOUNTS["stranger"]

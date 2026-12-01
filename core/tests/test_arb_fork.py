@@ -90,6 +90,17 @@ def _usdt(rpc: Rpc, who: str) -> int:
     return int(b)
 
 
+def _to_now(f: Fork) -> None:
+    """Bring the fork's clock to the wall clock, which the spine rules on. Blocks mined faster than one a second run
+    the chain's clock ahead of the wall's, and a timestamp below the head's is refused (seen in a full claims run,
+    2026-12-01): then the wall clock is let catch up, a few seconds at most, so the two agree again."""
+    head = int(f.rpc.request("eth_getBlockByNumber", ["latest", False])["timestamp"], 16)
+    while time.time() < head + 1:
+        time.sleep(0.2)
+    f.rpc.request("evm_setNextBlockTimestamp", [hex(int(time.time()))])
+    f.rpc.request("evm_mine", [])
+
+
 @pytest.mark.fork
 def test_one_arbitrage_runs_the_whole_path_on_a_mainnet_fork(fork: Fork, tmp_path: Path) -> None:
     f = fork
@@ -142,8 +153,7 @@ def test_one_arbitrage_runs_the_whole_path_on_a_mainnet_fork(fork: Fork, tmp_pat
         vault_before = _usdt(f.rpc, f.vault)
 
         # the fork's clock sits at its pinned block; the spine rules on the wall clock, so bring the chain to now
-        f.rpc.request("evm_setNextBlockTimestamp", [hex(int(time.time()))])
-        f.rpc.request("evm_mine", [])
+        _to_now(f)
         # one spine cycle: the arbitrage is planned, ruled, recorded, approved, sent and read back
         assert spine(run) == 0
         entries = [json.loads(line) for fl in sorted(record.glob("*.jsonl")) for line in fl.read_text().splitlines()]
@@ -171,8 +181,7 @@ def test_one_arbitrage_runs_the_whole_path_on_a_mainnet_fork(fork: Fork, tmp_pat
 
         # a pass that breaks never takes the cycle down with it: a gap again, and the agent's engine unreachable
         _open_gap(f)
-        f.rpc.request("evm_setNextBlockTimestamp", [hex(int(time.time()))])
-        f.rpc.request("evm_mine", [])
+        _to_now(f)
         at = run.index("--gateway") + 1
         assert spine([*run[:at], f"http://127.0.0.1:{_free_port()}", *run[at + 1 :]]) == 1
         approvals = [

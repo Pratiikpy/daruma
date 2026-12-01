@@ -2,8 +2,7 @@
 pragma solidity 0.8.28;
 
 import {MandateVault} from "../src/MandateVault.sol";
-import {ISwapRouter02} from "../src/interfaces/IHskSwap.sol";
-import {IPoolOracle} from "../src/interfaces/IPoolOracle.sol";
+import {ISwapRouter02, IV3Factory} from "../src/interfaces/IHskSwap.sol";
 import {Networks} from "./Deploy.s.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {console} from "forge-std/Script.sol";
@@ -33,9 +32,9 @@ interface IQuoter {
 ///         the app with their own wallet; this script takes the same steps for an operator.
 ///
 ///         `appoint(vault, agent, days, budget)` queues the agent (a loosening: it waits the vault's delay);
-///         `applyAgent(vault)` applies it once the delay has passed; `fund(vault, pool, hskIn)` wraps `hskIn` of the
-///         native token, buys USDT with it through the listed pool at 99% of QuoterV2's quote, and deposits exactly
-///         what it bought; `gas(to, amount)` sends the native token for an operator key's fees.
+///         `applyAgent(vault)` applies it once the delay has passed; `fund(vault, hskIn)` wraps `hskIn` of the
+///         native token, buys USDT with it through the WHSK/USDT pool that quotes the most, at 99% of QuoterV2's quote,
+///         and deposits exactly what it bought; `gas(to, amount)` sends the native token for an operator key's fees.
 contract Owner is Networks {
     uint256 internal constant MIN_OUT_BPS = 9900;
 
@@ -64,34 +63,48 @@ contract Owner is Networks {
         console.log("agent", vault.agent());
     }
 
-    function fund(MandateVault vault, address pool, uint256 hskIn) external {
+    /// @notice Wrap `hskIn` and buy USDT with it through whichever of HSKSwap's WHSK/USDT pools quotes the most for
+    ///         it now, at 99% of that quote, then deposit exactly what was bought. The owner's funding swap is not the
+    ///         vault's trade, so any pool the factory created may serve it; the vault's own listed pool can be too
+    ///         thin (on testnet on 2026-12-01 it held 79.7 USDT, the 0.30% pool 26,390).
+    function fund(MandateVault vault, uint256 hskIn) external {
         Net memory n = net();
-        address asset;
-        for (uint256 i = 0; i < n.pools.length; i++) {
-            if (n.pools[i].pool == pool) asset = n.pools[i].asset;
-        }
-        require(asset != address(0), "Owner: the pool is not in this network's table");
         require(keccak256(bytes(n.pools[0].assetSymbol)) == keccak256("WHSK"), "Owner: funds come from wrapped HSK");
-        require(asset == n.pools[0].asset, "Owner: fund through a WHSK pool");
-        address q = quoter();
-        uint24 fee = IPoolOracle(pool).fee();
-        (uint256 quoted,,,) =
-            IQuoter(q).quoteExactInputSingle(IQuoter.QuoteExactInputSingleParams(asset, n.usdt, hskIn, fee, 0));
+        address whsk = n.pools[0].asset;
+        (uint24 fee, uint256 quoted) = bestPool(n, whsk, hskIn);
         address me = startBroadcast();
         require(vault.owner() == me, "Owner: the signer does not own this vault");
         uint256 before = IERC20(n.usdt).balanceOf(me);
-        IWrappedNative(asset).deposit{value: hskIn}();
+        IWrappedNative(whsk).deposit{value: hskIn}();
         // exactly this swap's amount: HSKSwap's router lets any caller `pull` what a holder has approved to it
-        IERC20(asset).approve(n.router, hskIn);
+        IERC20(whsk).approve(n.router, hskIn);
         ISwapRouter02(n.router)
             .exactInputSingle(
-                ISwapRouter02.ExactInputSingleParams(asset, n.usdt, fee, me, hskIn, quoted * MIN_OUT_BPS / 10_000, 0)
+                ISwapRouter02.ExactInputSingleParams(whsk, n.usdt, fee, me, hskIn, quoted * MIN_OUT_BPS / 10_000, 0)
             );
         uint256 bought = IERC20(n.usdt).balanceOf(me) - before;
         IERC20(n.usdt).approve(address(vault), bought);
         vault.deposit(n.usdt, bought);
         vm.stopBroadcast();
+        console.log("through the pool with fee", fee);
         console.log("deposited", bought);
+    }
+
+    /// @dev HSKSwap's fee tiers, each asked of the factory and quoted by QuoterV2; a tier with no pool, or one whose
+    ///      quote reverts (no liquidity), is skipped.
+    function bestPool(Net memory n, address whsk, uint256 hskIn) internal returns (uint24 fee, uint256 quoted) {
+        uint24[4] memory fees = [uint24(100), 500, 3000, 10_000];
+        address q = quoter();
+        for (uint256 i = 0; i < fees.length; i++) {
+            if (IV3Factory(n.factory).getPool(whsk, n.usdt, fees[i]) == address(0)) continue;
+            try IQuoter(q)
+                .quoteExactInputSingle(IQuoter.QuoteExactInputSingleParams(whsk, n.usdt, hskIn, fees[i], 0)) returns (
+                uint256 out, uint160, uint32, uint256
+            ) {
+                if (out > quoted) (fee, quoted) = (fees[i], out);
+            } catch {}
+        }
+        require(quoted > 0, "Owner: no WHSK/USDT pool quotes this amount");
     }
 
     function gas(address to, uint256 amount) external {
