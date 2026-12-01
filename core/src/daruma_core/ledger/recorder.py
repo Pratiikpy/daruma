@@ -174,6 +174,11 @@ class Recorder:
              "amountOut": amount_out, "verdict": verdict, "sources": sources, "gatewaySeq": gateway_seq},
         )  # fmt: skip
 
+    def markout(self, b: dict[str, Any]) -> Entry:
+        """A fill's markouts (E3a, ``analysis/markout.py``): the fill they mark must be in the record, as that fill."""
+        self._expect(int(b["fill"]), "fill", "intentId", b["intentId"])
+        return self.ledger.append("markout", b)
+
     def settlement(self, *, decision_id: int, outcome: dict[str, Any], tx_hash: str) -> Entry:
         """A decision settled on chain at its horizon, as the book's ``Settled`` event states it."""
         if _TX.fullmatch(tx_hash) is None:

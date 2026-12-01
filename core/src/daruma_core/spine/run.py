@@ -16,19 +16,22 @@ from __future__ import annotations
 import json
 import secrets
 import time
-from dataclasses import asdict, dataclass, field
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from eth_abi.abi import decode
 from eth_hash.auto import keccak
 
+from daruma_core.analysis.markout import Fill, Mark, body, mark_after_the_fact, mark_as_due
 from daruma_core.chain.reader import Rpc, call_view, mean_tick, read_anchors, read_vault
 from daruma_core.chain.safety import SafetyError, certificate
 from daruma_core.chain.safety import fetch as fetch_safety
 from daruma_core.chain.vault import Trade
 from daruma_core.costs import fee_ceiling_wei
-from daruma_core.keeper.runner import GatewayClient, GatewayError, Keeper
+from daruma_core.keeper.duties import Target
+from daruma_core.keeper.runner import GatewayClient, GatewayError, Keeper, WorldTargets
 from daruma_core.kernel.approval import Approval, Signer, TradePlan, approve, approve_swap, derive_trade
 from daruma_core.kernel.kernel import facts_hash, rule
 from daruma_core.kernel.types import Facts, Policy, Proposal, SimulationStage
@@ -36,6 +39,7 @@ from daruma_core.ledger.anchors import anchor_terms, next_range
 from daruma_core.ledger.bridge import Bridge
 from daruma_core.ledger.chain import Ledger, verify_directory
 from daruma_core.ledger.recorder import Recorder
+from daruma_core.reference.testnet import TESTNET_CHAIN_ID
 from daruma_core.spine.facts import Proposer, build
 
 NOTE = "(address,bool,int24,uint16,uint32,bool)"
@@ -49,6 +53,7 @@ WAIT_S = 900
 # a refusal the gateway says will pass is tried again after this long: past a restarted gateway's 15 s key lease
 RETRY_S = 16
 SETTLED = "Settled(uint256,bool,int24,bool,int24,bool,bool,uint32,address)"
+TRADED = "Traded(uint256,address,bool,uint256,uint256,int24,uint256,uint256)"
 
 
 class SpineError(RuntimeError):
@@ -81,6 +86,9 @@ class State:
     intents: dict[str, str] = field(default_factory=dict)
     swap_tx: str | None = None
     settle_tx: str | None = None
+    asset_is_token0: bool | None = None
+    marks: list[dict[str, Any]] = field(default_factory=list)
+    """Mainnet's markouts, sampled live as they fell due after the swap (E3a); recorded at the close."""
 
 
 @dataclass
@@ -306,6 +314,12 @@ class Spine:
                          s.ruling_id or "")  # fmt: skip
         a = approve_swap(plan, s.decision_id, r, f, self.approval_key)
         s.swap_tx = self.send(a, ruling_seq, "swap", s)
+        s.asset_is_token0 = f.pool.config.asset_is_token0
+        if self.chain_id != TESTNET_CHAIN_ID and not s.marks:
+            # the world keeps no history: the offsets are sampled now, as they fall due (E3a)
+            self.save(s)
+            fill, fill_time, _block = self._traded(s.swap_tx)
+            s.marks = [asdict(m) for m in mark_as_due(self.rpc, fill, fill_time, self._tick_at(), s.asset_is_token0)]
         s.step = "settle"
 
     def step_settle(self, s: State) -> None:
@@ -341,9 +355,61 @@ class Spine:
         self.recorder.settlement(decision_id=decision_id, outcome=outcome, tx_hash=log["transactionHash"])
         return str(log["transactionHash"])
 
+    # ------------------------------------------------------------------------------------------------ markouts
+    def _tick_at(self) -> Callable[[str, int], Target]:
+        """The vault's own reference for the plan's pool at (block, unix seconds): what a fill is marked against."""
+        targets = self.keeper.target_for if isinstance(self.keeper.target_for, WorldTargets) else WorldTargets()
+        head = self.rpc.request("eth_getBlockByNumber", ["latest", False])
+        vf, cfg, _b, _r = read_vault(self.rpc, self.vault, self.plan.pool, self.chain_id, head["hash"])
+        recorder = self.recorder
+
+        def tick_at(block_hash: str, ts: int) -> Target:
+            return targets.tick_for(self.rpc, recorder, block_hash, ts * 1000, self.chain_id, self.plan.pool,
+                                    cfg.asset, vf.quote_token)  # fmt: skip
+
+        return tick_at
+
+    def _traded(self, tx: str, seq: int = -1, intent_id: str = "") -> tuple[Fill, int, int]:
+        """The swap's fill as the vault's ``Traded`` event states it, with its block's time and number."""
+        receipt = self.rpc.request("eth_getTransactionReceipt", [tx])
+        topic = "0x" + keccak(TRADED.encode()).hex()
+        log = next(lg for lg in receipt["logs"] if lg["topics"][0].lower() == topic and
+                   lg["address"].lower() == self.vault.lower())  # fmt: skip
+        buy, amount_in, amount_out, *_ = decode(["bool", "uint256", "uint256", "int24", "uint256", "uint256"],
+                                                bytes.fromhex(log["data"][2:]))  # fmt: skip
+        block = self.rpc.request("eth_getBlockByHash", [receipt["blockHash"], False])
+        fill = Fill(seq, intent_id, bool(buy), int(amount_in), int(amount_out), str(receipt["blockHash"]))
+        return fill, int(block["timestamp"], 16), int(block["number"], 16)
+
+    def record_markouts(self, s: State) -> None:
+        """The swap's fill marked at 1, 5, 30 and 300 s and at the decision's horizon, once, into the record (E3a)."""
+        if s.swap_tx is None or s.decision_id is None or s.note is None or s.asset_is_token0 is None:
+            return
+        entries = [self.ledger.entry(i) for i in range(self.ledger.count())]
+        fill_entry = next((e for e in entries if e.kind == "fill" and e.body.get("kind") == "swap"
+                           and str(e.body.get("txHash", "")).lower() == s.swap_tx.lower()), None)  # fmt: skip
+        if fill_entry is None:
+            raise SpineError(f"the swap {s.swap_tx} has no fill in the record to mark")
+        if any(e.kind == "markout" and int(e.body["fill"]) == fill_entry.seq for e in entries):
+            return
+        fill, fill_time, fill_block = self._traded(s.swap_tx, fill_entry.seq, str(fill_entry.body["intentId"]))
+        (d,) = call_view(self.rpc, self.book, "decision", ("uint256",), (DECISION,), (s.decision_id,), "latest")
+        horizon_after = int(d[3]) + int(s.note["horizon"]) - fill_time
+        tick_at = self._tick_at()
+        if self.chain_id == TESTNET_CHAIN_ID:
+            marks = mark_after_the_fact(self.rpc, self.chain_id, fill, fill_block, fill_time, tick_at,
+                                        s.asset_is_token0, horizon_after)  # fmt: skip
+            label = "testnet: the pool's own hour average, not a world price"
+        else:
+            (h,) = mark_as_due(self.rpc, fill, fill_time, tick_at, s.asset_is_token0, offsets=(horizon_after,))
+            marks = [Mark(**m) for m in s.marks] + [replace(h, label="horizon")]
+            label = "the world: venues fused"
+        self.recorder.markout(body(fill, marks, s.asset_is_token0, label))
+
     def step_close(self, s: State) -> None:
         bridge = Bridge(self.ledger, self.chain_id)
         bridge.carry(self.agent_gateway.events(bridge.last_seq))
+        self.record_markouts(s)
         head = int(self.rpc.request("eth_blockNumber", []), 16)
         anchored = read_anchors(self.rpc, self.book, self.book_block, head)
         rng = next_range([self.ledger.entry(i) for i in range(self.ledger.count())], anchored)

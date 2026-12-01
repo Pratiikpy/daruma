@@ -178,13 +178,19 @@ class WorldTargets:
 
     def __call__(self, rpc: Rpc, recorder: Recorder, block: Block, now_ms: int, chain_id: int, pool: KeeperPool,
                  quote: str) -> Target:  # fmt: skip
+        return self.tick_for(rpc, recorder, block, now_ms, chain_id, pool.pool, pool.asset, quote)
+
+    def tick_for(self, rpc: Rpc, recorder: Recorder, block: Block, now_ms: int, chain_id: int, pool: str, asset: str,
+                 quote: str) -> Target:  # fmt: skip
+        """The target for one pool by its address and asset: what the keeper follows, and what a fill is marked
+        against (E3a)."""
         if chain_id == testnet.TESTNET_CHAIN_ID:
-            t = testnet.testnet_reference(rpc, pool.pool, block)
+            t = testnet.testnet_reference(rpc, pool, block)
             return Target(t.tick, "testnet" if t.tick is not None else "down", f"{t.label}: {t.why}")
-        key = f"{pool.pool.lower()}:{pool.asset.lower()}:{quote.lower()}"
+        key = f"{pool.lower()}:{asset.lower()}:{quote.lower()}"
         wp = self.pools.get(key)
         if wp is None:
-            wp = world_pool(rpc, pool.pool, pool.asset, quote, block)
+            wp = world_pool(rpc, pool, asset, quote, block)
             if wp.asset is not None and wp.form is not None:  # only an identified pool is kept: a failed read retries
                 self.pools[key] = wp
         if wp.asset is None or wp.form is None:
@@ -192,7 +198,7 @@ class WorldTargets:
         books, failed = venues.read_all(asset=wp.asset)
         ref = fuse(books, now_ms, Decimal(20), "BUY")
         apro = self._apro(rpc, block, now_ms // 1000, ref.mid, wp.asset)
-        tokens = {"pool": pool.pool, "asset": pool.asset, "quote": quote}
+        tokens = {"pool": pool, "asset": asset, "quote": quote}
         snap, ref, h = snapshot.take(books, failed, apro, now_ms, Decimal(20), "BUY", wp.form, asset=wp.asset,
                                      tokens=tokens)  # fmt: skip
         recorder.reference(snap, h)

@@ -57,6 +57,7 @@ const KINDS = new Set([
   "arbFacts",
   "arbRuling",
   "arbResult",
+  "markout",
 ]);
 
 /**
