@@ -32,6 +32,32 @@ const LONGEST_WAIT_S = 300;
 const pausedUntil = new Map<string, number>();
 
 /**
+ * The steady pace for a remote RPC (F13). Testnet's public RPC answers one request at a time at up to 8 a second but bans
+ * an address after a burst of parallel calls (HSK_FACTS, 2026-12-01), and a cold server used to send 360 to 420 reads in
+ * its first minute. The server's steady load is about 1.4 a second, so it takes 2 with bursts of 4; with the gateway's 4
+ * and the core's 3 that keeps a host running all three near the measured 8. A read that would wait longer than
+ * `LONGEST_QUEUE_MS` for its turn fails as busy instead, so a page never hangs on the queue. A node on this machine (a
+ * fork, a test chain) is not paced.
+ */
+export const APP_PACE = Object.freeze({ perSecond: 2, burst: 4 });
+const LONGEST_QUEUE_MS = 8_000;
+const paces = new Map<string, { tokens: number; at: number }>();
+
+function local(origin: string): boolean {
+  return /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(origin);
+}
+
+/** Take a turn at `origin`'s pace: how long to wait before sending, or `null` when the queue is too long to join. */
+function turn(origin: string, now: number): number | null {
+  const p = paces.get(origin) ?? { tokens: APP_PACE.burst, at: now };
+  const tokens = Math.min(APP_PACE.burst, p.tokens + ((now - p.at) / 1000) * APP_PACE.perSecond);
+  const wait = tokens >= 1 ? 0 : ((1 - tokens) / APP_PACE.perSecond) * 1000;
+  if (wait > LONGEST_QUEUE_MS) return null;
+  paces.set(origin, { tokens: tokens - 1, at: now });
+  return wait;
+}
+
+/**
  * The server's reads, one gate per RPC (Z7b). A 429 pauses every read to that RPC for as long as it asks; while paused,
  * a read fails at once with `RpcBusyError` and nothing is sent, so the server never adds to a limit it has hit. The
  * screens then show their last good reading with its age and say when the next read will be tried.
@@ -41,6 +67,11 @@ export const pacedFetch: typeof fetch = async (input, init) => {
   const key = new globalThis.URL(url).origin;
   const until = pausedUntil.get(key) ?? 0;
   if (Date.now() < until) throw new RpcBusyError(until);
+  if (!local(key)) {
+    const wait = turn(key, Date.now());
+    if (wait === null) throw new RpcBusyError(Date.now() + LONGEST_QUEUE_MS);
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  }
   const res = await fetch(input, init);
   if (res.status !== 429) return res;
   const said = Number.parseInt(res.headers.get("retry-after") ?? "", 10);
@@ -53,6 +84,7 @@ export const pacedFetch: typeof fetch = async (input, init) => {
 /** For tests: forget every pause. */
 export function resetRpcPauses(): void {
   pausedUntil.clear();
+  paces.clear();
 }
 
 export function clientFor(c: LiveConfig): PublicClient {

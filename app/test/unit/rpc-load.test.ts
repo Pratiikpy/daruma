@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getAddress, type PublicClient } from "viem";
 import { readCardFacts } from "../../src/server/read";
 import { readControlFacts, resetControlReads } from "../../src/server/controls";
-import { busyUntil, pacedFetch, resetRpcPauses, RpcBusyError } from "../../src/server/live";
+import { APP_PACE, busyUntil, pacedFetch, resetRpcPauses, RpcBusyError } from "../../src/server/live";
 import { busyAnswer, busyResponse } from "../../src/server/busy";
 import { cachedReader, KEEP_WARM_MS, SERVE_FRESH_MS } from "../../src/server/cached";
 
@@ -31,6 +31,35 @@ describe("the server's paced reads", () => {
     vi.setSystemTime(1_030_001);
     fetch.mockResolvedValueOnce(new Response("{}", { status: 200 }));
     expect((await pacedFetch(RPC, {})).status).toBe(200);
+  });
+
+  it("keep a steady pace to a remote RPC, queue a burst briefly, refuse a long queue, and never pace a local node (F13)", async () => {
+    vi.useFakeTimers({ now: 5_000_000 });
+    const fetch = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    // the burst goes at once
+    for (let i = 0; i < APP_PACE.burst; i++) await pacedFetch(RPC, {});
+    expect(fetch).toHaveBeenCalledTimes(APP_PACE.burst);
+    // the next waits its turn: nothing is sent until the pace allows it
+    const next = pacedFetch(RPC, {});
+    await vi.advanceTimersByTimeAsync(1000 / APP_PACE.perSecond - 10);
+    expect(fetch).toHaveBeenCalledTimes(APP_PACE.burst);
+    await vi.advanceTimersByTimeAsync(20);
+    expect((await next).status).toBe(200);
+    expect(fetch).toHaveBeenCalledTimes(APP_PACE.burst + 1);
+    // a queue longer than 8 s is refused as busy rather than hanging a page; the ones within it are sent in turn
+    fetch.mockClear();
+    const queued = Array.from({ length: 24 }, () => pacedFetch(RPC, {}).catch((e: unknown) => e));
+    await vi.runAllTimersAsync();
+    const results = await Promise.all(queued);
+    const sent = results.filter((r) => r instanceof Response).length;
+    expect(sent).toBe(8000 / (1000 / APP_PACE.perSecond)); // 8 s of turns at the pace
+    expect(results.slice(sent).every((r) => r instanceof RpcBusyError)).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(sent);
+    // a node on this machine is never paced
+    fetch.mockClear();
+    for (let i = 0; i < 50; i++) await pacedFetch("http://127.0.0.1:8545/", {});
+    expect(fetch).toHaveBeenCalledTimes(50);
   });
 
   it("waits 10 s when no wait is said, and at most 300 s whatever is said", async () => {
