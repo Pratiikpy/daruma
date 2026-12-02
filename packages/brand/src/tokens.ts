@@ -2,11 +2,12 @@
  * Daruma's design tokens: one source for the three themes, the type, the spacing, the shapes and the motion.
  *
  * Charm and festival is the default (PRD section 6, BUILD-MAP "Name and look"); Stationery and Pastel pop are themes
- * the user can pick. Every colour has a role, and the roles are what the app uses, never a raw value. The contrast of
+ * the user can pick, and Night is Charm after dark (PRD F69, Q3): the page follows the system's dark setting until the
+ * visitor picks a theme. Every colour has a role, and the roles are what the app uses, never a raw value. The contrast of
  * every text role on every ground is proven in `test/brand.test.ts`.
  */
 
-export const THEMES = ["charm", "stationery", "pastel"] as const;
+export const THEMES = ["charm", "stationery", "pastel", "night"] as const;
 export type Theme = (typeof THEMES)[number];
 
 /** What each colour is for. Text roles must reach 4.5:1 on every ground; `lineStrong` and `focus` 3:1. */
@@ -162,6 +163,40 @@ export const PALETTES: Readonly<Record<Theme, Palette>> = {
     onPaper: "#FFF7EC",
     live: "#1F6B57",
     onLive: "#FFFFFF",
+  },
+  night: {
+    // Charm after dark: lantern vermilion and gold cord on a deep indigo night, cream ink. Every pair checked like
+    // the light themes; the two series checked with the dataviz validator in its dark band against this surface
+    // (2026-12-02).
+    ground: "#141A2E",
+    surface: "#1C2340",
+    sunk: "#0F1426",
+    ink: "#F4ECDC",
+    muted: "#BDB6A8",
+    line: "#2E3658",
+    lineStrong: "#8790B0",
+    accent: "#CC3A2A",
+    onAccent: "#FFFFFF",
+    accentInk: "#FF9A8A",
+    mascotBody: "#C8372D",
+    ornament: "#E0B04A",
+    gain: "#62CFA6",
+    loss: "#FF928A",
+    risk: "#EBC46C",
+    allow: "#62CFA6",
+    refuse: "#F2A0C8",
+    info: "#94B8F2",
+    series1: "#E8604F",
+    series2: "#5B8CDB",
+    focus: "#94B8F2",
+    gainTint: "#173B35",
+    lossTint: "#41212A",
+    riskTint: "#3B3222",
+    refuseTint: "#3D2440",
+    paper: "#F4ECDC",
+    onPaper: "#141A2E",
+    live: "#62CFA6",
+    onLive: "#0C1A16",
   },
 };
 

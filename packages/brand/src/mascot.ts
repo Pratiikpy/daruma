@@ -103,9 +103,15 @@ const bandageMark = (p: Palette): string =>
   `<rect x="43.5" y="5" width="5.2" height="14" rx="2.2" fill="${p.surface}" stroke="${p.ink}" stroke-width="1.6"/>` +
   `<circle cx="46.1" cy="12.1" r=".9" fill="${p.ink}"/></g>`;
 
+/**
+ * The colours a doll is painted in. At night the daruma is still the daytime doll, a sticker with its own dark outline
+ * and cream face; drawn in Night's light ink it would read as a ghost of itself.
+ */
+const paint = (theme: Theme): Palette => PALETTES[theme === "night" ? "charm" : theme];
+
 /** The daruma as an SVG string. */
 export function mascotSvg(opts: MascotOptions): string {
-  const p = PALETTES[opts.theme ?? "charm"];
+  const p = paint(opts.theme ?? "charm");
   const size = opts.size ?? 64;
   const lang = opts.lang ?? "en";
   const label = mascotLabel(opts.state, lang, opts.bandage ?? false);
@@ -123,7 +129,7 @@ export function mascotSvg(opts: MascotOptions): string {
 
 /** The mark: the daruma's face alone, one eye painted, inside a rounded seal. Used as the logo and the favicon. */
 export function markSvg(theme: Theme = "charm", size = 32): string {
-  const p = PALETTES[theme];
+  const p = paint(theme);
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 64 64" role="img" aria-label="Daruma">` +
     `<rect x="2" y="2" width="60" height="60" rx="16" fill="${p.mascotBody}" stroke="${p.ink}" stroke-width="2"/>` +

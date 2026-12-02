@@ -26,7 +26,10 @@ const SCREENS = process.env.A11Y_SCREENS
   ? ALL_SCREENS.filter((x) => process.env.A11Y_SCREENS.split(",").includes(x || "home"))
   : ALL_SCREENS;
 const WIDTHS = (process.env.A11Y_WIDTHS ?? "360,320").split(",").map(Number);
-const VARIANTS = ["charm", "stationery", "pastel"].flatMap((theme) => ["en", "ko"].map((lang) => ({ lang, theme })));
+// every theme in both languages, and a dark device with no theme picked (it lands on Night by itself, PRD F69)
+const VARIANTS = ["charm", "stationery", "pastel", "night", "device-dark"].flatMap((theme) =>
+  ["en", "ko"].map((lang) => ({ lang, theme })),
+);
 
 /** What the page shows a screen reader: landmarks, headings, unnamed controls, live regions. */
 function structure() {
@@ -119,10 +122,11 @@ try {
           viewport: { width, height: 780 },
           deviceScaleFactor: 2,
           reducedMotion: "reduce",
+          colorScheme: v.theme === "device-dark" ? "dark" : "light",
         });
         await ctx.addCookies([
           { name: "daruma_lang", value: v.lang, url: BASE },
-          { name: "daruma_theme", value: v.theme, url: BASE },
+          ...(v.theme === "device-dark" ? [] : [{ name: "daruma_theme", value: v.theme, url: BASE }]),
         ]);
         const p = await ctx.newPage();
         const errors = [];

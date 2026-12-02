@@ -83,7 +83,7 @@ function wire<T>(v: T): Wire<T> {
  * latest block, the rail or bottom bar, and one live stream for everything on the page.
  */
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const { lang, theme } = await readPrefs();
+  const { lang, theme, chosen } = await readPrefs();
   const l = live();
   // the first read is waited for only briefly: the page's live stream fills the strip in when the chain answers
   const card: LiveCard | undefined =
@@ -96,7 +96,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const paperSync = card?.mode === "paper" ? await readPaperSync() : null;
   const ko = koFaces();
   return (
-    <html lang={lang} data-theme={theme} className={FACES}>
+    <html lang={lang} data-theme={chosen ? theme : undefined} className={FACES}>
       {/* inline, so the faces cost no round trip; `href` and `precedence` make React keep one copy in the head */}
       <style href="ko-faces-base" precedence="faces">
         {ko.baseCss}
@@ -122,7 +122,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                   <span className="dm-display">Daruma</span>
                 </Link>
                 <StatusStrip lang={lang} serverNow={now} paperSync={paperSync} />
-                <Prefs lang={lang} theme={theme} />
+                <Prefs lang={lang} theme={chosen ? theme : null} />
               </header>
               {children}
             </div>

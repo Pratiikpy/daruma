@@ -70,6 +70,42 @@
   --dm-on-paper: #FFF6E6;
   --dm-live: #1A5C4A;
   --dm-on-live: #FFFFFF;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+:root:not([data-theme]) {
+  --dm-ground: #141A2E;
+  --dm-surface: #1C2340;
+  --dm-sunk: #0F1426;
+  --dm-ink: #F4ECDC;
+  --dm-muted: #BDB6A8;
+  --dm-line: #2E3658;
+  --dm-line-strong: #8790B0;
+  --dm-accent: #CC3A2A;
+  --dm-on-accent: #FFFFFF;
+  --dm-accent-ink: #FF9A8A;
+  --dm-mascot-body: #C8372D;
+  --dm-ornament: #E0B04A;
+  --dm-gain: #62CFA6;
+  --dm-loss: #FF928A;
+  --dm-risk: #EBC46C;
+  --dm-allow: #62CFA6;
+  --dm-refuse: #F2A0C8;
+  --dm-info: #94B8F2;
+  --dm-series1: #E8604F;
+  --dm-series2: #5B8CDB;
+  --dm-focus: #94B8F2;
+  --dm-gain-tint: #173B35;
+  --dm-loss-tint: #41212A;
+  --dm-risk-tint: #3B3222;
+  --dm-refuse-tint: #3D2440;
+  --dm-paper: #F4ECDC;
+  --dm-on-paper: #141A2E;
+  --dm-live: #62CFA6;
+  --dm-on-live: #0C1A16;
+  color-scheme: dark;
+}
 }
 
 [data-theme="charm"] {
@@ -102,6 +138,7 @@
   --dm-on-paper: #FFF6E6;
   --dm-live: #1A5C4A;
   --dm-on-live: #FFFFFF;
+  color-scheme: light;
 }
 
 [data-theme="stationery"] {
@@ -134,6 +171,7 @@
   --dm-on-paper: #F7F3EA;
   --dm-live: #2F6B3F;
   --dm-on-live: #FFFFFF;
+  color-scheme: light;
 }
 
 [data-theme="pastel"] {
@@ -166,6 +204,40 @@
   --dm-on-paper: #FFF7EC;
   --dm-live: #1F6B57;
   --dm-on-live: #FFFFFF;
+  color-scheme: light;
+}
+
+[data-theme="night"] {
+  --dm-ground: #141A2E;
+  --dm-surface: #1C2340;
+  --dm-sunk: #0F1426;
+  --dm-ink: #F4ECDC;
+  --dm-muted: #BDB6A8;
+  --dm-line: #2E3658;
+  --dm-line-strong: #8790B0;
+  --dm-accent: #CC3A2A;
+  --dm-on-accent: #FFFFFF;
+  --dm-accent-ink: #FF9A8A;
+  --dm-mascot-body: #C8372D;
+  --dm-ornament: #E0B04A;
+  --dm-gain: #62CFA6;
+  --dm-loss: #FF928A;
+  --dm-risk: #EBC46C;
+  --dm-allow: #62CFA6;
+  --dm-refuse: #F2A0C8;
+  --dm-info: #94B8F2;
+  --dm-series1: #E8604F;
+  --dm-series2: #5B8CDB;
+  --dm-focus: #94B8F2;
+  --dm-gain-tint: #173B35;
+  --dm-loss-tint: #41212A;
+  --dm-risk-tint: #3B3222;
+  --dm-refuse-tint: #3D2440;
+  --dm-paper: #F4ECDC;
+  --dm-on-paper: #141A2E;
+  --dm-live: #62CFA6;
+  --dm-on-live: #0C1A16;
+  color-scheme: dark;
 }
 
 /* Base: the ground, the figures, focus and reduced motion. */

@@ -68,12 +68,19 @@ body { margin: 0; background: var(--dm-ground); }
 }
 `;
 
-/** The whole stylesheet: shared tokens, Charm as the default, each theme under `[data-theme]`, then the base. */
+/** Night is the one dark theme: the browser draws its own controls and scrollbars to match. */
+const scheme = (t: Theme): string => `  color-scheme: ${t === "night" ? "dark" : "light"};`;
+
+/**
+ * The whole stylesheet: shared tokens, Charm as the default, Night when the system is dark and no theme was picked,
+ * each theme under `[data-theme]`, then the base.
+ */
 export function brandCss(): string {
   const blocks = [
     "/* Generated from packages/brand/src/tokens.ts by src/css.ts. Do not edit by hand. */",
-    `:root {\n${shared()}\n${palette(PALETTES.charm)}\n}`,
-    ...THEMES.map((t: Theme) => `[data-theme="${t}"] {\n${palette(PALETTES[t])}\n}`),
+    `:root {\n${shared()}\n${palette(PALETTES.charm)}\n${scheme("charm")}\n}`,
+    `@media (prefers-color-scheme: dark) {\n:root:not([data-theme]) {\n${palette(PALETTES.night)}\n${scheme("night")}\n}\n}`,
+    ...THEMES.map((t: Theme) => `[data-theme="${t}"] {\n${palette(PALETTES[t])}\n${scheme(t)}\n}`),
     BASE.trim(),
   ];
   return `${blocks.join("\n\n")}\n`;

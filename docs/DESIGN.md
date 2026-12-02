@@ -36,8 +36,11 @@ the numbers, never in the numbers.
 | Charm and festival (default) | Lucky charm: soft vermilion, cream, gold cord | `#B5261E` | `#FFF6E6` |
 | Stationery | Notebook and hanko seal: paper, ink, vermilion | `#B8361C` | `#F7F3EA` |
 | Pastel pop | Bubbly and bright; raspberry controls, a soft pink mascot | `#C93D68` | `#FFF7EC` |
+| Night | Charm after dark: lantern vermilion and gold cord on a deep indigo night, cream ink | `#CC3A2A` | `#141A2E` |
 
-A theme is chosen with `data-theme` on `<html>`; Charm applies when none is set. Every colour is a role
+A theme is chosen with `data-theme` on `<html>`. When none is set the page follows the system: Charm in light, Night
+in dark (PRD F69, Q3). At night the mascot keeps its daytime paint, a doll with its own outline, so it never reads as
+a ghost of itself. Every colour is a role
 (`--dm-ink`, `--dm-refuse`, …); screens use roles, never raw values.
 
 **Contrast** (WCAG 2.2 AA, proven by test in all three themes): every text role on the ground, a card and a well is at

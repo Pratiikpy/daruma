@@ -109,11 +109,14 @@ html:lang(ko) :is(.rule-words, .rule-rows dd, .rule-state, .rule-card .notes) {
   display: none;
 }
 .rule-item summary::before {
-  content: "▸";
+  /* the one triangle both faces carry (koFaces SHARED_GLYPHS), turned to point right while closed */
+  content: "▾";
+  display: inline-block;
   font-size: 0.85em;
+  transform: rotate(-90deg);
 }
 .rule-item details[open] > summary::before {
-  content: "▾";
+  transform: none;
 }
 /* the command to check a rule's cost carries a 66-character id: it wraps rather than widening the card (QA 2026-12-02) */
 .rule-cost code {

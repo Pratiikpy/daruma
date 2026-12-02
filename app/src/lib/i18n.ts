@@ -15,16 +15,20 @@ export function isLang(v: unknown): v is Lang {
   return v === "en" || v === "ko";
 }
 
-/** The three themes of the brand kit (`packages/brand`), by the name its CSS uses. */
-export type Theme = "charm" | "stationery" | "pastel";
-export const THEMES: readonly Theme[] = ["charm", "stationery", "pastel"];
+/** The four themes of the brand kit (`packages/brand`), by the name its CSS uses; Night is the dark one. */
+export type Theme = "charm" | "stationery" | "pastel" | "night";
+export const THEMES: readonly Theme[] = ["charm", "stationery", "pastel", "night"];
 
 export function isTheme(v: unknown): v is Theme {
-  return v === "charm" || v === "stationery" || v === "pastel";
+  return v === "charm" || v === "stationery" || v === "pastel" || v === "night";
 }
 
 export const THEME_NAME: Readonly<Record<Theme, Bilingual>> = {
   charm: { en: "Charm", ko: "부적" },
   stationery: { en: "Stationery", ko: "문구" },
   pastel: { en: "Pastel", ko: "파스텔" },
+  night: { en: "Night", ko: "밤" },
 };
+
+/** No theme picked: Charm in light, Night when the device is set to dark (PRD F69). */
+export const DEVICE_THEME: Bilingual = { en: "Match my device", ko: "기기 설정 따르기" };

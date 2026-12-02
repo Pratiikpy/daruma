@@ -5,7 +5,7 @@
  */
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { THEME_NAME, THEMES, type Lang, type Theme } from "../lib/i18n";
+import { DEVICE_THEME, THEME_NAME, THEMES, isTheme, type Lang, type Theme } from "../lib/i18n";
 
 const YEAR = 365 * 86_400;
 
@@ -13,7 +13,13 @@ function remember(name: string, value: string): void {
   document.cookie = `${name}=${value}; Path=/; Max-Age=${YEAR}; SameSite=Lax`;
 }
 
-export function Prefs({ lang, theme }: { lang: Lang; theme: Theme }) {
+function forget(name: string): void {
+  document.cookie = `${name}=; Path=/; Max-Age=0; SameSite=Lax`;
+}
+
+const DEVICE = "device";
+
+export function Prefs({ lang, theme }: { lang: Lang; theme: Theme | null }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [shown, setShown] = useState(theme);
@@ -22,15 +28,22 @@ export function Prefs({ lang, theme }: { lang: Lang; theme: Theme }) {
     document.documentElement.lang = l;
     start(() => router.refresh());
   };
-  const setTheme = (t: Theme) => {
-    remember("daruma_theme", t);
-    document.documentElement.dataset.theme = t;
-    setShown(t);
+  const setTheme = (choice: string) => {
+    if (isTheme(choice)) {
+      remember("daruma_theme", choice);
+      document.documentElement.dataset.theme = choice;
+      setShown(choice);
+      return;
+    }
+    // follow the device again: no theme on the page, so its light or dark setting decides
+    forget("daruma_theme");
+    delete document.documentElement.dataset.theme;
+    setShown(null);
   };
   return (
     <details className="prefs-menu">
       <summary>
-        {lang === "en" ? "English" : "한국어"} · {THEME_NAME[shown][lang]}
+        {lang === "en" ? "English" : "한국어"} · {(shown === null ? DEVICE_THEME : THEME_NAME[shown])[lang]}
       </summary>
       <div className="prefs" aria-busy={pending}>
         <div role="group" aria-label={lang === "en" ? "Language" : "언어"} className="seg">
@@ -43,7 +56,8 @@ export function Prefs({ lang, theme }: { lang: Lang; theme: Theme }) {
         </div>
         <label className="theme">
           <span className="sr-only">{lang === "en" ? "Theme" : "테마"}</span>
-          <select value={shown} onChange={(e) => setTheme(e.target.value as Theme)}>
+          <select value={shown ?? DEVICE} onChange={(e) => setTheme(e.target.value)}>
+            <option value={DEVICE}>{DEVICE_THEME[lang]}</option>
             {THEMES.map((t) => (
               <option key={t} value={t}>
                 {THEME_NAME[t][lang]}

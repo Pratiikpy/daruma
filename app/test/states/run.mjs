@@ -62,10 +62,11 @@ const DEVICES = process.env.STATES_DEVICES
   ? Object.fromEntries(Object.entries(ALL_DEVICES).filter(([d]) => process.env.STATES_DEVICES.split(",").includes(d)))
   : ALL_DEVICES;
 // every theme in English, and both languages in one theme: the words of every state in both, the look of every state
-// in all three
+// in all four; and a dark device with no theme picked, which must land on Night by itself (PRD F69)
 const VARIANTS = [
-  ...["charm", "stationery", "pastel"].map((theme) => ({ lang: "en", theme })),
+  ...["charm", "stationery", "pastel", "night"].map((theme) => ({ lang: "en", theme })),
   { lang: "ko", theme: "charm" },
+  { lang: "ko", theme: "device-dark" },
 ];
 
 // axe-core (4.10, installed beside Playwright) run in each shot: WCAG 2.2 A and AA, and the serious or critical
@@ -153,10 +154,15 @@ try {
       for (const screen of SCREENS) {
         for (const [device, viewport] of Object.entries(DEVICES)) {
           for (const v of VARIANTS) {
-            const ctx = await browser.newContext({ viewport, deviceScaleFactor: device === "phone" ? 2 : 1 });
+            const deviceDark = v.theme === "device-dark";
+            const ctx = await browser.newContext({
+              viewport,
+              deviceScaleFactor: device === "phone" ? 2 : 1,
+              colorScheme: deviceDark ? "dark" : "light",
+            });
             await ctx.addCookies([
               { name: "daruma_lang", value: v.lang, url: BASE },
-              { name: "daruma_theme", value: v.theme, url: BASE },
+              ...(deviceDark ? [] : [{ name: "daruma_theme", value: v.theme, url: BASE }]),
             ]);
             const p = await ctx.newPage();
             const errors = [];
