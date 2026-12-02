@@ -41,6 +41,15 @@ VIEW_MAX_AGE_MS = 180_000
 DONE = frozenset({"INCLUDED", "SAFE", "FINAL"})
 FAILED = frozenset({"INCLUDED_REVERTED", "FINAL_REVERTED", "REJECTED", "EXPIRED_UNSENT", "CANCELLED", "CONFLICT"})
 WAIT_S = 300
+DECISION_PERIOD_S = 3_600
+"""With no decision open and no trade signalled, the agent still takes a decision this often: it measures the odds
+of the pool's move from its history, the kernel rules, and the result, a trade or the decision not to trade, is
+committed, revealed and settled on chain (PRD V4'). Found missing by the independent audit, 2026-12-02: on testnet
+no decision was ever taken unless an operator started one."""
+PERIODIC_TEXT = (
+    "Hourly look at the pool. No hypothesis has survived its tests, so no edge is claimed; the kernel rules on a "
+    "buy at the owner's limit."
+)
 MAX_OUTAGE_WAIT_S = 60.0
 """The longest the loop waits between tries while the chain cannot be read."""
 
@@ -184,7 +193,7 @@ class Agent:
             doc = json.loads(self.spread_view.read_text(encoding="utf-8"))
         row, why = trigger(doc, self.x.chain, int(self.clock() * 1000))
         if row is None:
-            return {"open": False, "why": why}
+            return self.periodic(why)
         plan = replace(self.x.plan, pool=str(row["pool"]), edge_bps=int(Decimal(str(row["edge_buy_bps"]))))
         self.state_dir.mkdir(parents=True, exist_ok=True)
         (self.state_dir / "decision-plan.json").write_text(
@@ -193,12 +202,34 @@ class Agent:
         step = self.x.spine_at(self.decision_path, plan).run()
         return {"open": True, "opened": why, "step": step}
 
+    @property
+    def last_opened_path(self) -> Path:
+        return self.state_dir / "last-decision.json"
+
+    def periodic(self, why: str) -> dict[str, Any]:
+        """No trade signalled: open the hourly decision when one is due, else say when it is."""
+        now = int(self.clock())
+        last = 0
+        if self.last_opened_path.exists():
+            last = int(json.loads(self.last_opened_path.read_text(encoding="utf-8"))["at"])
+        if now - last < DECISION_PERIOD_S:
+            return {"open": False, "why": why, "nextLookAt": last + DECISION_PERIOD_S}
+        plan = replace(self.x.plan, edge_bps=0, text=PERIODIC_TEXT)
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        (self.state_dir / "decision-plan.json").write_text(
+            json.dumps({"pool": plan.pool, "edgeBps": 0, "why": "the hourly look", "text": PERIODIC_TEXT}) + "\n",
+            encoding="utf-8",
+        )
+        self.last_opened_path.write_text(json.dumps({"at": now}) + "\n", encoding="utf-8")
+        step = self.x.spine_at(self.decision_path, plan).run()
+        return {"open": True, "opened": "the hourly look", "step": step}
+
     def _plan_of(self, _path: Path) -> Plan:
         plan_file = self.state_dir / "decision-plan.json"
         if not plan_file.exists():
             return self.x.plan
         p = json.loads(plan_file.read_text(encoding="utf-8"))
-        return replace(self.x.plan, pool=p["pool"], edge_bps=int(p["edgeBps"]))
+        return replace(self.x.plan, pool=p["pool"], edge_bps=int(p["edgeBps"]), text=p.get("text", self.x.plan.text))
 
     def _archive(self) -> None:
         s = json.loads(self.decision_path.read_text(encoding="utf-8"))

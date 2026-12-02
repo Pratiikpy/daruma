@@ -17,6 +17,7 @@ from pathlib import Path
 
 from daruma_core.arbitrage.run import once as arbitrage_once
 from daruma_core.chain.reader import ChainError, Rpc, call_view
+from daruma_core.decision.forecast import History
 from daruma_core.deploy.__main__ import _key_file
 from daruma_core.deploy.tool import NETWORKS, Manifest
 from daruma_core.hashing import content_hash
@@ -58,7 +59,10 @@ def parser(prog: str = "python -m daruma_core.spine", doc: str | None = __doc__)
     ap.add_argument("--amount", default="mandate",
                     help="USDT the buy may spend at most; 'mandate' (the default) asks for the owner's per-trade "
                          "limit, read from the vault at each decision, and the kernel narrows it")  # fmt: skip
-    ap.add_argument("--prob-bps", type=int, default=6000)
+    ap.add_argument("--odds", choices=("history", "fixed"), default="history",
+                    help="measure each decision's odds from the pool's history (the default), or state --prob-bps "
+                         "(a fork or a test)")  # fmt: skip
+    ap.add_argument("--prob-bps", type=int, default=6000, help="the odds stated with --odds fixed")
     ap.add_argument("--edge-bps", type=int, default=100)
     ap.add_argument("--horizon-s", type=int, default=3600)
     ap.add_argument("--baseline-bps", type=int, default=3000, help="the asset weight the proposer's rules hold")
@@ -123,10 +127,12 @@ def assemble(a: argparse.Namespace) -> Assembly:
     keeper = Keeper(rpc=rpc, gateway=keeper_gw, ledger=keeper_record, signer=ApprovalSigner(chain, vault, m["keeper"]),
                     approval_key=keeper_key, vault=vault)  # fmt: skip
     book_block = min(int(t["block"]) for t in m["transactions"])
+    # the pool's sampled history, kept beside the record so each decision reads only the points it lacks
+    history = None if a.odds == "fixed" else History(rpc, pool, a.record.parent / f"{a.record.name}-history.json")
     spine = Spine(rpc=rpc, chain_id=chain, vault=vault, book=book, agent=str(agent),
                   agent_gateway=GatewayClient(a.gateway, token, prefix="/v1"), keeper=keeper, keeper_gateway=keeper_gw,
                   ledger=record, approval_key=bytes.fromhex(_secret(a.approval_key_file, "APPROVAL_KEY")), plan=plan,
-                  state_path=a.record / "spine.json", book_block=book_block)  # fmt: skip
+                  state_path=a.record / "spine.json", book_block=book_block, history=history)  # fmt: skip
     executor = a.arb_executor or m["contracts"].get("arb")
     return Assembly(rpc=rpc, chain=chain, vault=vault, book=book, agent=str(agent), token=token, record=record,
                     keeper_record=keeper_record, plan=plan, keeper=keeper, keeper_gw=keeper_gw,

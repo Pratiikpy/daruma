@@ -3,9 +3,12 @@ that stops resumes where it stopped (PRD M1's closing condition).
 
 1. ``reference``: the keeper writes the world reference (on testnet, the pool's own average, named as such).
 2. ``heartbeat``: the agent tells the vault it is alive.
-3. ``commit``: the token safety certificate, facts read at one block, the kernel's ruling, the trade it allows, a note
-   whose claim follows the trade's direction, and the commitment sent through the agent's engine.
-4. ``reveal``: in a later block, the note and its odds revealed.
+3. ``commit``: the token safety certificate, the odds measured from the pool's history, facts read at one block, the
+   kernel's ruling, and a commitment sent through the agent's engine: the trade the ruling allows, bound by its
+   execution hash, or, when the kernel refuses, the decision not to trade, with the same claim and odds and no trade
+   bound to it (PRD V4': refusals are committed and settled like trades, so the record shows what the agent chose
+   not to do).
+4. ``reveal``: in a later block, the note and its odds revealed. A refusal goes from here to ``settle``.
 5. ``swap``: a second ruling at the vault's own ``checkTrade``, the swap approved on it, sent and read back.
 6. ``settle``: after the note's horizon, the keeper writes the reference and settles the decision in its window.
 7. ``close``: the engines' events carried into the record, a period anchored in the book, the record verified.
@@ -30,6 +33,7 @@ from daruma_core.chain.safety import SafetyError, certificate
 from daruma_core.chain.safety import fetch as fetch_safety
 from daruma_core.chain.vault import MAX_DEADLINE_AHEAD, Trade
 from daruma_core.costs import fee_ceiling_wei
+from daruma_core.decision.forecast import History, Odds
 from daruma_core.keeper.duties import Target
 from daruma_core.keeper.runner import GatewayClient, GatewayError, Keeper, WorldTargets
 from daruma_core.kernel.approval import Approval, Signer, TradePlan, approve, approve_swap, derive_trade
@@ -52,6 +56,8 @@ FAILED = frozenset({"INCLUDED_REVERTED", "FINAL_REVERTED", "REJECTED", "EXPIRED_
 WAIT_S = 900
 # a refusal the gateway says will pass is tried again after this long: past a restarted gateway's 15 s key lease
 RETRY_S = 16
+NO_TRADE = "0x" + "00" * 32
+"""The execution hash of a decision not to trade: the book takes it, and no swap can ever consume it."""
 SETTLED = "Settled(uint256,bool,int24,bool,int24,bool,bool,uint32,address)"
 TRADED = "Traded(uint256,address,bool,uint256,uint256,int24,uint256,uint256)"
 
@@ -89,6 +95,9 @@ class State:
     asset_is_token0: bool | None = None
     marks: list[dict[str, Any]] = field(default_factory=list)
     """Mainnet's markouts, sampled live as they fell due after the swap (E3a); recorded at the close."""
+    text: str | None = None
+    """The sentence committed with the note (the plan's words, the odds and, for a refusal, the gate that refused);
+    the reveal must send exactly it."""
 
 
 @dataclass
@@ -108,7 +117,11 @@ class Spine:
     book_block: int
     """The block the book was deployed at: anchors are read from there."""
     policy: Policy = field(default_factory=Policy)
+    history: History | None = None
+    """The pool's sampled history the odds are measured from; None states the plan's fixed odds (a test, a fork)."""
     requested: int | None = field(default=None, init=False)
+    prob_bps: int | None = field(default=None, init=False)
+    """The odds this decision states, measured at its commit (``Plan.prob_bps`` when no history is kept)."""
     """The amount this decision asks for, fixed when its facts are read (``Plan.amount_in`` or the mandate's limit)."""
 
     # ------------------------------------------------------------------------------------------------ the record
@@ -213,8 +226,8 @@ class Spine:
     def proposal(self) -> Proposal:
         if self.requested is None:
             raise SpineError("the request is read with the facts; ask for the facts first")
-        return Proposal(self.plan.pool, True, self.requested, self.plan.prob_bps, self.plan.edge_bps, False,
-                        self.plan.text)  # fmt: skip
+        prob = self.prob_bps if self.prob_bps is not None else self.plan.prob_bps
+        return Proposal(self.plan.pool, True, self.requested, prob, self.plan.edge_bps, False, self.plan.text)
 
     def ruled(self, f: Facts) -> tuple[Any, int]:
         snap = self.recorder.snapshot(f, facts_hash(f))
@@ -242,39 +255,61 @@ class Spine:
         self.send(a, None, "heartbeat", s)
         s.step = "commit"
 
+    def measure_odds(self, above: bool) -> Odds | None:
+        """The odds of this decision's claim from the pool's history, or None when no history is kept."""
+        if self.history is None:
+            return None
+        head = int(self.rpc.request("eth_blockNumber", []), 16)
+        return self.history.odds(head, horizon_s=self.plan.horizon_s, distance=LEVEL_OFFSET_TICKS, up=above)
+
     def step_commit(self, s: State) -> None:
         self.fresh_reference()
+        # the claim follows a buy: the asset's price rises, so the tick rises when the asset is token0, falls otherwise
+        _vf, cfg, _b, _r = read_vault(self.rpc, self.vault, self.plan.pool, self.chain_id, "latest")
+        above = bool(cfg.asset_is_token0)
+        odds = self.measure_odds(above)
+        self.prob_bps = odds.prob_bps if odds is not None else self.plan.prob_bps
         f = self.facts(SimulationStage.QUOTE)
         r, ruling_seq = self.ruled(f)
-        if not r.approved:
-            raise SpineError(f"the kernel refused the trade at gate {r.binding_gate}: {r.binding_reason}")
-        trade = derive_trade(r, f)
         head = f.block_hash
         level = mean_tick(self.rpc, self.plan.pool, COMMIT_WINDOW_S, head)
         if level is None:
             raise SpineError("the pool has no five-minute average to set the claim's level from")
-        # a buy claims the asset's price rises: the tick rises with it when the asset is token0, and falls otherwise
-        above = f.pool.config.asset_is_token0
+        if r.approved:
+            trade = derive_trade(r, f)
+            execution_hash = trade.execution_hash
+            text = self.plan.text
+        else:
+            # the kernel refused: the decision not to trade is committed with the same claim and its measured odds,
+            # and settled like any other (V4'); no trade is bound to it, so no swap can consume it
+            trade, execution_hash = None, NO_TRADE
+            text = f"{self.plan.text} Refused at gate {r.binding_gate}: {r.binding_reason}"
+        if odds is not None:
+            text = f"{text} {odds.sentence(above)}"
         note = {"pool": self.plan.pool, "above": above,
                 "levelTick": level + LEVEL_OFFSET_TICKS if above else level - LEVEL_OFFSET_TICKS,
-                "probBps": self.plan.prob_bps, "horizon": self.plan.horizon_s, "trade": True}  # fmt: skip
+                "probBps": self.prob_bps, "horizon": self.plan.horizon_s, "trade": r.approved}  # fmt: skip
         salt = "0x" + secrets.token_hex(32)
         args = ((note["pool"], note["above"], note["levelTick"], note["probBps"], note["horizon"], note["trade"]),
-                bytes.fromhex(salt[2:]), self.plan.text)  # fmt: skip
+                bytes.fromhex(salt[2:]), text)  # fmt: skip
         (commit_hash,) = call_view(self.rpc, self.book, "commitmentOf", (NOTE, "bytes32", "string"), ("bytes32",), args,
                                    head)  # fmt: skip
         (count,) = call_view(self.rpc, self.book, "count", (), ("uint256",), (), head)
-        terms = {"kind": "commit", "commitHash": "0x" + bytes(commit_hash).hex(), "executionHash": trade.execution_hash}
+        terms = {"kind": "commit", "commitHash": "0x" + bytes(commit_hash).hex(), "executionHash": execution_hash}
         a = approve(terms, self.signer(), self.ceiling(terms["kind"]), int(time.time()) + 600, self.approval_key,
                     r.ruling_id)  # fmt: skip
         tx = self.send(a, ruling_seq, "commit", s)
         decision_id = self._committed_id(tx, int(count))
-        self.recorder.decision(decision_id=decision_id, note=note, salt=salt, text=self.plan.text,
-                               commit_hash=terms["commitHash"], execution_hash=trade.execution_hash,
+        self.recorder.decision(decision_id=decision_id, note=note, salt=salt, text=text,
+                               commit_hash=terms["commitHash"], execution_hash=execution_hash,
                                ruling_seq=ruling_seq, ruling_id=r.ruling_id)  # fmt: skip
-        s.decision_id, s.note, s.salt, s.ruling_id = decision_id, note, salt, r.ruling_id
-        s.plan_trade = {"pool": trade.pool, "buy": trade.buy, "amountIn": trade.amount_in, "minOut": trade.min_out,
-                        "deadline": trade.deadline, "executionHash": trade.execution_hash}  # fmt: skip
+        s.decision_id, s.note, s.salt, s.ruling_id, s.text = decision_id, note, salt, r.ruling_id, text
+        s.plan_trade = (
+            None
+            if trade is None
+            else {"pool": trade.pool, "buy": trade.buy, "amountIn": trade.amount_in, "minOut": trade.min_out,
+                  "deadline": trade.deadline, "executionHash": trade.execution_hash}
+        )  # fmt: skip
         s.step = "reveal"
 
     def _committed_id(self, tx: str, expected: int) -> int:
@@ -290,11 +325,13 @@ class Spine:
 
     def step_reveal(self, s: State) -> None:
         assert s.note is not None and s.salt is not None and s.decision_id is not None
-        terms = {"kind": "reveal", "id": s.decision_id, "note": s.note, "salt": s.salt, "text": self.plan.text}
+        text = s.text if s.text is not None else self.plan.text  # a run saved before the text was kept: the plan's
+        terms = {"kind": "reveal", "id": s.decision_id, "note": s.note, "salt": s.salt, "text": text}
         a = approve(terms, self.signer(), self.ceiling("reveal"), int(time.time()) + 600, self.approval_key,
                     s.ruling_id or "")  # fmt: skip
         self.send(a, None, "reveal", s)
-        s.step = "swap"
+        # a refusal has nothing to swap: it waits for its horizon like a trade and is settled the same way
+        s.step = "swap" if s.plan_trade is not None else "settle"
 
     def step_swap(self, s: State) -> None:
         assert s.plan_trade is not None and s.decision_id is not None

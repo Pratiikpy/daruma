@@ -128,3 +128,66 @@ def test_the_safety_verdict_is_had_before_the_block_is_pinned_and_before_the_ref
     spine.keeper = SimpleNamespace(pass_once=lambda **k: order.append("reference"), in_flight={})
     real.fresh_reference()
     assert order == ["verdict", "reference"]
+
+
+def test_a_refusal_is_committed_with_its_measured_odds_revealed_and_sent_to_settle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Independent audit 2026-12-02: a refused decision raised and nothing reached the book, though PRD V4' and the
+    README say refusals are committed and settled; and the odds were a fixed 60%. A refusal now commits the decision not
+    to trade (no execution hash), with the odds measured from the pool's history, reveals the same sentence, and goes
+    on to settle."""
+    from types import SimpleNamespace
+
+    from daruma_core.decision.forecast import odds_of
+    from daruma_core.spine import run as spine_run
+    from daruma_core.spine.run import NO_TRADE, Spine, State
+
+    sent: list[tuple[str, dict[str, Any]]] = []
+    recorded: list[dict[str, Any]] = []
+    odds = odds_of({i * 300: 0 for i in range(40)}, horizon_s=3600, step_s=600, distance=30, up=False, span_s=86_400)
+
+    monkeypatch.setattr(spine_run, "read_vault", lambda *a: (None, SimpleNamespace(asset_is_token0=False), None, None))
+    monkeypatch.setattr(spine_run, "mean_tick", lambda *a: -42_100)
+
+    def call_view(rpc: Any, to: str, name: str, *rest: Any) -> tuple[Any, ...]:
+        return (bytes(32),) if name == "commitmentOf" else (4,)
+
+    monkeypatch.setattr(spine_run, "call_view", call_view)
+    real = object.__new__(Spine)
+    spine: Any = real
+    spine.fresh_reference = lambda: None
+    spine.rpc = SimpleNamespace(request=lambda method, params: "0x10")
+    spine.vault, spine.book, spine.chain_id = "0xvault", "0xbook", 133
+    spine.plan = SimpleNamespace(pool="0x" + "33" * 20, prob_bps=6000, horizon_s=3600, text="Hourly look at WHSK.")
+    spine.history = SimpleNamespace(odds=lambda head, **k: odds)
+    spine.prob_bps = None
+    spine.facts = lambda stage: SimpleNamespace(block_hash="0xhead")
+    spine.ruled = lambda f: (SimpleNamespace(approved=False, binding_gate=7, binding_reason="no measured edge",
+                                             ruling_id="0xruling"), 12)  # fmt: skip
+    spine.ceiling = lambda kind: 1
+    spine.signer = lambda: spine_run.Signer(chain_id=133, vault="0x" + "11" * 20, agent="0x" + "22" * 20)
+    spine.approval_key = b"\x01" * 32
+
+    def send(a: Any, seq: Any, label: str, s: Any) -> str:
+        sent.append((label, a.terms))
+        return "0xtx"
+
+    spine.send = send
+    spine._committed_id = lambda tx, expected: expected
+    book = SimpleNamespace(decision=lambda **k: recorded.append(k))
+    monkeypatch.setattr(Spine, "recorder", property(lambda self: book))
+
+    s = State(step="commit")
+    real.step_commit(s)
+    label, terms = sent[0]
+    assert label == "commit" and terms["executionHash"] == NO_TRADE, "no trade is bound to a refusal"
+    assert s.note is not None and s.note["trade"] is False and s.note["probBps"] == odds.prob_bps
+    assert s.note["above"] is False and s.note["levelTick"] == -42_130, "a buy's claim when the asset is token1"
+    assert s.plan_trade is None and s.decision_id == 4
+    assert "Refused at gate 7: no measured edge" in (s.text or "") and "times in" in (s.text or "")
+    assert recorded[0]["execution_hash"] == NO_TRADE and recorded[0]["text"] == s.text
+
+    real.step_reveal(s)
+    assert sent[1][0] == "reveal" and sent[1][1]["text"] == s.text, "the reveal sends exactly the committed sentence"
+    assert s.step == "settle", "nothing to swap"

@@ -126,3 +126,42 @@ def test_the_loop_outlives_the_node_going_down(tmp_path: Path) -> None:
     assert slept[:2] == [1.0, 2.0], "the wait doubles while the node is down"
     assert [s.get("outage", "")[:10] for s in seen] == ["ChainError", "OSError: r"]
     assert json.loads((tmp_path / "agent.json").read_text())["outage"].startswith("OSError")
+
+
+def test_with_no_trade_signalled_a_decision_is_still_taken_every_hour(tmp_path: Path) -> None:
+    """Independent audit 2026-12-02: on testnet no decision was ever taken unless an operator started one. With no
+    trade signalled the agent now opens the hourly look (its odds measured, the kernel ruling, the outcome committed
+    either way), and not again until the hour has passed."""
+    import dataclasses
+    import json
+    from types import SimpleNamespace
+
+    from daruma_core.agent.loop import DECISION_PERIOD_S, PERIODIC_TEXT, Agent
+
+    opened: list[Any] = []
+
+    class Spine:
+        def __init__(self, plan: Any) -> None:
+            self.plan = plan
+
+        def run(self) -> str:
+            opened.append(self.plan)
+            return "waiting until 99"
+
+    now = [1_800_000_000.0]
+    plan = dataclasses.make_dataclass("Plan", ["pool", "edge_bps", "text"])("0xpool", 100, "the operator's words")
+    x = SimpleNamespace(chain=133, plan=plan)
+    x.spine_at = lambda path, plan: Spine(plan)
+    agent = Agent(x, tmp_path, tmp_path / "no-view.json", tmp_path / "STOP", clock=lambda: now[0])  # type: ignore[arg-type]
+
+    first = agent.decision()
+    assert first["open"] is True and first["opened"] == "the hourly look"
+    assert opened[0].edge_bps == 0 and opened[0].text == PERIODIC_TEXT, "no edge claimed, its own words"
+    assert json.loads((tmp_path / "decision-plan.json").read_text())["text"] == PERIODIC_TEXT
+
+    (tmp_path / "decision-plan.json").unlink()  # the decision has closed and been archived
+    now[0] += DECISION_PERIOD_S - 1
+    early = agent.decision()
+    assert early["open"] is False and early["nextLookAt"] == 1_800_000_000 + DECISION_PERIOD_S
+    now[0] += 1
+    assert agent.decision()["open"] is True and len(opened) == 2
