@@ -9,7 +9,9 @@
  * well-formed trade on the same baseline, must pass: the overrides alone refuse nothing.
  *
  * Storage positions come from the compiler's layouts (BUILD-STATUS 42): the vault's `s` starts at slot 2, `loosenAt`
- * is `s`+8, the day's counters `s`+22 and `s`+23. A pool's `slot0` is Uniswap V3's, at slot 0.
+ * is `s`+8, the day's counters `s`+29 and `s`+30 (vault v2; v1 had them at +22 and +23, which
+ * left the split-trade scenario overriding the wrong slots on v2: `test/unit/attackSlots.test.ts` now reads them from the
+ * compiler). A pool's `slot0` is Uniswap V3's, at slot 0.
  */
 import {
   decodeErrorResult,
@@ -79,8 +81,8 @@ export const SLOT = {
   bookDecisions: 5n,
   feedRefOf: 4n,
   vaultLoosenAt: 2n + 8n,
-  vaultDay: 2n + 22n,
-  vaultDayCounters: 2n + 23n,
+  vaultDay: 2n + 29n,
+  vaultDayCounters: 2n + 30n,
   /** Uniswap V3's `observations[65535]`: observation i alone at slot 8 + i (checked on the testnet pool). */
   poolObservations: 8n,
 } as const;
