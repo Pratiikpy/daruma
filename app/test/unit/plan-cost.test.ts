@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { bps, planCost, weiInQuote } from "../../src/lib/rules/cost";
+import { bps, costRows, planCost, weiInQuote } from "../../src/lib/rules/cost";
 
 interface Case {
   name: string;
@@ -84,5 +84,23 @@ describe("a rule's cost, as the core computes it", () => {
 
   it("refuses a rule with no fills", () => {
     expect(() => planCost(true, false, [], { block: 1, amountOut: 1n, why: "" })).toThrow();
+  });
+
+  it("says the direction in words and the basis points without a sign that contradicts them", () => {
+    const fill = {
+      block: 2,
+      tx: "0x",
+      amountIn: 10n ** 18n,
+      amountOut: 10n ** 16n,
+      refTick: -42_101,
+      gasQuote: 10n ** 16n,
+    };
+    const c = planCost(true, false, [fill, { ...fill, block: 3 }], { block: 1, amountOut: 2n * 10n ** 16n, why: "" });
+    const rows = costRows(c, { symbol: "USDT", decimals: 18 }, { symbol: "WHSK", decimals: 18 });
+    const one = rows.find((r) => r.key === "one");
+    expect(c.vsOneSwap !== null && c.vsOneSwap < 0n).toBe(true);
+    expect(one?.value.en).toMatch(/more than one swap would have cost \(\d+\.\d\d bp\)$/);
+    expect(one?.value.ko).not.toContain("-");
+    expect(rows.find((r) => r.key === "gas")?.value.en).toBe("0.02 USDT");
   });
 });

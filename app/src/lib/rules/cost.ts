@@ -113,6 +113,7 @@ export interface Unit {
   readonly decimals: number;
 }
 
+const unsigned = (b: string): string => b.replace(/^-/, "");
 const units = (v: bigint, u: Unit): string => `${readable(v, u.decimals)} ${u.symbol}`.trim();
 
 /** The cost in the card's words: plain figures, each with its unit, the sign said in words. */
@@ -121,12 +122,12 @@ export function costRows(c: PlanCost, quote: Unit, asset: Unit): CostRow[] {
   const vsRef =
     c.vsReference >= 0n
       ? {
-          en: `${units(c.vsReference, quote)} more than the reference price (${c.vsReferenceBps} bp)`,
-          ko: `기준 가격보다 ${units(c.vsReference, quote)} 더 듦 (${c.vsReferenceBps} bp)`,
+          en: `${units(c.vsReference, quote)} more than the reference price (${unsigned(c.vsReferenceBps)} bp)`,
+          ko: `기준 가격보다 ${units(c.vsReference, quote)} 더 듦 (${unsigned(c.vsReferenceBps)} bp)`,
         }
       : {
-          en: `${units(-c.vsReference, quote)} better than the reference price (${c.vsReferenceBps} bp)`,
-          ko: `기준 가격보다 ${units(-c.vsReference, quote)} 유리 (${c.vsReferenceBps} bp)`,
+          en: `${units(-c.vsReference, quote)} better than the reference price (${unsigned(c.vsReferenceBps)} bp)`,
+          ko: `기준 가격보다 ${units(-c.vsReference, quote)} 유리 (${unsigned(c.vsReferenceBps)} bp)`,
         };
   const vsOne =
     c.vsOneSwap === null
@@ -136,12 +137,12 @@ export function costRows(c: PlanCost, quote: Unit, asset: Unit): CostRow[] {
         }
       : c.vsOneSwap >= 0n
         ? {
-            en: `${units(c.vsOneSwap, quote)} saved against one swap (${c.vsOneSwapBps ?? ""} bp)`,
-            ko: `한 번에 거래할 때보다 ${units(c.vsOneSwap, quote)} 절약 (${c.vsOneSwapBps ?? ""} bp)`,
+            en: `${units(c.vsOneSwap, quote)} saved against one swap (${unsigned(c.vsOneSwapBps ?? "")} bp)`,
+            ko: `한 번에 거래할 때보다 ${units(c.vsOneSwap, quote)} 절약 (${unsigned(c.vsOneSwapBps ?? "")} bp)`,
           }
         : {
-            en: `${units(-c.vsOneSwap, quote)} more than one swap would have cost (${c.vsOneSwapBps ?? ""} bp)`,
-            ko: `한 번에 거래할 때보다 ${units(-c.vsOneSwap, quote)} 더 듦 (${c.vsOneSwapBps ?? ""} bp)`,
+            en: `${units(-c.vsOneSwap, quote)} more than one swap would have cost (${unsigned(c.vsOneSwapBps ?? "")} bp)`,
+            ko: `한 번에 거래할 때보다 ${units(-c.vsOneSwap, quote)} 더 듦 (${unsigned(c.vsOneSwapBps ?? "")} bp)`,
           };
   const n = c.fills.length;
   return [

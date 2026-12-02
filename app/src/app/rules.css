@@ -43,6 +43,7 @@ html:lang(ko) :is(.rule-words, .rule-rows dd, .rule-state, .rule-card .notes) {
   gap: var(--dm-space-3);
 }
 .rule-item {
+  min-width: 0;
   border: 1px solid var(--dm-line-strong);
   border-radius: var(--dm-radius-doc);
   background: var(--dm-ground);
@@ -99,8 +100,28 @@ html:lang(ko) :is(.rule-words, .rule-rows dd, .rule-state, .rule-card .notes) {
   min-height: var(--dm-touch);
   display: flex;
   align-items: center;
+  gap: 0.4em;
   font-size: var(--dm-text-sm);
   color: var(--dm-muted);
+}
+/* a flex summary loses the browser's marker: draw one, so "Terms" and "What it cost" read as things that open */
+.rule-item summary::-webkit-details-marker {
+  display: none;
+}
+.rule-item summary::before {
+  content: "▸";
+  font-size: 0.85em;
+}
+.rule-item details[open] > summary::before {
+  content: "▾";
+}
+/* the command to check a rule's cost carries a 66-character id: it wraps rather than widening the card (QA 2026-12-02) */
+.rule-cost code {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+.rule-cost .dm-source {
+  overflow-wrap: anywhere;
 }
 .rule-stop {
   border-top: 1px solid var(--dm-line);
