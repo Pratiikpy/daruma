@@ -219,6 +219,19 @@ flowchart LR
 4. **Check again.** The vault checks your limits once more on chain and reverts anything outside them. Then the
    decision is revealed, and later settled against the price that followed.
 
+## Under the hood
+
+The parts that make the claims above hold. Each is wired into the running product and covered by tests.
+
+- **Strategy ideas are tested the hard way.** Every idea goes through a registry that writes each variant it tries into a hash-chained trial ledger before its result is known, so the number of tries cannot be undercounted. Results are judged with the Deflated Sharpe Ratio (the best Sharpe of a search, discounted for the size of the search), the Probability of Backtest Overfitting (combinatorially symmetric cross-validation) and purged, embargoed cross-validation for overlapping labels. This is why the one directional idea we tested is dropped instead of shipped.
+- **Costs decide before edges do.** A round-trip cost model adds fee, spread, price impact, timing and funding into the net edge, the break-even and the hit rate a trade needs. Execution is then measured against the decision price and the arrival price, live against what the backtest assumed.
+- **A token must pass a buy-and-sell test on a fork first.** Before the vault trades an asset, the gateway buys, transfers and sells it on a local fork of the chain at several sizes, from fresh addresses and from the vault's own address, with an hour held between buy and sell. Anything a plain token does not do refuses it, and a test that cannot finish counts as inconclusive, never as a pass.
+- **The transaction engine survives crashes.** Every transaction moves through a fixed list of states, each recorded before the next step. A broadcast transaction is never called failed until its nonce is settled, and an unknown state is never final. The fault tests inject crashes and RPC faults at every step.
+- **Off-chain brakes beside the on-chain one.** Four protections (cooldown, stop-loss guard, maximum drawdown and low-profit locks) read closed trades rebuilt from the chain's events, lock new entries with a stated reason, and lift on their own. The vault's own loss ladder is shown beside them.
+- **A keeper that can only help.** A third key, separate from the agent's and the owner's, writes the world price into the feed, settles decisions at their horizons, rolls the vault's day, and closes a position whose exit rule has fired when the agent has not acted. It can only make calls the contracts allow, and nothing it does can move funds anywhere but back into the vault.
+- **The chat cannot invent a number.** Every figure in a reply must come from a value that turn's tools read, to the precision written, with its unit, in English and Korean. A near miss is reported and never accepted. A narration screen refuses six things before you see them: a figure nothing vouches for, a claim of execution no confirmed fill supports, false certainty over a trade that is sent but not confirmed, a forecast, advice, and a refusal left unmentioned.
+- **A live stream that never silently skips.** The app's events carry sequence numbers. A client that reconnects receives everything it missed, in order, or is told to start over when the gap is too large.
+
 ## Check it yourself
 
 - The proof page verifies the signed record in your browser, tries the vault with real calls, and replays rulings.
