@@ -1,0 +1,185 @@
+[
+  {
+    "name": "buy, two fills, beats one swap",
+    "buy": true,
+    "assetIsToken0": false,
+    "fills": [
+      {
+        "block": 100,
+        "tx": "0xabababababababababababababababababababababababababababababababab",
+        "amountIn": "1000000000000000000",
+        "amountOut": "14748008818314126",
+        "refTick": -42101,
+        "gasQuote": "3000000000000"
+      },
+      {
+        "block": 160,
+        "tx": "0xabababababababababababababababababababababababababababababababab",
+        "amountIn": "1000000000000000000",
+        "amountOut": "14648008818314126",
+        "refTick": -42131,
+        "gasQuote": "2900000000000"
+      }
+    ],
+    "oneSwap": {
+      "block": 99,
+      "amountOut": "28796017636628252",
+      "why": "quoted"
+    },
+    "want": {
+      "side": "buy",
+      "fills": [
+        {
+          "block": 100,
+          "tx": "0xabababababababababababababababababababababababababababababababab",
+          "amount_in": 1000000000000000000,
+          "amount_out": 14748008818314126,
+          "ref_tick": -42101,
+          "gas_quote": 3000000000000
+        },
+        {
+          "block": 160,
+          "tx": "0xabababababababababababababababababababababababababababababababab",
+          "amount_in": 1000000000000000000,
+          "amount_out": 14648008818314126,
+          "ref_tick": -42131,
+          "gas_quote": 2900000000000
+        }
+      ],
+      "spent": "2000000000000000000",
+      "received": "29396017636628252",
+      "gasQuote": "5900000000000",
+      "vsReference": "17246743424060237",
+      "vsReferenceBps": "86.23",
+      "oneSwap": {
+        "block": 99,
+        "amountOut": "28796017636628252",
+        "why": "quoted"
+      },
+      "vsOneSwap": "40406508759206558",
+      "vsOneSwapBps": "202.03"
+    }
+  },
+  {
+    "name": "buy, token0 asset, one swap impossible",
+    "buy": true,
+    "assetIsToken0": true,
+    "fills": [
+      {
+        "block": 50,
+        "tx": "0xabababababababababababababababababababababababababababababababab",
+        "amountIn": "4000000000000000000",
+        "amountOut": "59392035273244161",
+        "refTick": 42101,
+        "gasQuote": "777"
+      }
+    ],
+    "oneSwap": {
+      "block": 49,
+      "amountOut": null,
+      "why": "the pool could not take it"
+    },
+    "want": {
+      "side": "buy",
+      "fills": [
+        {
+          "block": 50,
+          "tx": "0xabababababababababababababababababababababababababababababababab",
+          "amount_in": 4000000000000000000,
+          "amount_out": 59392035273244161,
+          "ref_tick": 42101,
+          "gas_quote": 777
+        }
+      ],
+      "spent": "4000000000000000000",
+      "received": "59392035273244161",
+      "gasQuote": "777",
+      "vsReference": "832216",
+      "vsReferenceBps": "0.00",
+      "oneSwap": {
+        "block": 49,
+        "amountOut": null,
+        "why": "the pool could not take it"
+      },
+      "vsOneSwap": null,
+      "vsOneSwapBps": null
+    }
+  },
+  {
+    "name": "sell, three fills",
+    "buy": false,
+    "assetIsToken0": false,
+    "fills": [
+      {
+        "block": 10,
+        "tx": "0xabababababababababababababababababababababababababababababababab",
+        "amountIn": "1000000000000000000",
+        "amountOut": "67349097932010929471",
+        "refTick": -42101,
+        "gasQuote": "11"
+      },
+      {
+        "block": 11,
+        "tx": "0xabababababababababababababababababababababababababababababababab",
+        "amountIn": "1000000000000000000",
+        "amountOut": "67301972415550031576",
+        "refTick": -42094,
+        "gasQuote": "22"
+      },
+      {
+        "block": 12,
+        "tx": "0xabababababababababababababababababababababababababababababababab",
+        "amountIn": "1000000000000000000",
+        "amountOut": "67254879873759469254",
+        "refTick": -42087,
+        "gasQuote": "33"
+      }
+    ],
+    "oneSwap": {
+      "block": 9,
+      "amountOut": "202047293796032782413",
+      "why": "quoted"
+    },
+    "want": {
+      "side": "sell",
+      "fills": [
+        {
+          "block": 10,
+          "tx": "0xabababababababababababababababababababababababababababababababab",
+          "amount_in": 1000000000000000000,
+          "amount_out": 67349097932010929471,
+          "ref_tick": -42101,
+          "gas_quote": 11
+        },
+        {
+          "block": 11,
+          "tx": "0xabababababababababababababababababababababababababababababababab",
+          "amount_in": 1000000000000000000,
+          "amount_out": 67301972415550031576,
+          "ref_tick": -42094,
+          "gas_quote": 22
+        },
+        {
+          "block": 12,
+          "tx": "0xabababababababababababababababababababababababababababababababab",
+          "amount_in": 1000000000000000000,
+          "amount_out": 67254879873759469254,
+          "ref_tick": -42087,
+          "gas_quote": 33
+        }
+      ],
+      "spent": "3000000000000000000",
+      "received": "201905950221320430301",
+      "gasQuote": "66",
+      "vsReference": "6066",
+      "vsReferenceBps": "0.00",
+      "oneSwap": {
+        "block": 9,
+        "amountOut": "202047293796032782413",
+        "why": "quoted"
+      },
+      "vsOneSwap": "-141343574712352156",
+      "vsOneSwapBps": "-7.00"
+    }
+  }
+]

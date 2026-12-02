@@ -36,6 +36,10 @@ const PRICE_PATHS: Readonly<Record<string, string>> = {
   "app/src/lib/rules/parse.ts": "the word 'spot' in a list of words the rule parser ignores; it reads no price",
   "app/src/server/rules.ts":
     "reads each listed pool's tick only to show the pool's price on a rule card and to set the default margin the owner sees and signs; the vault checks every fill against its own TWAP gates",
+  "app/src/lib/rules/cost.ts":
+    "converts gas at a WHSK pool price it is given; every fill is judged against the reference feed's tick, never a pool's spot",
+  "app/src/server/ruleCost.ts":
+    "values a rule fill's gas at the WHSK pool's price in the fill's block, rounded up as a cost; no WHSK pool is an error, never zero gas",
   "app/src/server/read.ts": "the card's pool price is labelled the pool's; the TWAP value is null when unavailable",
 };
 const SPOT_READ = /slot0|sqrtPriceX96|spotTick|\bspot\b/;

@@ -29,6 +29,8 @@ export interface RuleItem {
   readonly progressPct: number;
   /** The owner or the guardian may still cancel it. */
   readonly canCancel: boolean;
+  /** It has filled at least once, so what it cost can be read (X6). */
+  readonly hasFills: boolean;
 }
 
 const bi = (en: string, ko: string): Bilingual => ({ en, ko });
@@ -80,6 +82,18 @@ function readListed(raw: unknown): Listed {
   };
 }
 
+/** The signed rule the gateway lists under `id`, or null: what a cost is read for, never terms the caller sends. */
+export function listedRule(
+  listing: unknown,
+  id: string,
+): { readonly ruleId: `0x${string}`; readonly rule: RuleTerms } | null {
+  const rules = (listing as { rules?: unknown } | null)?.rules;
+  if (!Array.isArray(rules)) throw new Error("the gateway's list of rules is missing");
+  const want = id.toLowerCase();
+  const l = rules.map(readListed).find((x) => x.ruleId === want);
+  return l === undefined ? null : { ruleId: l.ruleId, rule: l.rule };
+}
+
 /** Each rule the gateway lists, as the owner reads it, newest first. A list that does not read is an error. */
 export function ruleItems(listing: unknown, f: RuleFacts): RuleItem[] {
   const rules = (listing as { rules?: unknown } | null)?.rules;
@@ -129,6 +143,7 @@ export function ruleItems(listing: unknown, f: RuleFacts): RuleItem[] {
           progress,
           progressPct: Math.min(100, pct),
           canCancel,
+          hasFills: l.filled > 0n,
         };
       }
       const d = describeRule(r, pool, q);
@@ -144,6 +159,7 @@ export function ruleItems(listing: unknown, f: RuleFacts): RuleItem[] {
         progress,
         progressPct: Math.min(100, pct),
         canCancel,
+        hasFills: l.filled > 0n,
       };
     });
 }

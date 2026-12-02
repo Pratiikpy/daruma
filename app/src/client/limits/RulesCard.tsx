@@ -13,6 +13,7 @@ import type { Bilingual, Lang } from "../../lib/i18n";
 import { RULES_CHANGED } from "../../lib/rules/events";
 import { stateText, type RuleItem } from "../../lib/rules/view";
 import { ownerOrGuardian } from "../wallet";
+import { RuleCost } from "./RuleCost";
 import { SendResult } from "./SendResult";
 import { addr, bi, type Facts } from "./shared";
 import { useSend } from "./useSend";
@@ -187,6 +188,7 @@ export function RulesCard({ f, lang }: { f: Facts; lang: Lang }) {
                   {r.ruleId.slice(0, 10)}…{r.ruleId.slice(-8)}
                 </p>
               </details>
+              {r.hasFills && <RuleCost ruleId={r.ruleId} chainId={f.chainId} lang={lang} />}
               {r.canCancel && (
                 <div className="actions">
                   <button type="button" className="halt" disabled={working} onClick={() => void onCancel(r.ruleId)}>
