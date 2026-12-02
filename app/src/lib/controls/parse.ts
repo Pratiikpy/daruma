@@ -295,6 +295,70 @@ const RULES: readonly Rule[] = [
     make: (m) => set("risk", "minCash", pct(m[1] ?? m[2])),
   },
 
+  // The Limits form's own sentences and the README's examples, typed as they are printed (QA 2026-12-02: "never put more
+  // than 20 USDT in one trade" had been read as "stop trading PUT"). They sit before the asset rules, which would read
+  // the verb after "never" as a ticker.
+  // "never put more than 20 USDT in one trade", "don't spend more than 10 USDT per trade", "한 번에 20 USDT보다 많이 넣지 않기"
+  {
+    re: new RegExp(
+      String.raw`(?:never|don'?t|do not) (?:put|spend|risk|use|invest|commit|place)? ?(?:more|over|above|beyond) than ${QUOTE}? ?${QNUM} ?${QUOTE}? ?(?:in|into|on|per|for|at)? ?(?:a|one|1|each|every|any|single)? ?(?:single )?(?:trade|order|buy)`,
+    ),
+    make: (m) => set("size", "maxTrade", quote(m[1])),
+  },
+  {
+    re: new RegExp(String.raw`(?:한 ?번에|거래당) ?${QUOTE}? ?${QNUM} ?${QUOTE}? ?보다 (?:많이|더) 넣지`),
+    make: (m) => set("size", "maxTrade", quote(m[1])),
+  },
+  // "never put more than 60% of the vault into one asset", "한 자산에 금고의 60%보다 많이 넣지 않기"
+  {
+    re: new RegExp(
+      String.raw`(?:never|don'?t|do not) (?:put|keep|hold|invest|have)? ?(?:more|over|above|beyond) than ${NUMBER} ?(?:%|percent) of (?:the |my )?(?:vault|money|funds|portfolio|balance) (?:in|into|on) (?:one|a|any|each|single)? ?(?:single )?(?:asset|token|coin)`,
+    ),
+    make: (m) => set("risk", "maxAsset", pct(m[1])),
+  },
+  {
+    re: new RegExp(
+      String.raw`한 ?(?:자산|토큰|코인)에 ?(?:금고의 ?)?${NUMBER} ?(?:%|퍼센트|프로) ?보다 (?:많이|더) 넣지`,
+    ),
+    make: (m) => set("risk", "maxAsset", pct(m[1])),
+  },
+  // "always keep at least 30% of the vault in cash", "금고의 30% 이상은 항상 현금으로 두기"
+  {
+    re: new RegExp(
+      String.raw`keep (?:at least )?${NUMBER} ?(?:%|percent) of (?:the |my )?(?:vault|money|funds|portfolio|balance) (?:in )?(?:cash|usdt|stable)`,
+    ),
+    make: (m) => set("risk", "minCash", pct(m[1])),
+  },
+  {
+    re: new RegExp(
+      String.raw`(?:금고의 ?)?${NUMBER} ?(?:%|퍼센트|프로) ?이상(?:은)? ?(?:항상 )?현금(?:으로)? ?(?:두|유지)`,
+    ),
+    make: (m) => set("risk", "minCash", pct(m[1])),
+  },
+  // "stop for the day after losing 5%", "wait at least 10 minutes between trades" is above; Korean: "거래 사이에 최소 10분 기다리기"
+  {
+    re: new RegExp(String.raw`stop for the day after (?:losing|a loss of) ${QUOTE}? ?${NUMBER}${PCT} ?${QUOTE}?`),
+    make: (m) => set("risk", "dailyLoss", amountOrPct(m[1], m[2])),
+  },
+  {
+    re: new RegExp(String.raw`거래 사이에 ?(?:최소 )?${DNUM} ?${TIME_UNIT} ?기다리`),
+    make: (m) => set("frequency", "cooldown", duration(m[1], m[2])),
+  },
+  // "close a position if it falls 5% from my cost", "매수가보다 5% 떨어지면 포지션 닫기"
+  {
+    re: new RegExp(
+      String.raw`(?:close|sell|exit)(?: a| the| my)? positions? (?:if|when) (?:it )?(?:falls|drops|is down)(?: by)? ${NUMBER} ?(?:%|percent)(?: from (?:my )?(?:cost|entry|purchase|buy price))?|매수가보다 ?${NUMBER} ?(?:%|퍼센트|프로) ?(?:이상 )?떨어지면`,
+    ),
+    make: (m) => set("risk", "stopLoss", pct(m[1] ?? m[2])),
+  },
+  // "take profit when a position is 8% above my cost", "매수가보다 8% 오르면 이익 실현하기"
+  {
+    re: new RegExp(
+      String.raw`take profit (?:when|if) (?:a |the |my )?position is ${NUMBER} ?(?:%|percent) above (?:my )?(?:cost|entry|purchase|buy price)|매수가보다 ?${NUMBER} ?(?:%|퍼센트|프로) ?(?:이상 )?오르면`,
+    ),
+    make: (m) => set("risk", "takeProfit", pct(m[1] ?? m[2])),
+  },
+
   // assets: "stop trading wbtc", "don't trade WETH", "no more WHSK", "WBTC 거래 그만", "WETH 빼고", "WBTC 멈춰"
   {
     re: /\b(?:stop|quit|don't|do not|no longer|never)(?: trading| buying| touching| trade| buy| touch)? ([a-z][a-z0-9.]{1,11})\b(?! trade)/,
