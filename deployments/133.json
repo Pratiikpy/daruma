@@ -100,7 +100,8 @@
       "src/DecisionBook.sol:DecisionBook": "https://testnet-explorer.hskchain.net/address/0x5bf91f17a58b077bb061dab67547664a19921912?tab=contract",
       "src/ReferenceFeed.sol:ReferenceFeed": "https://testnet-explorer.hskchain.net/address/0x5defdd862f1fd097cd71d21b9f03ae6f7051da7b?tab=contract"
     },
-    "state": "verifying"
+    "state": "verifying",
+    "pending": "the vault and its five libraries: the testnet explorer refuses their 300 KB upload (HTTP 413 above 64 KB), Sourcify's chain-133 node no longer serves the chain, and Blockscout's shared database did not keep them (F7c, HUMAN 16)"
   },
   "transactions": [
     {

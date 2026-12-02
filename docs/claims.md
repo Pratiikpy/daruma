@@ -14,11 +14,10 @@ Kinds of check:
 
 | Id | Where | Claim | Check |
 |---|---|---|---|
-| chain-ids | README | Daruma runs on HSK Chain mainnet, chain id 177, and is tested on its testnet, chain id 133. | facts:chain-mainnet |
+| chain-ids | README | Daruma is built for HSK Chain mainnet, chain id 177, and runs on its testnet, chain id 133. | facts:chain-mainnet |
 | hskswap-official | README | Swaps go through HSKSwap's own SwapRouter02, the one its official SDK names, on both networks. | auto:hskswap-wiring |
 | claims-guard | README | Every number in this README is recomputed from its source by a script, and the check fails on any number it cannot recompute. | test:scripts/readmeFacts.test.mts |
-| status-honest | README | The contracts are deployed and source-verified on HSK Chain testnet; nothing is deployed on mainnet yet. | auto:testnet-only |
-| testnet-decisions | README | The testnet vault has committed the number of decisions stated, read from the decision book's own count. | facts:testnet-decisions |
+| status-honest | README | The contracts are deployed on HSK Chain testnet; the decision book and reference feed are source-verified on its explorer, the vault and its five libraries not yet; nothing is deployed on mainnet yet. | auto:testnet-only |
 | agent-powers | README | The agent's key can swap only through the vault's checks, tighten a limit, stop new buying and send its heartbeat; it cannot withdraw, loosen a limit, add a pool or change who owns the vault. | test:contracts/test/MandateVault.fork.t.sol |
 | limits-in-words | README | The chat drafts a proposal card that neither the language model nor the agent can sign; a tighter limit applies when the owner signs it, a looser one waits for the vault's delay and can be cancelled until then. | test:app/test/unit/proposal.test.ts |
 | loosening-waits | README | A looser limit waits in the vault for its fixed delay and can be cancelled meanwhile; a tighter one applies at once. | test:contracts/test/MandateVault.fork.t.sol |

@@ -132,9 +132,10 @@ describe("the limits, the key and the signature", () => {
 });
 
 describe("the contracts, from the deployment record", () => {
-  const VAULT = getAddress("0x58767cdfc12aa4b289f2cb330b35960058db58fa");
+  // vault v2 (2026-12-01): its manifest is deployments/133.json
+  const VAULT = getAddress("0xfac2ca70df72bfa6a1bf8745d606f59f93e1caeb");
 
-  it("lists the testnet vault's three contracts and five libraries, each with its verified source", () => {
+  it("lists the testnet vault's three contracts and five libraries, each with where its source is verified", () => {
     const c = deployedContracts(133, VAULT);
     expect(c.map((x) => x.name).sort()).toEqual([
       "DecisionBook",
@@ -153,7 +154,11 @@ describe("the contracts, from the deployment record", () => {
         .sort(),
     ).toEqual(["MandateRules", "TradeGates", "VaultAdmin", "VaultLedger", "VaultPricing"]);
     expect(c).toHaveLength(8);
-    for (const x of c) expect(x.source, x.name).toMatch(/^https:\/\//);
+    // where each source is verified, as the deployment records it: the book and the feed on the explorer; the vault
+    // and its libraries not yet (F7c: the explorer refuses their 300 KB upload), so the page claims no source for them
+    for (const x of c) expect(x.source === null, x.name).toBe(!["DecisionBook", "ReferenceFeed"].includes(x.name));
+    for (const n of ["DecisionBook", "ReferenceFeed"])
+      expect(c.find((x) => x.name === n)?.source, n).toMatch(/^https:\/\//);
     expect(c.find((x) => x.name === "MandateVault")?.address).toBe(VAULT);
   });
 

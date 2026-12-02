@@ -107,8 +107,21 @@ const AUTO: Record<string, Check> = {
     expect(existsSync(join(dir, "133.json")), "no testnet deployment is recorded");
     expect(!existsSync(join(dir, "177.json")), "a mainnet deployment is recorded: the README's status is out of date");
     const m = manifest(133);
-    expect(m.sources?.state === "verified", "the testnet sources are not all verified");
-    return `testnet only, ${Object.keys(m.sources?.links ?? {}).length} contracts and libraries source-verified`;
+    const links = Object.keys(m.sources?.links ?? {});
+    if (m.sources?.state === "verified") return `testnet only, ${links.length} contracts and libraries source-verified`;
+    // F7c: the testnet explorer refuses the vault's and its libraries' 300 KB upload, so only the book and the feed are
+    // verified there; the README says so, and the manifest names what is pending and why
+    for (const n of ["DecisionBook", "ReferenceFeed"])
+      expect(
+        links.some((k) => k.endsWith(`:${n}`)),
+        `${n}'s source is not linked on the explorer`,
+      );
+    expect(
+      !links.some((k) => k.endsWith(":MandateVault")),
+      "the vault's source is now verified: the README still says it is not",
+    );
+    expect(typeof m.sources?.pending === "string", "the manifest does not say which sources are pending and why");
+    return `testnet only; ${links.length} sources on the explorer, the vault and its libraries pending`;
   },
   deployments: async () => {
     const dir = join(root, "deployments");
@@ -126,7 +139,11 @@ const AUTO: Record<string, Check> = {
 
 interface Manifest {
   contracts: Record<string, string>;
-  sources?: { state: string; links?: Record<string, string> };
+  sources?: {
+    state: string;
+    links?: Record<string, string>;
+    pending?: string;
+  };
 }
 const manifest = (chain: number): Manifest =>
   JSON.parse(readFileSync(join(root, "deployments", `${chain}.json`), "utf8")) as Manifest;
@@ -264,8 +281,6 @@ const FACTS: Record<string, () => Promise<string>> = {
   "gas-mainnet-block": async () => units(gasPrice().block),
   "gas-mainnet-fee": async () => quoteAt(gasPrice().measuredFeeQuote, gasPrice().quoteDecimals, 3),
   "gas-smallest-buy": async () => quoteAt(gasPrice().smallestBuyQuote, gasPrice().quoteDecimals, 2),
-  "testnet-decisions": async () =>
-    String(BigInt(await rpc(TESTNET, "eth_call", [{ to: contract(133, "book"), data: "0x06661abd" }, "latest"]))),
   "tests-unit": async () => tests("unit"),
   "tests-property": async () => tests("property"),
   "tests-invariant": async () => tests("invariant"),

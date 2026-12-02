@@ -6,8 +6,8 @@ HSK Chain before it acts, and lets anyone check every step.**
 [한국어](README.ko.md)
 
 A daruma doll gets one eye painted when a goal is set and the other when it is met. Daruma works the same way: each
-decision is committed on chain before the trade, with the odds the agent gives itself, then revealed and settled
-against what actually happened. Decisions it refuses are committed and settled too, so its record shows what it chose
+decision is committed on chain before the trade, with odds the agent measures from the pool's own history, then
+revealed and settled against what actually happened. Decisions it refuses are committed and settled too, so its record shows what it chose
 not to do as well as what it did.
 
 Built for the AI Agent Trading track of the HSK Chain Horizon Hackathon, Seoul.
@@ -20,7 +20,7 @@ Built for the AI Agent Trading track of the HSK Chain Horizon Hackathon, Seoul.
   wallet because the rules that guard a position after it is bought need the position where the contract can see and
   sell it: the daily loss limit is measured on the vault's value, and a stop or a silent agent lets anyone close it.
 - **You set the limits in words.** Type "trade less often" or "never put more than twenty USDT in one trade" in the
-  chat. The chat drafts a proposal card; neither the language model nor the agent can sign it. A tighter limit
+  chat. The chat drafts a proposal card; neither the chat nor the agent can sign it. A tighter limit
   applies when your wallet signs it. A looser one waits in the vault for its fixed delay, and you can cancel it until
   then.
 - **Every decision is committed before the trade.** The agent writes what it is about to do to the decision book on
@@ -96,18 +96,20 @@ Daruma's own claims that the evidence showed wrong, and what changed.
 
 ## Where it runs
 
-- **HSK Chain testnet** (chain id <!--f:chain-testnet-->133<!--/f-->): the contracts are deployed and source-verified.
-  The vault is funded but has committed <!--f:testnet-decisions-->0<!--/f--> decisions so far: its first trades wait on
-  testnet funds for the agent's gas.
+- **HSK Chain testnet** (chain id <!--f:chain-testnet-->133<!--/f-->): the contracts are deployed. The decision book and
+  the reference feed are source-verified on the explorer; the vault and its five libraries are not yet, because the
+  explorer refuses an upload that large. The agent runs
+  there unattended: with no trade signalled it still takes a decision every hour, measuring the odds from the pool's
+  history, and a refusal is committed, revealed and settled like a trade. Every decision is on the proof page.
 - **Paper mode**: the whole product on a fork of HSK Chain mainnet (chain id <!--f:chain-mainnet-->177<!--/f-->), kept
   on mainnet's prices and gas by a labelled sync trader. Every screen and every API answer says it is paper.
 - **HSK Chain mainnet**: not deployed yet.
 
 | Testnet contract | Address |
 |---|---|
-| Vault | <!--f:testnet-vault-->0x58767cdfc12aa4b289f2cb330b35960058db58fa<!--/f--> |
-| Decision book | <!--f:testnet-book-->0x7d0a905327634f0e48b88bf44518f9c5fff61684<!--/f--> |
-| Reference feed | <!--f:testnet-feed-->0xf08ce1b29ac6fe7bcac993738c19484fa66e5592<!--/f--> |
+| Vault | <!--f:testnet-vault-->0xfac2ca70df72bfa6a1bf8745d606f59f93e1caeb<!--/f--> |
+| Decision book | <!--f:testnet-book-->0x5bf91f17a58b077bb061dab67547664a19921912<!--/f--> |
+| Reference feed | <!--f:testnet-feed-->0x5defdd862f1fd097cd71d21b9f03ae6f7051da7b<!--/f--> |
 
 `deployments/` holds the full record, and [`docs/DEPLOY.md`](docs/DEPLOY.md) shows how to check it against the chain.
 
