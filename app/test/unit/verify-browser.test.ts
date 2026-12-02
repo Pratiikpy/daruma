@@ -236,6 +236,25 @@ describe("the relay and the record route", () => {
       }),
     );
 
+  it("bounds an eth_call: at most one block's gas and a few overridden accounts (independent audit, 2026-12-02)", async () => {
+    const spy = vi.spyOn(globalThis, "fetch");
+    const call = (gas: string | undefined, accounts: number) => ({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "eth_call",
+      params: [
+        { to: "0x" + "11".repeat(20), data: "0x", ...(gas === undefined ? {} : { gas }) },
+        "latest",
+        Object.fromEntries(Array.from({ length: accounts }, (_, i) => [`0x${i.toString(16).padStart(40, "0")}`, {}])),
+      ],
+    });
+    expect((await post([call("0x" + (30_000_001).toString(16), 0)])).status).toBe(400);
+    expect((await post([call(undefined, 17)])).status).toBe(400);
+    expect((await post([{ ...call(undefined, 0), params: ["not a call", "latest"] }])).status).toBe(400);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
   it("takes a batch too long for a URL as a POST, under the same rules (the attack panel's overrides)", async () => {
     // a call carrying a contract's code as an override: far past the query string's limit
     const code = "0x" + "60".repeat(7_000);

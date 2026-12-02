@@ -1,57 +1,12 @@
-"""Decision and Constitution vocabularies, and the asymmetry that holds both halves of Track 2.
+"""The verdict vocabulary Daruma's risk circuit speaks, and the rule that a constraint may only reduce a trade.
 
-Bitget's Track 2 positioning is two requirements that pull against each other:
-
-    "The LLM is the primary trading decision-maker, not just an assistant. The Agent must sense the
-     environment, make independent judgments, and autonomously place orders with risk controls."
-
-Most of the field resolves the tension by quietly abandoning one side. Our teardowns found four
-systems that keep the LLM off the order path entirely — ``inalpha`` does it by explicit design
-(``trade-plan.ts:74-303``), AI-Trader's LLM only writes market-summary prose, Vibe-Trading's system
-prompt forbids recommendations, FinRobot has no broker at all. Each is a defensible engineering
-choice and each fails this track's positioning rule.
-
-**ARGUS resolves it with an asymmetry rather than a compromise: the Constitution may only reduce.**
-
-It can shrink a trade, demand a hedge, delay it, flatten a position, or refuse outright. It can
-never create a trade, never flip a side, never increase size. So the economic choice remains the
-LLM's — it chose the direction and the thesis, and no rule invented one for it — while the risk
-layer stays genuinely binding rather than advisory.
-
-That property is enforced here by :func:`apply_constraint`, and the enforcement is tested. It is
-the difference between "we have a risk layer" and "the risk layer cannot become the real trader".
-
-**m-of-K agreement, stated rather than implied (added 2026-09-25, item S23).** The analyst panel
-reaches the Meta-PM as a plurality — ``Panel.consensus`` picks the most common signal — and a
-plurality hides how much agreement produced it: one bullish analyst beside two neutral ones and
-three bullish analysts out of three both read "bullish". GoEmotions turns noisy multi-rater labels
-into trusted ones with a single stated knob, ``CheckAgreement(ex, min_agreement, ...)``: keep a
-label only if at least *m* raters chose it, and report the result at 1+, 2+ and 3+ side by side
-(``google-research/goemotions`` ``analyze_data.py:63-67`` and ``:222-243``, Apache-2.0; licence
-text and the "Used in" record at ``argus/licenses/google-research-goemotions-APACHE-2.0.txt``).
-:func:`m_of_k` and :func:`agreement_ladder` are that rule, adapted: changed so the labels are the
-two mutually exclusive directions rather than independent emotions, which means both directions
-reaching *m* is a *split* and yields no call — a multi-label keep-both would be a panel voting for
-a long and a short at once. Neutral and insufficient-evidence votes count in *K* and for neither
-side, because an analyst who looked and saw nothing is a real vote against acting.
-
-The vote is information, not authority. It never creates or reverses a decision — nothing here
-takes an :class:`Intent` and returns a different one — and :func:`backs` only says whether the
-panel's agreement reached the intent's side. Whether a threshold should *bind*, as a reduction, is
-a question for `eval/decision_primitives.py`'s measurement against realised moves, not for a
-constant chosen here.
-
-**Measured, and it loses (2026-09-26).** The panels' individual signals were never persisted, so the
-evaluation reconstructs them from each decision's conflict and panel lines — every assignment
-consistent with `agents/conflict.py`'s rules — and scores a panel only where all of them give the
-same call; graded against the settled move with `eval/shadow.py`'s dead zone. Over 641 recorded
-decisions: 1-of-K was right 47.6% of the time (99 of 208 graded calls), 2-of-K 45.1% (88 of 195),
-3-of-K 42.1% (8 of 19); the desk's own plurality 49.0% (175 of 357); calling "up" every time 52.9%
-(309 of 584). Decisiveness falls as the threshold rises — 53% of determinable panels call a
-direction at 1-of-K, 42% at 2-of-K, 6% at 3-of-K, none at 4-of-K — and accuracy does not rise to pay
-for it: on this record the panel's direction is not predictive at any threshold, and every
-threshold trails the plurality and the always-up base rate. So the vote stays what it is here, a
-transparent reading of how much the panel agreed, and nothing binds on it.
+Adapted from ARGUS (Prateek's earlier trading desk, credited in the README). In Daruma only :class:`Verdict` is used:
+the circuit breaker (``risk/circuit.py``) reports each check as one of its values. The rest of the module is the
+vocabulary's original companions, kept whole and tested: :func:`apply_constraint`, which lets a constraint shrink,
+delay or refuse a trade but never create one, flip its side or enlarge it; and :func:`m_of_k` and
+:func:`agreement_ladder`, an m-of-K agreement rule for a panel of signals (after ``google-research/goemotions``,
+Apache-2.0). Daruma's agent has no analyst panel, so nothing here decides a trade; the kernel's gates do
+(``kernel/gates.py``).
 """
 
 from __future__ import annotations

@@ -22,6 +22,11 @@ const MAX_LOG_SPAN = 10_000n;
 const UPSTREAM_TIMEOUT_MS = 10_000;
 const MAX_ANSWER = 4_000_000;
 const HEX = /^0x[0-9a-fA-F]{1,16}$/;
+/** An `eth_call` may ask for at most one block's gas, and override at most this many accounts: the attack panel's
+ *  scenarios override a few (`lib/attacks.ts`), and a relay open to anyone should not run arbitrary heavy code on the
+ *  public RPC it shares (independent audit, 2026-12-02). */
+const MAX_CALL_GAS = 30_000_000n;
+const MAX_OVERRIDDEN_ACCOUNTS = 16;
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 
 const refuse = (message: string, status = 400): Response =>
@@ -45,6 +50,23 @@ function check(batch: unknown): Response | null {
       return refuse("each call must be a JSON-RPC 2.0 call with a numeric id and params");
     if (typeof c.method !== "string" || !READS.has(c.method))
       return refuse(`only reads are relayed: ${[...READS].join(", ")}`, 403);
+    if (c.method === "eth_call") {
+      const call = c.params[0] as { gas?: unknown } | undefined;
+      if (call === undefined || call === null || typeof call !== "object")
+        return refuse("eth_call needs a call object");
+      if (
+        call.gas !== undefined &&
+        (typeof call.gas !== "string" || !HEX.test(call.gas) || BigInt(call.gas) > MAX_CALL_GAS)
+      )
+        return refuse(`an eth_call may ask for at most ${MAX_CALL_GAS} gas`);
+      const state = c.params[2];
+      if (state !== undefined && state !== null) {
+        if (typeof state !== "object" || Array.isArray(state))
+          return refuse("eth_call's state overrides must be an object");
+        if (Object.keys(state).length > MAX_OVERRIDDEN_ACCOUNTS)
+          return refuse(`an eth_call may override at most ${MAX_OVERRIDDEN_ACCOUNTS} accounts`);
+      }
+    }
     if (c.method === "eth_getLogs") {
       const f = c.params[0] as { address?: unknown; fromBlock?: unknown; toBlock?: unknown } | undefined;
       if (
