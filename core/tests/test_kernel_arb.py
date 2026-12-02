@@ -258,3 +258,72 @@ def test_unpriced_gas_is_refused_by_name() -> None:
     r = rule_arb(dataclasses.replace(FACTS, gas_quote=0))
     assert not r.approved
     assert r.binding == "gate 6 edge: the gas is not priced (a price of zero is never free gas)"
+
+
+# AR6: the engine's worst first fee, measured into the facts, must fit the approval's fee ceiling (testnet X9,
+# 2026-12-02: two approved arbitrages were refused by the engine before sending and their nonces spent on cancels).
+
+
+def test_a_fee_the_ceiling_covers_passes_the_fee_gate() -> None:
+    ceiling = rule_arb(FACTS).fee_ceiling_wei
+    r = rule_arb(dataclasses.replace(FACTS, fee_cap_wei=ceiling))
+    assert r.approved and [v.gate for v in r.verdicts] == [1, 2, 3, 4, 5, 6, 7, 8]
+    assert r.verdicts[-1].passed
+
+
+@pytest.mark.parametrize("over", [1, 10**12])
+def test_a_fee_above_the_ceiling_is_refused_by_the_fee_gate_alone(over: int) -> None:
+    ceiling = rule_arb(FACTS).fee_ceiling_wei
+    f = dataclasses.replace(FACTS, fee_cap_wei=ceiling + over)
+    assert refused(f) == ["fee"]
+    assert rule_arb(f).binding.startswith("gate 8 fee: the engine may need")
+
+
+def test_an_unbounded_fee_is_refused() -> None:
+    assert refused(dataclasses.replace(FACTS, fee_cap_wei=0)) == ["fee"]
+
+
+def test_facts_from_before_the_fee_gate_hash_and_rule_as_recorded() -> None:
+    """Records written before AR6 carry no fee: they keep their hash and their seven gates, so they still replay."""
+    from daruma_core.kernel.arb import arb_facts_from_plain, arb_facts_plain
+
+    plain = arb_facts_plain(FACTS)
+    assert "fee_cap_wei" not in plain
+    assert arb_facts_from_plain(plain) == FACTS
+    assert len(rule_arb(FACTS).verdicts) == 7
+    measured = arb_facts_plain(dataclasses.replace(FACTS, fee_cap_wei=5))
+    assert measured["fee_cap_wei"] == 5
+
+
+def test_a_measured_ruling_replays(tmp_path: Path) -> None:
+    ledger, rec = _ledger(tmp_path)
+    f = dataclasses.replace(FACTS, fee_cap_wei=rule_arb(FACTS).fee_ceiling_wei)
+    seq = rec.arb_facts(f).seq
+    rec.arb_ruling(rule_arb(f), seq)
+    ledger.close()
+    report = replay_directory(tmp_path)
+    assert report.ok, report.differences
+    assert report.rulings == 1
+
+
+class _FeeRpc:
+    def __init__(self, base: int, tip: int) -> None:
+        self.base, self.tip = base, tip
+
+    def request(self, method: str, params: list[object]) -> object:
+        assert method == "eth_feeHistory" and params[0] == hex(10) and params[2] == [50]
+        return {"baseFeePerGas": [hex(1)] * 10 + [hex(self.base)], "reward": [[hex(self.tip)]] * 10}
+
+
+@pytest.mark.parametrize(
+    ("gas", "base", "tip", "engine"),
+    [  # from gateway/src/engine/fees.ts: gasLimitFor(gas) * initialFees(base, tip).maxFeePerGas
+        (232_912, 500_000_000_000, 0, 295_112_100_106_302_360),
+        (40_000, 7, 5_000_000_000, 120_000_001_020_000),
+        (300_000, 123_456_789, 3, 93_855_859_500_000),
+    ],
+)
+def test_the_measured_fee_is_the_engines_own(gas: int, base: int, tip: int, engine: int) -> None:
+    from daruma_core.arbitrage.run import engine_fee_cap
+
+    assert engine_fee_cap(_FeeRpc(base, tip), gas, 1) == engine  # type: ignore[arg-type]

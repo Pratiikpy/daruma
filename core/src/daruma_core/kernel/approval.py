@@ -72,6 +72,7 @@ MAX_COMMIT_AGE_S = 590
 """Inside ``DecisionBook.MAX_COMMIT_AGE_BLOCKS`` (300 blocks, 600 s at two-second blocks): an older commitment is
 refused."""
 
+
 class ApprovalError(KernelError):
     """The minter refused: what it was handed does not re-derive to an approvable trade."""
 

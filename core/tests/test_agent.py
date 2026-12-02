@@ -3,6 +3,7 @@ opens from the recorder's spread view."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from daruma_core.agent.loop import DEFAULT_INTERVAL_S, VIEW_MAX_AGE_MS, heartbeat_due, heartbeat_interval, trigger
@@ -55,3 +56,34 @@ def test_the_best_buy_opens_and_a_sell_signal_opens_nothing() -> None:
     assert why == "0xB: action trade, edge 9.2 bp after costs"
     row, why = trigger(_view(_row("trade", buy="-40", sell="15")), 177, NOW_MS)
     assert row is None and "sells" in why
+
+
+def test_each_cycle_carries_the_engines_events_into_the_record_once(tmp_path: Path) -> None:
+    """AR6 (testnet X9, 2026-12-02): an owner's rule filled mid-run reached the record only at the next decision's
+    close. The cycle's record step carries the engine's events in, resuming after the last one recorded."""
+    import json
+    from types import SimpleNamespace
+
+    from daruma_core.agent.loop import Agent
+    from daruma_core.ledger.bridge import GatewayEvent
+    from daruma_core.ledger.chain import Ledger
+    from daruma_core.ledger.chain import Signer as LedgerSigner
+
+    ledger = Ledger(tmp_path / "record", LedgerSigner(bytes(range(32))))
+    ledger.genesis(chain_id=133, vault="0x" + "11" * 20, book="0x" + "22" * 20, policy_hash="ab" * 32)
+    state = {"intentId": "0x" + "33" * 32, "from": "PLANNED", "to": "VERIFIED", "reason": "terms match the call"}
+    stream = [GatewayEvent(4, "attempt.signed", "{}"), GatewayEvent(5, "intent.state", json.dumps(state))]
+    asked: list[int] = []
+
+    class Gw:
+        def events(self, after: int) -> list[GatewayEvent]:
+            asked.append(after)
+            return [e for e in stream if e.seq > after]
+
+    agent = Agent(SimpleNamespace(record=ledger, chain=133, agent_gw=Gw()), tmp_path, tmp_path / "v.json",  # type: ignore[arg-type]
+                  tmp_path / "STOP")  # fmt: skip
+    assert agent.record() == {"carried": 1, "through": 5}
+    assert agent.record() == {"carried": 0, "through": 5}
+    assert asked == [0, 5]
+    assert ledger.kind_of(ledger.count() - 1) == "intent" and ledger.count() == 2
+    ledger.close()

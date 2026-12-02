@@ -99,6 +99,29 @@ def wei_in_quote(rpc: Rpc, chain_id: int, whsk_pool: str, wei: int, block: Block
     return -(-(wei << 192) // sq)
 
 
+GAS_HEADROOM_PCT = 125
+"""The engine's gas limit is the estimate times this, in percent (``gateway/src/engine/fees.ts`` DEFAULT_FEES)."""
+GAS_FLOOR = 60_000
+BASE_FEE_HEADROOM_BLOCKS = 6
+TIP_MIN_WEI, TIP_MAX_WEI = 1, 2_000_000_000
+"""The engine's tip bounds (``gateway/src/reads/gas.ts`` FEE_POLICY)."""
+
+
+def engine_fee_cap(rpc: Rpc, gas: int, block: int) -> int:
+    """The most the engine may spend on its first send of a call estimated at ``gas`` (AR6): its gas limit times its
+    first fee cap, read as the engine reads them (one ``eth_feeHistory`` of 10 blocks, the 50th-percentile tips'
+    median, the next base fee grown by six full blocks). Must match ``initialFees`` and ``gasLimitFor``."""
+    history = rpc.request("eth_feeHistory", [hex(10), hex(block), [50]])
+    next_base = int(history["baseFeePerGas"][-1], 16)
+    tips = sorted(int(r[0], 16) if r else 0 for r in history.get("reward") or [])
+    tip = min(max(tips[len(tips) // 2] if tips else 0, TIP_MIN_WEI), TIP_MAX_WEI)
+    cap = next_base
+    for _ in range(BASE_FEE_HEADROOM_BLOCKS):
+        cap = (cap * 9 + 7) // 8
+    limit = max((gas * GAS_HEADROOM_PCT + 99) // 100, GAS_FLOOR)
+    return limit * (cap + tip)
+
+
 def build_facts(rpc: Rpc, chain_id: int, vault: str, executor: str, agent: str, plan: ArbPlan, block: int,
                 now: int, last_revert_at: int = 0) -> ArbFacts:  # fmt: skip
     head = rpc.request("eth_getBlockByNumber", [hex(block), False])
@@ -120,6 +143,7 @@ def build_facts(rpc: Rpc, chain_id: int, vault: str, executor: str, agent: str, 
     except ChainError as error:
         gas, simulated, note = 0, False, f"the call could not be estimated: {error}"
     gas_price = int(rpc.request("eth_gasPrice", []), 16)
+    fee_cap = engine_fee_cap(rpc, gas, block) if gas else 0
     gas_quote = 0
     if gas:
         try:
@@ -132,7 +156,7 @@ def build_facts(rpc: Rpc, chain_id: int, vault: str, executor: str, agent: str, 
         agent_key=str(st[0]), agent_expiry=int(st[1]), mandate_expiry=int(mandate_expiry),
         asset_listed=str(listed).lower() != "0x0000000000000000000000000000000000000000",
         simulated=simulated, simulation_note=note, gas_units=gas, gas_price_wei=gas_price, gas_quote=gas_quote,
-        last_revert_at=last_revert_at, plan=plan,
+        last_revert_at=last_revert_at, plan=plan, fee_cap_wei=fee_cap,
     )  # fmt: skip
 
 

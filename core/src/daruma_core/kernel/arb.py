@@ -63,6 +63,11 @@ class ArbFacts:
     last_revert_at: int
     """When the agent's last arbitrage failed on chain (unix seconds, from the record), or 0 when none has."""
     plan: ArbPlan
+    fee_cap_wei: int | None = None
+    """The most the agent's engine may spend sending it at this block (AR6): its gas limit (the estimate with 25%
+    headroom, ``gateway/src/engine/fees.ts``) times its first fee cap (the next base fee after six full blocks of
+    growth, plus the clamped median tip). None in facts recorded before this was measured: their rulings had no fee
+    gate and replay without one."""
 
 
 @dataclass(frozen=True)
@@ -114,7 +119,10 @@ class ArbRuling:
 
 
 def arb_facts_plain(f: ArbFacts) -> dict[str, Any]:
-    return asdict(f)
+    d = asdict(f)
+    if f.fee_cap_wei is None:  # facts from before AR6 hash as they were recorded
+        del d["fee_cap_wei"]
+    return d
 
 
 def arb_facts_hash(f: ArbFacts) -> str:
@@ -125,13 +133,22 @@ def arb_facts_from_plain(d: dict[str, Any]) -> ArbFacts:
     return ArbFacts(**{**d, "plan": ArbPlan(**d["plan"])})
 
 
+def fee_verdict(f: ArbFacts, ceiling: int) -> ArbVerdict:
+    """Gate 8 (AR6): the engine refuses to send a transaction whose worst first fee is above the approval's ceiling,
+    so a ruling that approved one only spent a nonce on a cancel (testnet, X9, 2026-12-02). Refused here instead."""
+    cap = f.fee_cap_wei or 0
+    return ArbVerdict(8, "fee", 0 < cap <= ceiling,
+                      "the engine's fee could not be bounded" if cap <= 0
+                      else f"the engine may need {cap} wei of fees; the profit allows {ceiling} wei")  # fmt: skip
+
+
 def rule_arb(f: ArbFacts, policy: ArbPolicy | None = None) -> ArbRuling:
     """Rule on one arbitrage. Every gate is evaluated; the first refusal is named."""
     p = policy or ArbPolicy()
     plan = f.plan
     age = f.now - f.block_time
     need = f.gas_quote + f.gas_quote * p.gas_margin_bps // BPS
-    verdicts = (
+    verdicts: tuple[ArbVerdict, ...] = (
         ArbVerdict(1, "halt", not f.paused and not f.entries_paused,
                    "the vault is halted" if f.paused else "the vault's entries are paused" if f.entries_paused
                    else "not halted"),
@@ -153,9 +170,11 @@ def rule_arb(f: ArbFacts, policy: ArbPolicy | None = None) -> ArbRuling:
                    "no arbitrage has failed" if f.last_revert_at == 0
                    else f"the last failed {f.now - f.last_revert_at} s ago, at least {p.revert_cooldown_s} s"),
     )  # fmt: skip
+    ceiling = fee_ceiling(f, p)
+    if f.fee_cap_wei is not None:
+        verdicts = (*verdicts, fee_verdict(f, ceiling))
     refused = next((v for v in verdicts if not v.passed), None)
     fh = arb_facts_hash(f)
-    ceiling = fee_ceiling(f, p)
     body = {
         "factsHash": fh,
         "verdicts": [asdict(v) for v in verdicts],

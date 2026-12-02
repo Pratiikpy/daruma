@@ -5,7 +5,9 @@ Each cycle runs, in order, every step isolated from the others so one failing ne
 5.16): the kill switch first; the keeper's duties (references, settlements, stops); the heartbeat when a third of the
 vault's timeout has passed; the arbitrage pass; and the directional step, which takes the open decision a step
 further, or opens one only when the recorder's spread view says a pool's action is ``trade`` (an action only a
-hypothesis that survived its kill tests can give). Each cycle's outcome is written to ``agent.json``.
+hypothesis that survived its kill tests can give); and last, the engine's events carried into the record, so a fill
+sent this cycle (an owner's rule, an arbitrage, a keeper's exit) is in the record by the cycle's end rather than at
+the next decision's close (AR6). Each cycle's outcome is written to ``agent.json``.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from daruma_core.chain.reader import view
 from daruma_core.chain.vault import Mandate
 from daruma_core.keeper.runner import GatewayError
 from daruma_core.kernel.approval import approve
+from daruma_core.ledger.bridge import Bridge
 from daruma_core.ledger.recorder import Recorder
 from daruma_core.rules.runner import rules_once
 from daruma_core.spine.__main__ import Assembly
@@ -118,6 +121,7 @@ class Agent:
             self._step(steps, "arbitrage", lambda: self.arbitrage().summary())
         self._step(steps, "rules", self.rules)
         self._step(steps, "decision", self.decision)
+        self._step(steps, "record", self.record)
         self._write(status)
         return status
 
@@ -159,6 +163,12 @@ class Agent:
                               self.x.approval_key, spine.signer(), spine.ceiling("ruleFill"), self.x.agent_gw,
                               self._send)  # fmt: skip
         return [{"rule": o.rule_id, "sent": o.sent, "why": o.why} for o in outcomes]
+
+    def record(self) -> dict[str, Any]:
+        """The engine's events since the last one recorded, carried in (idempotent: the spine's close does the same)."""
+        bridge = Bridge(self.x.record, self.x.chain)
+        written = bridge.carry(self.x.agent_gw.events(bridge.last_seq))
+        return {"carried": written, "through": bridge.last_seq}
 
     def decision(self) -> dict[str, Any]:
         if self.decision_path.exists():
