@@ -87,3 +87,42 @@ def test_each_cycle_carries_the_engines_events_into_the_record_once(tmp_path: Pa
     assert asked == [0, 5]
     assert ledger.kind_of(ledger.count() - 1) == "intent" and ledger.count() == 2
     ledger.close()
+
+
+def test_the_loop_outlives_the_node_going_down(tmp_path: Path) -> None:
+    """X9, 2026-12-02: one HTTP 503 on the head read ended the unattended run. The loop now writes the outage to
+    agent.json, waits it out with a doubling wait, and carries on when the node answers again."""
+    import json
+    from types import SimpleNamespace
+
+    from daruma_core.agent import loop
+    from daruma_core.agent.loop import Agent
+    from daruma_core.chain.reader import ChainError
+
+    answers: list[object] = [ChainError("eth_blockNumber: HTTP 503 from the node"), OSError("refused"), "0x10", "0x11"]
+
+    class Rpc:
+        def request(self, method: str, params: list[object]) -> object:
+            assert method == "eth_blockNumber"
+            a = answers.pop(0) if answers else "0x11"
+            if isinstance(a, Exception):
+                raise a
+            return a
+
+    slept: list[float] = []
+    agent = Agent(SimpleNamespace(rpc=Rpc()), tmp_path, tmp_path / "v.json", tmp_path / "STOP", clock=lambda: 1.0)  # type: ignore[arg-type]
+    cycles: list[int] = []
+    agent.cycle = lambda: cycles.append(1) or {}  # type: ignore[method-assign]
+    real_sleep = loop.time.sleep
+    loop.time.sleep = slept.append  # type: ignore[assignment]
+    try:
+        seen: list[dict[str, object]] = []
+        real_write = agent._write
+        agent._write = lambda status: (seen.append(status), real_write(status))  # type: ignore[method-assign]
+        agent.run(cycles=2, poll_s=1.0)
+    finally:
+        loop.time.sleep = real_sleep  # type: ignore[assignment]
+    assert len(cycles) == 2, "both cycles ran once the node answered"
+    assert slept[:2] == [1.0, 2.0], "the wait doubles while the node is down"
+    assert [s.get("outage", "")[:10] for s in seen] == ["ChainError", "OSError: r"]
+    assert json.loads((tmp_path / "agent.json").read_text())["outage"].startswith("OSError")

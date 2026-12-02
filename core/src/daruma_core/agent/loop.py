@@ -41,6 +41,8 @@ VIEW_MAX_AGE_MS = 180_000
 DONE = frozenset({"INCLUDED", "SAFE", "FINAL"})
 FAILED = frozenset({"INCLUDED_REVERTED", "FINAL_REVERTED", "REJECTED", "EXPIRED_UNSENT", "CANCELLED", "CONFLICT"})
 WAIT_S = 300
+MAX_OUTAGE_WAIT_S = 60.0
+"""The longest the loop waits between tries while the chain cannot be read."""
 
 
 # ------------------------------------------------------------------------------------------------ pure rules
@@ -222,14 +224,27 @@ class Agent:
         raise GatewayError(f"intent {intent} was not included within {WAIT_S} s", retryable=True)
 
     def run(self, cycles: int | None = None, poll_s: float = 1.0) -> None:
-        """A cycle at every new block, until ``cycles`` have run (forever when None)."""
+        """A cycle at every new block, until ``cycles`` have run (forever when None).
+
+        Nothing the chain does ends the loop: each step is isolated inside a cycle, and a failure outside the steps (the
+        node down, a 503, a refused head read) is written to ``agent.json`` and waited out, the wait doubling from
+        ``poll_s`` to ``MAX_OUTAGE_WAIT_S``. Found in X9 on 2026-12-02: one HTTP 503 on the head read ended the run.
+        """
         last = -1
         n = 0
+        wait = poll_s
         while cycles is None or n < cycles:
-            block = int(self.x.rpc.request("eth_blockNumber", []), 16)
-            if block != last:
-                self.cycle()
-                last = block
-                n += 1
-            else:
-                time.sleep(poll_s)
+            try:
+                block = int(self.x.rpc.request("eth_blockNumber", []), 16)
+                if block != last:
+                    self.cycle()
+                    last = block
+                    n += 1
+                else:
+                    time.sleep(poll_s)
+                wait = poll_s
+            except Exception as error:  # the loop outlives any one failure; it is recorded, never swallowed
+                self._write({"atMs": int(self.clock() * 1000), "block": last, "steps": {},
+                             "outage": f"{type(error).__name__}: {error}", "retryInS": wait})  # fmt: skip
+                time.sleep(wait)
+                wait = min(wait * 2, MAX_OUTAGE_WAIT_S)
