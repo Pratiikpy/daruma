@@ -48,19 +48,34 @@ export function revertData(e: unknown): Hex | null {
   return null;
 }
 
-export function userRejected(e: unknown): boolean {
+/** Whether `code` is anywhere in a viem error chain (an outer error often carries a code of its own). */
+function hasCode(e: unknown, code: number): boolean {
   let cur: unknown = e;
   for (let i = 0; i < 10 && cur !== null && typeof cur === "object"; i++) {
-    if ((cur as { code?: unknown }).code === 4001) return true;
+    if ((cur as { code?: unknown }).code === code) return true;
     cur = (cur as { cause?: unknown }).cause;
   }
   return false;
 }
 
+export function userRejected(e: unknown): boolean {
+  return hasCode(e, 4001);
+}
+
+/**
+ * EIP-1193 4100: the wallet has not let this site use the account or the method (QA 2026-12-02, MetaMask 13: the raw
+ * "has not been authorized by the user" told the owner nothing to do).
+ */
+const NOT_AUTHORIZED = bi(
+  "Your wallet has not allowed this site to use your account for this. Open your wallet, check this site is connected with the account that owns the vault, and try again. Nothing was sent.",
+  "지갑이 이 사이트에 계정 사용을 허락하지 않았습니다. 지갑을 열어 금고 소유 계정으로 이 사이트가 연결되어 있는지 확인한 뒤 다시 시도해 주세요. 아무것도 보내지 않았습니다.",
+);
+
 /** A failure from the wallet or the vault, as one sentence. */
 export function failure(e: unknown, ctx: ErrorContext): Bilingual {
   if (userRejected(e))
     return bi("You declined in your wallet. Nothing was sent.", "지갑에서 거절했습니다. 아무것도 보내지 않았습니다.");
+  if (hasCode(e, 4100)) return NOT_AUTHORIZED;
   const d = revertData(e);
   if (d) return explainRevert(d, ctx);
   const line = (e instanceof Error ? e.message : String(e)).split("\n")[0] ?? "";
