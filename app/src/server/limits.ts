@@ -8,6 +8,7 @@ import "server-only";
 import { birthBlock } from "./birth";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { deploymentsDir } from "./config";
 import { mandateVaultAbi } from "@daruma/abi";
 import { erc20Abi, getAddress, parseAbi, type Address, type Hex, type PublicClient } from "viem";
 import { CHAINS } from "../lib/chains";
@@ -88,7 +89,7 @@ export interface LimitsFacts extends ControlFacts {
 /** The verified-source links the deployment recorded (`deployments/<chain>.json`), when it deployed this vault. */
 function sourceLinks(chainId: number, vault: Address): Record<string, string> {
   try {
-    const file = join(process.cwd(), "..", "deployments", `${chainId}.json`);
+    const file = join(deploymentsDir(), `${chainId}.json`);
     const d = JSON.parse(readFileSync(file, "utf8")) as {
       contracts?: { vault?: string };
       sources?: { links?: Record<string, string> };

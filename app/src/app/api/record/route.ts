@@ -6,6 +6,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { NextRequest } from "next/server";
 import { limited } from "../../../server/limit";
+import { mirrorFresh } from "../../../server/mirror";
 import { recordFromEnv } from "../../../server/record";
 import { labelled } from "../../../server/mode";
 
@@ -13,9 +14,10 @@ export const dynamic = "force-dynamic";
 
 const DAY_FILE = /^\d{4}-\d{2}-\d{2}\.jsonl$/;
 
-function handleGET(req: NextRequest): Response {
+async function handleGET(req: NextRequest): Promise<Response> {
   const slow = limited(req);
   if (slow !== null) return slow;
+  await mirrorFresh();
   const src = recordFromEnv();
   const missing = (message: string) =>
     new Response(JSON.stringify({ error: { code: "NO_RECORD", message } }), {

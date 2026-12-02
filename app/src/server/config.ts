@@ -17,6 +17,12 @@ export interface LiveConfig {
   readonly arb: Address | null;
 }
 
+/** Where the deployment manifests are: `DARUMA_DEPLOYMENTS_DIR` (a host that copies them from the origin), else the
+ *  repository's `deployments/` beside the app. */
+export function deploymentsDir(env: Readonly<Record<string, string | undefined>> = process.env): string {
+  return env.DARUMA_DEPLOYMENTS_DIR ?? join(process.cwd(), "..", "deployments");
+}
+
 /** From the environment, or the deployment file of the chain named there. */
 export function configFromEnv(env: Readonly<Record<string, string | undefined>> = process.env): LiveConfig {
   const chainId = Number(env.DARUMA_CHAIN_ID ?? "133");
@@ -25,7 +31,7 @@ export function configFromEnv(env: Readonly<Record<string, string | undefined>> 
   let vault = env.DARUMA_VAULT;
   let arb = env.DARUMA_ARB;
   if (!vault) {
-    const file = join(process.cwd(), "..", "deployments", `${chainId}.json`);
+    const file = join(deploymentsDir(env), `${chainId}.json`);
     const contracts = (JSON.parse(readFileSync(file, "utf8")) as { contracts: { vault: string; arb?: string } })
       .contracts;
     vault = contracts.vault;

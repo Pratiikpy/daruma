@@ -9,6 +9,7 @@ import { mandateVaultAbi } from "@daruma/abi";
 import { getAddress, type Address, type PublicClient } from "viem";
 import type { CardFacts } from "../lib/card";
 import type { Activity, Fill, Refusal } from "../lib/answer/types";
+import { mirrorFresh } from "./mirror";
 import { readSignedRecord } from "./record";
 import type { GatewayConfig } from "./relay";
 
@@ -134,6 +135,7 @@ async function pendingIn(g: GatewayConfig): Promise<number | null> {
 }
 
 export async function readActivity(s: ActivitySources): Promise<Activity> {
+  await mirrorFresh();
   const to = s.card.block;
   const from = await windowStart(s.client, to, s.card.blockTime);
   const [fills, refusals, pending] = await Promise.all([

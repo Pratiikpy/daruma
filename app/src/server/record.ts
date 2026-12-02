@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { parse as parseRecord, verifyRecord } from "@daruma/verify";
 import type { Entry } from "../lib/answer/record";
 import { configFromEnv } from "./config";
+import { mirrorFresh } from "./mirror";
 
 export interface RecordSource {
   readonly dir: string;
@@ -49,6 +50,7 @@ export type RecordRead =
 /** The record read and checked: whole, signed by its key, and this deployment's (its genesis names this chain and
  *  vault). A record that verifies but is another vault's is never shown as this one's. */
 export async function readRecord(src: RecordSource, deployment: Deployment = configFromEnv()): Promise<RecordRead> {
+  await mirrorFresh();
   let text: string;
   try {
     const files = readdirSync(src.dir)

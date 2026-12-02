@@ -96,7 +96,7 @@ Daruma's own claims that the evidence showed wrong, and what changed.
 
 ## Where it runs
 
-- **HSK Chain testnet** (chain id <!--f:chain-testnet-->133<!--/f-->): the contracts are deployed. The decision book and
+- **HSK Chain testnet** (chain id <!--f:chain-testnet-->133<!--/f-->), live at https://daruma.knole.me: the contracts are deployed. The decision book and
   the reference feed are source-verified on the explorer; the vault and its five libraries are not yet, because the
   explorer refuses an upload that large. The agent runs
   there unattended: with no trade signalled it still takes a decision every hour, measuring the odds from the pool's

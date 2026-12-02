@@ -6,6 +6,7 @@
 import "server-only";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { deploymentsDir } from "./config";
 import { getAddress, type Address } from "viem";
 import { evidenceDir, readSpread, SPREAD_STALE_MS, type SpreadView } from "./desk";
 import { readLimits, type LimitsRead } from "./limits";
@@ -24,14 +25,15 @@ export interface ContractLine {
 const MAIN: Readonly<Record<string, string>> = { vault: "MandateVault", book: "DecisionBook", feed: "ReferenceFeed" };
 
 /** Every contract and library of this vault's deployment, or none when the record is of another vault. */
-export function deployedContracts(chainId: number, vault: Address, cwd = process.cwd()): readonly ContractLine[] {
+export function deployedContracts(chainId: number, vault: Address, cwd?: string): readonly ContractLine[] {
   let d: {
     contracts?: Record<string, string>;
     libraries?: Record<string, string>;
     sources?: { links?: Record<string, string> };
   };
   try {
-    d = JSON.parse(readFileSync(join(cwd, "..", "deployments", `${chainId}.json`), "utf8")) as typeof d;
+    const dir = cwd === undefined ? deploymentsDir() : join(cwd, "..", "deployments");
+    d = JSON.parse(readFileSync(join(dir, `${chainId}.json`), "utf8")) as typeof d;
   } catch {
     return [];
   }

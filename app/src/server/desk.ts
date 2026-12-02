@@ -15,6 +15,7 @@ import type { TwinView } from "../lib/twin";
 import { birthBlock } from "./birth";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { mirrorFresh } from "./mirror";
 import { decisionBookAbi, mandateVaultAbi, referenceFeedAbi } from "@daruma/abi";
 import { getAddress, parseAbi, type Address, type Hex, type PublicClient } from "viem";
 import { buildCard, deadMan, type LiveCard } from "../lib/card";
@@ -268,6 +269,7 @@ export function evidenceDir(env: Readonly<Record<string, string | undefined>> = 
 
 /** The governed and ungoverned twin the core wrote (`python -m daruma_core.analysis twin`), or why there is none. */
 export async function readTwin(dir: string): Promise<{ view: TwinView | null; why: string | null }> {
+  await mirrorFresh();
   try {
     const view = JSON.parse(await readFile(join(dir, "view", "twin.json"), "utf8")) as TwinView;
     if (!Array.isArray(view.rows) || typeof view.frames !== "number")
@@ -279,6 +281,7 @@ export async function readTwin(dir: string): Promise<{ view: TwinView | null; wh
 }
 
 export async function readSpread(dir: string): Promise<{ view: SpreadView | null; why: string | null }> {
+  await mirrorFresh();
   try {
     const view = JSON.parse(await readFile(join(dir, "view", "spread.json"), "utf8")) as SpreadView;
     if (typeof view.atMs !== "number" || !Array.isArray(view.rows))

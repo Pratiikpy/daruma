@@ -4,7 +4,7 @@
   "packageManager": "pnpm@10.32.1",
   "type": "module",
   "scripts": {
-    "test": "pnpm -r --if-present test && vitest run --dir scripts",
+    "test": "pnpm -r --if-present test && vitest run --dir scripts && node --test ops/origin",
     "typecheck": "pnpm -r --if-present typecheck && tsc -p scripts",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",

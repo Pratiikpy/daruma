@@ -6,10 +6,12 @@
 import "server-only";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { mirrorFresh } from "./mirror";
 import { evidenceDir } from "./desk";
 import type { PaperSync } from "../lib/mode";
 
 export async function readPaperSync(dir: string = evidenceDir()): Promise<PaperSync | null> {
+  await mirrorFresh();
   try {
     const v = JSON.parse(await readFile(join(dir, "view", "paper-sync.json"), "utf8")) as {
       atMs?: number;

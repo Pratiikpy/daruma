@@ -81,6 +81,16 @@ function turn(origin: string, now: number): number | null {
  * a read fails at once with `RpcBusyError` and nothing is sent, so the server never adds to a limit it has hit. The
  * screens then show their last good reading with its age and say when the next read will be tried.
  */
+/** A host whose chain reads go through the origin (`ops/origin`) proves itself to it with `DARUMA_ORIGIN_SECRET`. The
+ *  header goes to the RPC URL only, which is the origin there, never a public node. */
+function withOrigin(init?: RequestInit): RequestInit | undefined {
+  const secret = process.env.DARUMA_ORIGIN_SECRET;
+  if (secret === undefined || secret === "") return init;
+  const headers = new Headers(init?.headers);
+  headers.set("x-daruma-origin", secret);
+  return { ...init, headers };
+}
+
 export const pacedFetch: typeof fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   const key = new globalThis.URL(url).origin;
@@ -91,7 +101,7 @@ export const pacedFetch: typeof fetch = async (input, init) => {
     if (wait === null) throw new RpcBusyError(Date.now() + LONGEST_QUEUE_MS);
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
   }
-  const res = await fetch(input, init);
+  const res = await fetch(input, withOrigin(init));
   if (res.status !== 429) return res;
   const said = Number.parseInt(res.headers.get("retry-after") ?? "", 10);
   const wait = Number.isNaN(said) || said <= 0 ? DEFAULT_WAIT_S : Math.min(said, LONGEST_WAIT_S);

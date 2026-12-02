@@ -7,6 +7,7 @@
 import "server-only";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { mirrorFresh } from "./mirror";
 import { decodeEventLog, getAddress, parseAbi, type Address, type Hex, type PublicClient } from "viem";
 import { mandateVaultAbi } from "@daruma/abi";
 import { CHAINS } from "../lib/chains";
@@ -117,6 +118,7 @@ export async function readGasCosts(
 
 /** The one cycle the core's fork test measured (`evidence/gas/fork-133.json`), or null when it is not there. */
 export async function readForkGas(dir: string): Promise<ForkGas | null> {
+  await mirrorFresh();
   try {
     const v = JSON.parse(await readFile(join(dir, "gas", "fork-133.json"), "utf8")) as Partial<ForkGas>;
     if (

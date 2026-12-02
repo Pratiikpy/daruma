@@ -107,3 +107,23 @@ It reads only the manifest, the compiled artifacts and the chain. It confirms th
 compiled code, that the wiring is as recorded, and that every pool called listed is listed. Once mainnet is deployed,
 give it both manifests (`deployments/133.json deployments/177.json`) and it also confirms that testnet and mainnet run
 the same compiled code. `pnpm claims:check` runs it, and CI runs the command above as written.
+
+## Publishing the site from the machine that runs the agent
+
+The public site runs on the same machine as the agent and the gateway, published through a Cloudflare tunnel (the
+tunnel's ingress lists only the site). Three small pieces make that safe and light on the public RPC:
+
+- **The origin** (`ops/origin/server.mjs`, tested by `node --test ops/origin`) is the one process the site reads the
+  chain and the agent's files through. Its `/rpc` relays reads only, caches each answer for a block (a block pinned by
+  number for an hour), shares one upstream call between identical requests, and paces every upstream call
+  (`RPC_PER_SECOND`, 2 beside a running agent), so any number of visitors cost the public RPC the same few requests a
+  second. It answers only a caller that sends `ORIGIN_SECRET`. Its `/files` serves the signed record cut after its last
+  whole line, the manifests and the evidence views by exact name; its `/gw` passes only the gateway's four public
+  routes.
+- **The site** runs with `DARUMA_RPC_URL` pointing at the origin's `/rpc`, `DARUMA_ORIGIN_SECRET`, and
+  `DARUMA_ORIGIN_URL`, from which it copies the agent's files into a temporary folder and reads them there
+  (`app/src/server/mirror.ts`), refreshed every 15 s. With `DARUMA_ORIGIN_URL` unset it reads the disk as before.
+- **A serverless host is possible** the same way: set `DARUMA_ORIGIN_URL` to a public address of the origin and the
+  site needs no disk of its own. The agent and the gateway cannot run there: they run all day, keep a database and hold
+  the signing keys.
+
