@@ -11,7 +11,6 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Pratiikpy/daruma/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Pratiikpy/daruma/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-blue">
   <img alt="HSK Chain testnet 133" src="https://img.shields.io/badge/HSK%20Chain-testnet%20133-C8372D">
   <img alt="Track 1: AI Agent Trading" src="https://img.shields.io/badge/Track%201-AI%20Agent%20Trading-1F2A44">
