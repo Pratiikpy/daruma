@@ -1,16 +1,83 @@
-# Daruma (다루마)
+<p align="center">
+  <img src="docs/media/logo.png" width="112" alt="Daruma, a red daruma doll face with one eye painted">
+</p>
 
-**HSKSwap에서 거래하는 작은 트레이딩 에이전트입니다. 사용자가 말로 정한 한도 안에서만 거래하고, 행동하기 전에 결정을
-HSK Chain에 먼저 약속하며, 누구나 모든 단계를 확인할 수 있습니다.**
+<h1 align="center">Daruma (다루마)</h1>
 
-[English](README.md)
+<p align="center">
+  <b>사용자가 정한 한도 안에서만 움직이고 모든 단계를 증명하는, HSKSwap용 트레이딩 에이전트입니다.</b><br>
+  한도는 한국어나 영어로 말하듯 정하고, 에이전트는 행동하기 전에 결정을 HSK Chain에 먼저 약속하며,<br>
+  무엇을 했고 무엇을 거절했는지 누구나 확인할 수 있습니다.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Pratiikpy/daruma/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Pratiikpy/daruma/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-blue">
+  <img alt="HSK Chain testnet 133" src="https://img.shields.io/badge/HSK%20Chain-testnet%20133-C8372D">
+  <img alt="Track 1: AI Agent Trading" src="https://img.shields.io/badge/Track%201-AI%20Agent%20Trading-1F2A44">
+  <img alt="Interface languages" src="https://img.shields.io/badge/UI-English%20%2B%20%ED%95%9C%EA%B5%AD%EC%96%B4-2E7D32">
+</p>
+
+<p align="center">
+  <a href="https://daruma.knole.me"><b>라이브 앱</b></a> ·
+  <a href="https://youtu.be/Uoy3unSMALo"><b>데모 영상</b></a> ·
+  <a href="https://daruma.knole.me/proof"><b>직접 깨 보기</b></a> ·
+  <a href="https://congruous-neighbor-289.notion.site/Daruma-A-trading-agent-that-stays-inside-your-limits-and-proves-every-step-42adfbac05cc81189ba5c1a086219ee4"><b>전체 소개글</b></a> ·
+  <a href="README.md">English</a>
+</p>
+
+<p align="center">
+  <a href="https://youtu.be/Uoy3unSMALo"><img src="docs/media/cover.png" width="880" alt="Daruma launch film"></a>
+</p>
+
+> **HSK Chain Horizon 해커톤(서울) · AI 에이전트 트레이딩 트랙.** HSK Chain 테스트넷의 테스트 자금으로 돌아갑니다. 투자 조언이 아닙니다.
 
 다루마 인형은 목표를 정할 때 한쪽 눈을, 이루었을 때 나머지 눈을 그려 넣습니다. 다루마도 같은 방식으로 일합니다. 모든
 결정은 거래 전에 에이전트가 풀의 과거 가격에서 잰 확률과 함께 체인에 약속되고, 그 뒤에 공개되며, 실제로 일어난 일과 대조해
 정산됩니다. 거래하지 않기로 한 결정도 똑같이 약속되고 정산되므로, 기록에는 한 일뿐 아니라 하지 않기로 한 일도
 남습니다.
 
-서울에서 열린 HSK Chain Horizon 해커톤의 AI 에이전트 트레이딩 트랙을 위해 만들었습니다.
+## See it
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/media/limits-korean.jpg" alt="내 말로 정하는 한도"><br><sub><b>내 말로 정하는 한도</b><br>한국어로 정하고, 내 지갑의 서명으로만 적용됩니다</sub></td>
+    <td width="50%" valign="top"><img src="docs/media/rule-cost.jpg" alt="체결마다 항목별로"><br><sub><b>체결마다 항목별로</b><br>수수료, 가격 영향, 가스를 금고의 기준가에 비춰 보여 줍니다</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/media/ask.jpg" alt="왜 그랬는지 물어보기"><br><sub><b>왜 그랬는지 물어보기</b><br>서명된 기록으로 답하고, 모든 줄이 출처 항목을 밝힙니다</sub></td>
+    <td width="50%" valign="top"><img src="docs/media/decision-refusal.jpg" alt="거절도 먼저 약속하고 나중에 정산"><br><sub><b>거절도 먼저 약속하고 나중에 정산</b><br>제시한 확률, 작동한 관문, 정산</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/media/attack.jpg" alt="직접 깨 보기"><br><sub><b>직접 깨 보기</b><br>실제 금고에 대한 열한 가지 공격 중 열 가지를 컨트랙트가 직접 이유를 대며 거절</sub></td>
+    <td width="50%" valign="top"><img src="docs/media/verify-tamper.jpg" alt="브라우저에서 기록 검증"><br><sub><b>브라우저에서 기록 검증</b><br>한 바이트만 바꿔도 바로 그 항목에서 체인이 끊깁니다</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/media/desk.jpg" alt="데스크"><br><sub><b>데스크</b><br>자산가치, 포지션, 위험, 작동 중인 보호 장치, 스프레드 감시</sub></td>
+    <td width="50%" valign="top"><img src="docs/media/landing.jpg" alt="실시간 금고"><br><sub><b>실시간 금고</b><br>블록마다 HSK Chain에서 읽으며, 보는 데 지갑이 필요 없습니다</sub></td>
+  </tr>
+</table>
+
+## 바로 써 보기
+
+보는 데는 설치도 지갑도 필요 없습니다. 아래는 모두 라이브 사이트에 있습니다.
+
+| | | |
+|---|---|---|
+| **왜 그랬는지 묻기** | **직접 깨 보기** | **기록 검증하기** |
+| [채팅](https://daruma.knole.me/chat)에서 *"왜 거래 안 했어?"*라고 묻고, 각 줄이 가리키는 기록 항목을 열어 보세요. | [증명 페이지](https://daruma.knole.me/proof)에서 *열한 가지 모두 실행*을 누르면 정상 거래 하나는 통과하고 공격 열 가지는 거절됩니다. | 같은 페이지에서 *내 브라우저에서 검증*, 이어서 *한 바이트 바꾸기*를 누르면 그 항목에서 실패합니다. |
+
+## 트레이딩 트랙이 요구하는 것과 다루마의 답
+
+| 과제가 요구하는 것 | 다루마 | 보기 |
+|---|---|---|
+| HSKSwap에서 자율적으로 거래 | 에이전트 루프가 사람 없이 돌고, 모든 스왑은 금고를 거치며 금고가 라우터 호출을 직접 만듭니다(HSKSwap 공식 SDK와 SwapRouter02). 상시 주문도 알아서 체결합니다. | [데스크](https://daruma.knole.me/desk) |
+| 시장 감시, 온체인 데이터 분석 | 풀 가격과 평균, 여러 거래소에서 합성한 세계 가격(APRO는 두 번째 확인), 모두 같은 블록에서 읽고, 풀마다 왕복 비용 전체를 곁들인 스프레드 감시를 둡니다. | [알아낸 것](#알아낸-것) |
+| 신호 발굴 | 모든 아이디어는 시험 전에 등록하고 실패하면 공개적으로 폐기합니다. 시험한 방향성 아이디어는 손실이라 에이전트는 거래하지 않습니다. | [알아낸 것](#알아낸-것) |
+| 차익거래와 스프레드 포착 | 이익이 아니면 되돌려지는, 포크 테스트를 거친 단일 트랜잭션 차익거래 실행기와, 수수료가 이익을 넘는 차익거래를 거절하는 관문. | [알아낸 것](#알아낸-것) |
+| 엄격한 위험 관리와 손절 | 커널 관문, 이어서 체인에서 금고가 다시 확인. 누구나 발동할 수 있는 손절·추적 손절·익절, 일일 손실 한도, 데드맨 규칙. | [증명](https://daruma.knole.me/proof) |
+| 포지션과 손익을 실시간으로 보여 주는 채팅 | 채팅, 라이브 카드, 데스크가 블록마다 체인에서 읽고, 모든 수치는 출처를 밝힙니다. | [채팅](https://daruma.knole.me/chat) |
+| 대화로 규모·빈도·위험·자산 조정 | 한도와 상시 주문을 말로 정하고, 내 지갑의 서명으로만 적용됩니다. | [한도](https://daruma.knole.me/limits) |
 
 ## 하는 일
 
@@ -118,7 +185,22 @@ uv run --project core python -m daruma_core.execution evidence/raw/177 --at 1795
   가지고 있어 금고는 있는 만큼만 평균을 냅니다.
 - **사용자의 규칙은 최신 블록에서 읽습니다.** 확정된 블록이 아닙니다. 금고가 체결할 때 사용자의 가격을 다시 확인하므로,
   나중에 사라지는 블록 때문에 체결이 사용자의 가격보다 나빠질 수는 없습니다.
-- **금고 자체의 소스는 아직 탐색기에서 검증되지 않았고,** 메인넷이나 공개 사이트에서는 아직 아무것도 돌아가지 않습니다.
+- **금고 자체의 소스는 아직 탐색기에서 검증되지 않았고,** 메인넷에서는 아직 아무것도 돌아가지 않습니다.
+
+## 구성 한눈에 보기
+
+```mermaid
+flowchart LR
+    U["You: words in the chat, a wallet signature"] --> C["Chat drafts a proposal card"]
+    C --> V["Your vault on HSK Chain"]
+    A["Agent loop: read, rule, commit, trade, reveal, settle"] --> K["Kernel gates and simulation"]
+    K --> B["Decision book: committed before the trade"]
+    K --> V
+    V --> R["HSKSwap router: the vault writes the only call"]
+    V --> G["Vault checks your limits again"]
+    A --> L["Signed, hash-chained record"]
+    L --> P["Proof page: verified in your browser"]
+```
 
 ## 거래 하나가 이루어지는 과정
 
@@ -158,55 +240,23 @@ uv run --project core python -m daruma_core.paper start
 
 | 종류 | 시험 수 | 다루는 것 |
 |---|---|---|
-| 단위 | <!--f:tests-unit-->1,623<!--/f--> | 커널, 계획기, 원장, 대화의 검사, 화면의 논리 |
-| 속성 | <!--f:tests-property-->8<!--/f--> | 퍼징한 컨트랙트 호출과 가격 융합에 대해 생성한 입력 |
+| 단위 | <!--f:tests-unit-->1,892<!--/f--> | 커널, 계획기, 원장, 대화의 검사, 화면의 논리 |
+| 속성 | <!--f:tests-property-->9<!--/f--> | 퍼징한 컨트랙트 호출과 가격 융합에 대해 생성한 입력 |
 | 불변식 | <!--f:tests-invariant-->4<!--/f--> | 포크 위에서 무작위 호출 순서에 대한 금고의 규칙 |
-| 포크 | <!--f:tests-fork-->164<!--/f--> | HSK Chain의 로컬 포크에서 전체 경로: 배포, 거래, 정산, 거부 |
-| 장애 주입 | <!--f:tests-fault-->51<!--/f--> | 모든 중단 지점과 RPC 장애에서의 트랜잭션 엔진 |
-| 실제 체인 | <!--f:tests-live-->84<!--/f--> | HSK Chain 자체에서 읽고, 체인 자신의 조회와 대조 |
-| **합계** | **<!--f:tests-total-->1,934<!--/f-->** | |
+| 포크 | <!--f:tests-fork-->180<!--/f--> | HSK Chain의 로컬 포크에서 전체 경로: 배포, 거래, 정산, 거부 |
+| 장애 주입 | <!--f:tests-fault-->57<!--/f--> | 모든 중단 지점과 RPC 장애에서의 트랜잭션 엔진 |
+| 실제 체인 | <!--f:tests-live-->85<!--/f--> | HSK Chain 자체에서 읽고, 체인 자신의 조회와 대조 |
+| **합계** | **<!--f:tests-total-->2,227<!--/f-->** | |
 
 포크 시험은 HSK Chain의 로컬 포크를 시작하는 시험이고, 실제 체인 시험은 실제 체인이나 거래소를 읽는 시험입니다. 시험
 세션은 표시가 없는 둘 다를 거부하므로, 종류는 시험이 실제로 하는 일과 같습니다.
 
-## 출처
+## 사용한 기술
 
-다루마는 다른 이들의 작업 위에, 허락을 받아 만들었습니다:
-
-- 저장소 도구, 주장 검사기의 틀, CI 워크플로는 Lingxi에서 가져와 고쳤습니다.
-- OpenZeppelin Contracts, MIT 라이선스, 서브모듈로 릴리스 <!--f:openzeppelin-version-->5.4.0<!--/f-->에 고정.
-- Foundry 시험 라이브러리 forge-std, MIT 또는 Apache-2.0 라이선스, 서브모듈로 고정.
-- Uniswap v4-core, 서브모듈로 릴리스 <!--f:v4core-version-->4.0.0<!--/f-->에 고정: MIT 라이선스인 `TickMath`와 `FullMath`
-  라이브러리(그리고 이들이 가져오는 두 보조 파일)만 금고의 가격 계산에 씁니다.
-- Uniswap의 v3-sdk(MIT 라이선스): 스왑 수학을 코어에서 파이썬으로 옮겨, 차익거래 규모를 HSKSwap의 풀에 맞춰 정확히
-  정합니다. HSKSwap 자체의 견적기와 단위까지 대조했습니다. Uniswap V2와 WoofSwap의 출력 공식은 그 컨트랙트에서 파이썬으로
-  다시 썼습니다.
-- HSKSwap의 공식 SDK 패키지를 게이트웨이의 의존성으로 수정 없이 씁니다: `@hskswap/sdk-core`(MIT)와
-  `@hskswap/smart-order-router`(GPL). 모든 견적의 두 번째 의견입니다.
-- 보호 장치(쿨다운, 손절 방어, 최대 낙폭, 낮은 이익 잠금)는 freqtrade(GPL 라이선스)에서 시험 시나리오와 함께 옮겼습니다.
-- 앱의 이벤트 스트림은 Vibe-Trading의 이벤트 버스와 클라이언트 훅(MIT 라이선스)을 따라 순번을 붙여 다시 만들었고,
-  약속된 한도가 한 줄로 접히는 방식은 그 위임 제안 카드를 따릅니다.
-- 게이트웨이의 HTTP 계층은 Hummingbot Gateway(Apache-2.0 라이선스)의 방식을 따릅니다: TypeBox 스키마를 쓰는 Fastify
-  경로, 다시 시도하는 RPC 프록시, 정해진 오류 코드. viem(MIT 라이선스) 위에 만들었습니다. 데스크의 차익거래 상태는
-  Hummingbot의 것을 따릅니다.
-- 대화의 차트는 언제나 서버가 실제 데이터로 만듭니다. QuantDinger(Apache-2.0 라이선스)가 대화에서 지키는 규칙입니다.
-- 활동 기록, 데스크의 배치, 상태 배너는 nofx(AGPL 라이선스)를 따릅니다: 단계마다 쉬운 이름과 상태와 시간, 게이지가
-  있는 수치 머리말, 우선순위에 따라 한 번에 하나의 배너.
-- 저자의 이전 프로젝트에서:
-  - ARGUS: 끝나지 않는 알 수 없음 상태가 있는 주문 상태, 두 기록으로 확인하는 체결, 주문장 깊이 클래스, 실행 가능한
-    차익거래 탐색, 대화가 각 숫자를 그 출처에 근거하게 하는 방식.
-  - Governor: 서술 검사의 여섯 가지 거부와, 서명된 기록을 브라우저에서 검증하는 도구.
-  - 감성 트레이딩 에이전트: 커널의 구조(모든 관문을 판정하고 가장 작은 상한을 적용), 정규 해시, 대화의 "왜" 답 뒤의
-    결정 카드, 기준선이 있는 트윈.
-  - Horos: 덧붙이기만 하는 해시 사슬 원장과 그 머리를 체인에 고정하는 방식.
-  - Kairos: 실제 운영에서 나온 두 결함을 트랜잭션 엔진의 회귀 시험으로 남겼습니다.
-  - Aletheia: 포크 관리자와 사고팔기 토큰 안전성 시험.
-  - PaperPit: 가격 기록기의 한 줄 한 프레임 기록과 재생.
-  - NightDesk: 가격 차이 관찰의 행, 각 풀의 가격 차이를 전체 비용과 행동 옆에 두는 방식.
-  - 저자의 트레이딩 연구: 검증 통계(축소 샤프 비율, CSCV에 의한 백테스트 과적합 확률, 정화된 교차 검증, 해시 사슬
-    시도 원장)와 비용 모델, 그 시험과 함께. 그 시험은 scikit-learn(BSD 라이선스)과 purgedcv(MIT)를 독립된 기준으로
-    삼아 비교합니다.
-  - POD: 숫자가 들어간 문장으로 쓰는 한도, 이름 붙은 세 가지 사전 설정, "돈은 계속 당신 것입니다" 문장들.
+- **HSK Chain과 HSKSwap:** SwapRouter02, QuoterV2, 집중 유동성 풀. HSKSwap 공식 SDK 패키지 `@hskswap/sdk-core`(MIT)와 `@hskswap/smart-order-router`는 수정 없이 게이트웨이의 의존성으로 씁니다. APRO 가격 피드는 두 번째 확인용으로 읽습니다.
+- **컨트랙트:** Solidity와 Foundry. OpenZeppelin Contracts(MIT)는 <!--f:openzeppelin-version-->5.4.0<!--/f--> 릴리스로 서브모듈에 고정, forge-std(MIT 또는 Apache-2.0), Uniswap v4-core의 `TickMath`와 `FullMath`(MIT)는 <!--f:v4core-version-->4.0.0<!--/f-->에 고정해 금고의 가격 산술에 씁니다.
+- **풀 수학:** Uniswap V3의 스왑 수학(MIT)을 파이썬으로 다시 구현해 HSKSwap 풀에 맞춰 차익거래 규모를 정확히 계산하고, HSKSwap의 quoter와 단위까지 일치함을 확인합니다.
+- **에이전트 코어:** 파이썬(uv). **게이트웨이:** TypeScript(Fastify, viem). **앱:** Next.js, Playwright, Vitest.
 
 ## 라이선스
 

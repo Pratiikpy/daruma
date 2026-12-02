@@ -1,7 +1,7 @@
 /**
  * The README holds no number that nothing checks. Every figure a reader sees is wrapped in a fact marker,
  * `<!--f:id-->value<!--/f-->`, and the claims checker recomputes each marked value from its source. Any digit left
- * outside a marker, a code span, a code block, a link target or a heading anchor fails the check.
+ * outside a marker, a code span, a code block, a link target, an HTML tag's attributes or a heading anchor fails the check.
  */
 
 export interface Fact {
@@ -36,7 +36,8 @@ export function markedFacts(text: string): Fact[] {
 
 /**
  * The text a reader sees as prose, with everything that is not a claim removed: fenced code, inline code, HTML
- * comments other than markers (already removed with their values), link and image targets, and bare URLs.
+ * comments other than markers (already removed with their values), link and image targets, HTML tags with their
+ * attributes (a width or a badge address states nothing; the words between the tags are still checked), and bare URLs.
  */
 export function prose(text: string): string {
   return (
@@ -45,6 +46,7 @@ export function prose(text: string): string {
       .replace(/```[\s\S]*?```/g, " ")
       .replace(/`[^`\n]*`/g, " ")
       .replace(/<!--[\s\S]*?-->/g, " ")
+      .replace(/<\/?[a-zA-Z][^>]*>/g, " ")
       .replace(/\]\([^)]*\)/g, "] ")
       .replace(/https?:\/\/\S+/g, " ")
       // an ordered list's markers are Markdown's numbering, not a quantity

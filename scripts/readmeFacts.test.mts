@@ -41,4 +41,9 @@ describe("README numbers", () => {
   it("does not let an unclosed marker hide the rest of the page", () => {
     expect(uncheckedNumbers("<!--f:x-->5 and 6 more")).toEqual(["5 and 6 more"]);
   });
+
+  it("ignores the attributes of an HTML tag but still checks the words between the tags", () => {
+    expect(uncheckedNumbers('<img src="docs/media/a.png" width="880" alt="a 5 b">')).toEqual([]);
+    expect(uncheckedNumbers('<td width="50%"><sub>it trades 5 times</sub></td>')).toEqual(["it trades 5 times"]);
+  });
 });
