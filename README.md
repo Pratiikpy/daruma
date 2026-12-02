@@ -113,6 +113,20 @@ Daruma's own claims that the evidence showed wrong, and what changed.
 
 `deployments/` holds the full record, and [`docs/DEPLOY.md`](docs/DEPLOY.md) shows how to check it against the chain.
 
+## What it does not do yet
+
+- **No language model is switched on.** The chat answers and drafts its cards from code, and every figure is computed.
+  A model's second path is built and tested against recorded replies, and stays off until a model and its key are
+  chosen.
+- **The book scores every claim alike.** A claim at long odds that comes true counts as much as a bold one, so the
+  calibration that sizes trades could be lifted by many easy claims. The agent states one claim an hour, with odds
+  measured from the pool's history, but the contract does not yet weigh a claim by how much it says.
+- **The testnet price window is short.** The plan asks for half an hour of the pool's average price; the testnet pool
+  keeps only a few minutes of history, so the vault averages over what there is.
+- **An owner's rule is read at the latest block,** not a finalized one. The vault checks the owner's price again at the
+  fill, so a block that later disappears cannot make a fill worse than the owner's price.
+- **The vault's own source is not verified on the explorer yet,** and nothing runs on mainnet or on a public site yet.
+
 ## How one trade happens
 
 1. **Read.** The agent reads the pool, the world price from several exchanges, the vault and its limits, all at one
