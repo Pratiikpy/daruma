@@ -87,7 +87,12 @@ export function ArbSection({
               ? `${arbs.length} completed, ${usdt(total, quoteDecimals)} ${quoteSymbol} booked in all. Each settled in one transaction; the vault lent nothing.`
               : `${arbs.length}건 완료, 총 ${usdt(total, quoteDecimals)} ${quoteSymbol} 적립. 각각 한 거래 안에서 정산되었고 볼트는 아무것도 빌려주지 않았습니다.`}
           </p>
-          <div className="table-wrap" tabIndex={0} role="region" aria-label={title}>
+          <div
+            className="table-wrap"
+            tabIndex={0}
+            role="region"
+            aria-label={lang === "en" ? "Every arbitrage, by block" : "블록별 모든 차익거래"}
+          >
             <table className="twin-table">
               <thead>
                 <tr>

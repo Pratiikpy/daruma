@@ -40,7 +40,25 @@ const pausedUntil = new Map<string, number>();
  * `LONGEST_QUEUE_MS` for its turn fails as busy instead, so a page never hangs on the queue. A node on this machine (a
  * fork, a test chain) is not paced.
  */
-export const APP_PACE = Object.freeze({ perSecond: 6, burst: 6 });
+export const APP_PACE = Object.freeze(paceFromEnv(process.env));
+
+/**
+ * The pace from `DARUMA_RPC_PER_SECOND` and `DARUMA_RPC_BURST` (the same knobs the gateway and the core have), 6 and 6
+ * when unset. A site that shares its address with the operator stack (the agent and the gateway read the same public RPC
+ * from it) sets less, so the three together stay inside the RPC's limit; found 2026-12-02, when the site's cold start on
+ * top of a running agent had this address banned twice. A value that is not a positive number is refused, not guessed.
+ */
+export function paceFromEnv(env: Readonly<Record<string, string | undefined>>): { perSecond: number; burst: number } {
+  const read = (name: string, fallback: number): number => {
+    const raw = env[name];
+    if (raw === undefined || raw === "") return fallback;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n <= 0) throw new Error(`${name} must be a positive number, not "${raw}"`);
+    return n;
+  };
+  const perSecond = read("DARUMA_RPC_PER_SECOND", 6);
+  return { perSecond, burst: Math.max(1, Math.floor(read("DARUMA_RPC_BURST", Math.min(6, perSecond)))) };
+}
 const LONGEST_QUEUE_MS = 8_000;
 const paces = new Map<string, { tokens: number; at: number }>();
 

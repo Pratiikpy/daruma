@@ -32,3 +32,5 @@ export const THEME_NAME: Readonly<Record<Theme, Bilingual>> = {
 
 /** No theme picked: Charm in light, Night when the device is set to dark (PRD F69). */
 export const DEVICE_THEME: Bilingual = { en: "Match my device", ko: "기기 설정 따르기" };
+/** The same, short enough for the preferences button on a 320 px screen (QA 2026-12-02: the long form widened it). */
+export const DEVICE_THEME_SHORT: Bilingual = { en: "Auto", ko: "자동" };

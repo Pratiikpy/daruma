@@ -5,7 +5,7 @@
  */
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { DEVICE_THEME, THEME_NAME, THEMES, isTheme, type Lang, type Theme } from "../lib/i18n";
+import { DEVICE_THEME, DEVICE_THEME_SHORT, THEME_NAME, THEMES, isTheme, type Lang, type Theme } from "../lib/i18n";
 
 const YEAR = 365 * 86_400;
 
@@ -43,7 +43,7 @@ export function Prefs({ lang, theme }: { lang: Lang; theme: Theme | null }) {
   return (
     <details className="prefs-menu">
       <summary>
-        {lang === "en" ? "English" : "한국어"} · {(shown === null ? DEVICE_THEME : THEME_NAME[shown])[lang]}
+        {lang === "en" ? "English" : "한국어"} · {(shown === null ? DEVICE_THEME_SHORT : THEME_NAME[shown])[lang]}
       </summary>
       <div className="prefs" aria-busy={pending}>
         <div role="group" aria-label={lang === "en" ? "Language" : "언어"} className="seg">

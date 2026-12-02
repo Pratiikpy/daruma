@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getAddress, type PublicClient } from "viem";
 import { readCardFacts } from "../../src/server/read";
 import { readControlFacts, resetControlReads } from "../../src/server/controls";
-import { APP_PACE, busyUntil, pacedFetch, resetRpcPauses, RpcBusyError } from "../../src/server/live";
+import { APP_PACE, busyUntil, pacedFetch, paceFromEnv, resetRpcPauses, RpcBusyError } from "../../src/server/live";
 import { busyAnswer, busyResponse } from "../../src/server/busy";
 import { cachedReader, KEEP_WARM_MS, SERVE_FRESH_MS } from "../../src/server/cached";
 
@@ -420,5 +420,22 @@ describe("the controls' read", () => {
     await expect(readControlFacts(client, vault)).rejects.toBeInstanceOf(RpcBusyError);
     (client as unknown as { multicall: unknown }).multicall = real;
     expect((await readControlFacts(client, vault)).sigNonce).toBe(4n);
+  });
+});
+
+describe("the pace a deployment sets", () => {
+  it("is 6 a second with bursts of 6 when nothing is set", () => {
+    expect(paceFromEnv({})).toEqual({ perSecond: 6, burst: 6 });
+    expect(APP_PACE).toEqual({ perSecond: 6, burst: 6 });
+  });
+  it("takes a lower pace for a site sharing its address with the agent, the burst no larger than the pace", () => {
+    expect(paceFromEnv({ DARUMA_RPC_PER_SECOND: "2" })).toEqual({ perSecond: 2, burst: 2 });
+    expect(paceFromEnv({ DARUMA_RPC_PER_SECOND: "0.5" })).toEqual({ perSecond: 0.5, burst: 1 });
+    expect(paceFromEnv({ DARUMA_RPC_PER_SECOND: "3", DARUMA_RPC_BURST: "1" })).toEqual({ perSecond: 3, burst: 1 });
+  });
+  it("refuses a value that is not a positive number", () => {
+    expect(() => paceFromEnv({ DARUMA_RPC_PER_SECOND: "fast" })).toThrow(/positive number/);
+    expect(() => paceFromEnv({ DARUMA_RPC_PER_SECOND: "0" })).toThrow(/positive number/);
+    expect(() => paceFromEnv({ DARUMA_RPC_BURST: "-1" })).toThrow(/positive number/);
   });
 });
