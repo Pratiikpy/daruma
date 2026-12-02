@@ -1,0 +1,177 @@
+{
+  "arbTransactions": [
+    {
+      "block": 36472155,
+      "contract": "ArbExecutor",
+      "function": null,
+      "hash": "0xed318b02fd5e181527ee37d661fc03b4ede50d0edb80fd4fce917d04d6108f27",
+      "kind": "CREATE"
+    }
+  ],
+  "broadcast": {
+    "mandateDays": 30,
+    "nonce": 208,
+    "startedAt": 1796127245,
+    "table": [
+      "0xff2b7E501C870980Bf5641B4a70D0F9fb0f6f6ab"
+    ]
+  },
+  "chainId": 133,
+  "codeChecked": true,
+  "commit": "825db09",
+  "compiledHashes": {
+    "src/DecisionBook.sol:DecisionBook": "0xbb68aba06cd7b4d639c61cbd0d41bbf379dafb18e8870a5d39503d0d16ff6099",
+    "src/MandateVault.sol:MandateVault": "0xdbe998f9f91517d3a3f76694d85d20fc2d96b90bb00fb60b7a7943b0276a836d",
+    "src/ReferenceFeed.sol:ReferenceFeed": "0xa96627066709503686ed5cd7c3db51ec003dae53dfc53aff297b0b485eb5cf89",
+    "src/libraries/MandateRules.sol:MandateRules": "0x7e56dc6e2fb7f5446b913e49c37b1a0d9eb1f253637f93cad4614309bfc4b790",
+    "src/libraries/TradeGates.sol:TradeGates": "0x7b21991ed319982d00163d46328b415ab300a758368a1f362e3e5568e0f6dec4",
+    "src/libraries/VaultAdmin.sol:VaultAdmin": "0xbad40abe0be5cfa25786dc71f26264c919c775c1e5b722331b74c8cc6a6e1cd4",
+    "src/libraries/VaultLedger.sol:VaultLedger": "0x7ca80ab0a8c5c40403d8488759e3b606e1216bf47d8c6a4fe5fffa3895963b69",
+    "src/libraries/VaultPricing.sol:VaultPricing": "0xf5650b2bcc054d14e1c25abfb2cb1f76bc708576b9d709258d5466f2d76b12cb"
+  },
+  "compiler": {
+    "evmVersion": "cancun",
+    "optimizer": {
+      "enabled": true,
+      "runs": 2000
+    },
+    "version": "0.8.28+commit.7893614a",
+    "viaIR": true
+  },
+  "contracts": {
+    "arb": "0x2122b170defe13a74ee364ed77c342715ef47f5c",
+    "book": "0x5bf91f17a58b077bb061dab67547664a19921912",
+    "feed": "0x5defdd862f1fd097cd71d21b9f03ae6f7051da7b",
+    "vault": "0xfac2ca70df72bfa6a1bf8745d606f59f93e1caeb"
+  },
+  "deployer": "0x9b6b4259012307F85c9b692488c02B2c6765ea0f",
+  "guardian": "0xB4d3e2346E1312CdB4fa3EB9c8ebE3F6Dd0aB3B7",
+  "initialMandate": [
+    1,
+    1798719256,
+    20000000000000000000,
+    100000000000000000000,
+    2000000000000000000,
+    10,
+    600,
+    6000,
+    3000,
+    100,
+    150,
+    300,
+    100,
+    500,
+    5500,
+    500,
+    0,
+    0,
+    0,
+    100,
+    450,
+    7200,
+    true
+  ],
+  "keeper": "0x1134569890B9682cF870440c06A8615f0547f46c",
+  "libraries": {
+    "src/libraries/MandateRules.sol:MandateRules": "0x9F42211544c1B91cbcBbBf1fecEE8c8e5CE86711",
+    "src/libraries/TradeGates.sol:TradeGates": "0x6F45fa61116871B854270705d389C9B9954AECb5",
+    "src/libraries/VaultAdmin.sol:VaultAdmin": "0xc17Ea28bB1a2258f645d5AD92161A492C6fe0F06",
+    "src/libraries/VaultLedger.sol:VaultLedger": "0xFA4a40528b0fc63B3863bE1606eBcA4c3f83A39f",
+    "src/libraries/VaultPricing.sol:VaultPricing": "0x604058c3b717143A0D130EFAc84B6C7f0483A58D"
+  },
+  "listing": "listed",
+  "loosenDelayS": 3600,
+  "mandateDays": 30,
+  "network": "testnet",
+  "pools": {
+    "0xff2b7E501C870980Bf5641B4a70D0F9fb0f6f6ab": "listed"
+  },
+  "preflight": {
+    "balanceWei": "111899002805236096",
+    "blockTimeS": 2.0,
+    "blocksSampled": 100,
+    "chainId": 133,
+    "deployer": "0x9b6b4259012307F85c9b692488c02B2c6765ea0f",
+    "estimateWei": "55970990027985496",
+    "sampledTo": 36470268
+  },
+  "sources": {
+    "links": {
+      "src/DecisionBook.sol:DecisionBook": "https://testnet-explorer.hskchain.net/address/0x5bf91f17a58b077bb061dab67547664a19921912?tab=contract",
+      "src/ReferenceFeed.sol:ReferenceFeed": "https://testnet-explorer.hskchain.net/address/0x5defdd862f1fd097cd71d21b9f03ae6f7051da7b?tab=contract"
+    },
+    "state": "verifying"
+  },
+  "transactions": [
+    {
+      "block": 36470306,
+      "contract": "MandateRules",
+      "function": null,
+      "hash": "0xb68e6a95b88e6070d9991976cdbef15763adf9df19deed1da64d0fc9876f6722",
+      "kind": "CREATE2"
+    },
+    {
+      "block": 36470307,
+      "contract": "VaultPricing",
+      "function": null,
+      "hash": "0x7af64478ab95399e330d232eb8f2c9245f07e5c3497cb7fa2324aeb8aae32b5a",
+      "kind": "CREATE2"
+    },
+    {
+      "block": 36470308,
+      "contract": "TradeGates",
+      "function": null,
+      "hash": "0xe3dd10ee6f9db39d8fd5f757c7e975d3f0b75155e91a979bd6898c9ddaf027ba",
+      "kind": "CREATE2"
+    },
+    {
+      "block": 36470309,
+      "contract": "VaultLedger",
+      "function": null,
+      "hash": "0x9b54711d73e075de4187dbe4c2416ecb22af44e4086daa0b18538cc04fb342c7",
+      "kind": "CREATE2"
+    },
+    {
+      "block": 36470310,
+      "contract": "VaultAdmin",
+      "function": null,
+      "hash": "0x25db71fd58ea5e15ba69164e5a0e76d13b5dbe25662dbd7ca5badd837ed706bb",
+      "kind": "CREATE2"
+    },
+    {
+      "block": 36470311,
+      "contract": "ReferenceFeed",
+      "function": null,
+      "hash": "0x1a3e8b17d17f5e6bd81791863f69916168dee8c72f1ee3230e4f134abb07dce4",
+      "kind": "CREATE"
+    },
+    {
+      "block": 36470312,
+      "contract": "DecisionBook",
+      "function": null,
+      "hash": "0xb2ea7768aaca042d8a858d80c3298d4bb3e8e60e8c4e9e182df4ee6ac1a1ee43",
+      "kind": "CREATE"
+    },
+    {
+      "block": 36470314,
+      "contract": "MandateVault",
+      "function": null,
+      "hash": "0x0b63adf75101979b49f4eba03263054bdf800144b3e26a3ca1abf28b231f7ce0",
+      "kind": "CREATE"
+    },
+    {
+      "block": 36470316,
+      "contract": "DecisionBook",
+      "function": "bindVault(address)",
+      "hash": "0x736608b42e247e707acf81208583ebb3e9e2e56214a2cdc7f6ea40bc00992f82",
+      "kind": "CALL"
+    },
+    {
+      "block": 36470318,
+      "contract": "ReferenceFeed",
+      "function": "configure(address,(bool,uint24,uint24,uint32,uint32),int24)",
+      "hash": "0xa06034c13ed546b1405598a6c9fa222d5aa6d2735b7d1834b5ddc915f452c591",
+      "kind": "CALL"
+    }
+  ]
+}
