@@ -5,6 +5,7 @@
  * (`test/fixture/plan-cost.json`); integer arithmetic in the quote token's base units with the vault's tick pricing.
  */
 import { valueAtTick } from "../exits/floor";
+import { readable } from "../figures";
 
 const BPS = 10_000n;
 
@@ -112,12 +113,7 @@ export interface Unit {
   readonly decimals: number;
 }
 
-const units = (v: bigint, u: Unit): string => {
-  const base = 10n ** BigInt(u.decimals);
-  const whole = (v / base).toLocaleString("en-US");
-  const frac = (v % base).toString().padStart(u.decimals, "0").replace(/0+$/, "");
-  return `${frac.length === 0 ? whole : `${whole}.${frac}`} ${u.symbol}`.trim();
-};
+const units = (v: bigint, u: Unit): string => `${readable(v, u.decimals)} ${u.symbol}`.trim();
 
 /** The cost in the card's words: plain figures, each with its unit, the sign said in words. */
 export function costRows(c: PlanCost, quote: Unit, asset: Unit): CostRow[] {

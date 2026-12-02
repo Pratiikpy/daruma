@@ -16,8 +16,28 @@ const DELAY_MS = 5_000;
 let mode = "pass";
 const counts = { pass: 0, delay: 0, busy: 0, down: 0 };
 
+// The app does not pace a node on its own machine, and this proxy is one: so the proxy paces what it forwards at the
+// app's own steady pace for a remote RPC (`APP_PACE` in src/server/live.ts: 6 a second, one at a time), as the
+// deployed app would. Without it a cold server's first reads reach the public RPC as one burst and are refused, and
+// every screen shows "asked us to wait" in the state meant to be normal (found 2026-12-02).
+const PACE_MS = Math.ceil(1000 / 6);
+let nextSlot = 0;
+let lane = Promise.resolve();
+function paced(fn) {
+  const run = lane.then(async () => {
+    const wait = nextSlot - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    nextSlot = Date.now() + PACE_MS;
+    return fn();
+  });
+  lane = run.catch(() => {});
+  return run;
+}
+
 async function forward(body) {
-  const res = await fetch(upstream, { method: "POST", headers: { "content-type": "application/json" }, body });
+  const res = await paced(() =>
+    fetch(upstream, { method: "POST", headers: { "content-type": "application/json" }, body }),
+  );
   return { status: res.status, text: await res.text(), retryAfter: res.headers.get("retry-after") };
 }
 

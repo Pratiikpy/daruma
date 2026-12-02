@@ -54,7 +54,8 @@ html:lang(ko) :is(.rule-words, .rule-rows dd, .rule-state, .rule-card .notes) {
 .rule-item.state-expired,
 .rule-item.state-cancelled,
 .rule-item.state-revoked {
-  opacity: 0.82;
+  /* finished: told by the state's word and a dashed edge, never by fading the text below contrast (QA 2026-12-02) */
+  border-style: dashed;
 }
 .rule-head {
   display: flex;

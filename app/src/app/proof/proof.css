@@ -312,7 +312,8 @@
   }
   .twin-table tr {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    /* minmax(0, …): a long figure wraps inside its cell instead of widening the card past the screen (QA 2026-12-02) */
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--dm-space-1) var(--dm-space-3);
     padding: var(--dm-space-2) 0;
     border-bottom: 1px solid var(--dm-line);
@@ -321,6 +322,8 @@
   .twin-table td {
     border: 0;
     padding: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .twin-table th[scope="row"] {
     grid-column: 1 / -1;

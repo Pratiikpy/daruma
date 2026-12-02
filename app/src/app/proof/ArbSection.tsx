@@ -6,13 +6,10 @@ import { venueOf } from "../../lib/venues";
 import type { Lang } from "../../lib/i18n";
 import type { Arbitrage } from "../../server/arbitrages";
 import type { Address } from "viem";
+import { exact, readable } from "../../lib/figures";
 
 const short = (a: string): string => `${a.slice(0, 6)}…${a.slice(-4)}`;
-const usdt = (units: bigint, decimals: number): string => {
-  const scale = 10n ** BigInt(decimals);
-  const frac = (units % scale).toString().padStart(decimals, "0");
-  return `${(units / scale).toLocaleString("en-US")}.${frac}`;
-};
+const usdt = readable;
 
 function Venue({ chainId, pool }: { chainId: number; pool: Address }) {
   const name = venueOf(chainId, pool);
@@ -114,10 +111,18 @@ export function ArbSection({
                     <td data-label={lang === "en" ? "Sold on" : "매도처"}>
                       <Venue chainId={chainId} pool={a.sellPool} />
                     </td>
-                    <td className="dm-figure" data-label={lang === "en" ? "In" : "투입"}>
+                    <td
+                      className="dm-figure"
+                      data-label={lang === "en" ? "In" : "투입"}
+                      title={`${exact(a.amountIn, quoteDecimals)} ${quoteSymbol}`}
+                    >
                       {usdt(a.amountIn, quoteDecimals)} {quoteSymbol}
                     </td>
-                    <td className="dm-figure gain" data-label={lang === "en" ? "Profit" : "이익"}>
+                    <td
+                      className="dm-figure gain"
+                      data-label={lang === "en" ? "Profit" : "이익"}
+                      title={`${exact(a.profit, quoteDecimals)} ${quoteSymbol}`}
+                    >
                       +{usdt(a.profit, quoteDecimals)} {quoteSymbol}
                     </td>
                     <td data-label={lang === "en" ? "Transaction" : "거래"}>

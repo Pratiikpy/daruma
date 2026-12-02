@@ -48,7 +48,7 @@ describe("the proof's arbitrage section", () => {
   it("lists each one with its exact profit and a link to its transaction, and the total", () => {
     const html = render({ arbs: [one, { ...one, tx: `0x${"ab".repeat(32)}`, profit: 1n }] });
     expect(html).toContain("2 completed, 7.046931 USDT booked in all.");
-    expect(html).toContain("+7.046930 USDT");
+    expect(html).toContain("+7.04693 USDT");
     expect(html).toContain("+0.000001 USDT");
     expect(html).toContain(`/tx/${one.tx}`);
     expect(html).toContain("30,751,017");
@@ -57,6 +57,18 @@ describe("the proof's arbitrage section", () => {
   });
 
   it("speaks Korean", () => {
-    expect(render({ arbs: [one] }, "ko")).toContain("1건 완료, 총 7.046930 USDT 적립");
+    expect(render({ arbs: [one] }, "ko")).toContain("1건 완료, 총 7.04693 USDT 적립");
+  });
+
+  it("rounds an 18-decimal quote token to what a phone can show, the exact amount in its title (QA 2026-12-02)", () => {
+    const html = render({
+      chainId: 133,
+      quoteDecimals: 18,
+      arbs: [{ ...one, amountIn: 6_588101537063411246n, profit: 108985986179136581n }],
+    });
+    expect(html).toContain("1 completed, 0.108986 USDT booked in all.");
+    expect(html).toContain(">6.5881 USDT<");
+    expect(html).toContain('title="6.588101537063411246 USDT"');
+    expect(html).toContain('title="0.108985986179136581 USDT"');
   });
 });

@@ -6,6 +6,7 @@
  */
 import type { Bilingual } from "../i18n";
 import { describeRule, utcText, type Row } from "./describe";
+import { readable } from "../figures";
 import { plainUnits } from "./price";
 import { ruleDigest } from "./typed";
 import type { RuleFacts, RuleTerms } from "./types";
@@ -121,8 +122,8 @@ export function ruleItems(listing: unknown, f: RuleFacts): RuleItem[] {
       const decimals = r.buy ? f.quoteDecimals : (pool?.assetDecimals ?? 0);
       const unit = r.buy ? f.quoteSymbol : (pool?.symbol ?? "");
       const progress = bi(
-        `${plainUnits(l.filled, decimals)} of ${plainUnits(r.total, decimals)} ${unit} filled`.trim(),
-        `${plainUnits(r.total, decimals)} ${unit} 중 ${plainUnits(l.filled, decimals)} 체결`.replace("  ", " "),
+        `${readable(l.filled, decimals)} of ${plainUnits(r.total, decimals)} ${unit} filled`.trim(),
+        `${plainUnits(r.total, decimals)} ${unit} 중 ${readable(l.filled, decimals)} 체결`.replace("  ", " "),
       );
       const pct = r.total === 0n ? 0 : Number((l.filled * 100n) / r.total);
       const canCancel = state === "active" || state === "waiting";

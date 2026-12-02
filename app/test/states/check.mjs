@@ -14,7 +14,8 @@ const rows = [...byName.values()];
 // [state, screen, language, what the page must say] (a regular expression over the page's text)
 const EXPECT = [
   ["normal", "desk", "en", /No decisions to show: the agent's signed record is not available here/],
-  ["normal", "", "en", /No open positions/],
+  // the live card read at a block, whatever the vault holds (vault v2 holds WHSK since its owner's rule filled)
+  ["normal", "", "en", /streaming[\s\S]*EQUITY AT THE POOL'S PRICE/i],
   ["empty-record", "desk", "en", /No decisions yet/],
   ["broken-record", "desk", "en", /Could not load decisions: the signed record could not be read or did not verify/],
   ["broken-record", "desk", "ko", /결정을 불러오지 못했습니다/],
