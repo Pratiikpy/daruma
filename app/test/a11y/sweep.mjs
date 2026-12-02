@@ -133,6 +133,8 @@ try {
         try {
           await p.goto(`${BASE}/${screen}`, { waitUntil: "domcontentloaded", timeout: 90_000 });
           await p.waitForTimeout(4_000);
+          // the limits page draws a card only as it nears the screen (F4b); a screenshot and an axe pass read all of them
+          await p.addStyleTag({ content: ".limits > .card { content-visibility: visible !important; }" });
           await p.screenshot({ path: join(OUT, `${name}.png`), fullPage: true });
           const overflow = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
           const motion = await p.evaluate(() =>

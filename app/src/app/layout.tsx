@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
-import { DM_Mono, Noto_Sans_KR, Noto_Serif_KR } from "next/font/google";
+import { DM_Mono } from "next/font/google";
 import localFont from "next/font/local";
 import type { ReactNode } from "react";
 import "@daruma/brand/brand.css";
@@ -15,6 +15,7 @@ import type { LiveCard } from "../lib/card";
 import { live } from "../server/live";
 import { readPrefs } from "../server/prefs";
 import { readPaperSync } from "../server/paperSync";
+import { koFaces } from "../server/koFaces";
 
 export const metadata: Metadata = {
   title: "Daruma",
@@ -28,8 +29,9 @@ export const dynamic = "force-dynamic";
 // the brand's five faces, served from the app's own origin: a page's type never waits on, or tells, a third party.
 // Shippori Mincho and Zen Kaku Gothic New set only the Latin text (Korean is set in Noto), so only their Latin files
 // are taken, from Fontsource (OFL-1.1): from Google they come as hundreds of Japanese unicode-range slices whose
-// @font-face rules alone were 160 KB of render-blocking CSS on every page. Noto Sans KR is the variable font, one set
-// of slices for every weight instead of three. DM Mono, the figures' face, is the one preloaded; the rest load on use
+// @font-face rules alone were 160 KB of render-blocking CSS on every page. DM Mono, the figures' face, is the one
+// preloaded; the rest load on use. The two Noto faces are not here: their 248 slice rules cost an English page about
+// 700 ms of main-thread time on a phone, so server/koFaces.ts sends the Hangul slices to Korean pages only
 const display = localFont({
   src: [
     {
@@ -67,20 +69,7 @@ const ui = localFont({
   variable: "--dm-face-ui",
 });
 const figure = DM_Mono({ weight: ["400", "500"], subsets: ["latin"], display: "swap", variable: "--dm-face-figure" });
-const sansKr = Noto_Sans_KR({
-  subsets: ["latin"],
-  display: "swap",
-  preload: false,
-  variable: "--dm-face-sans-kr",
-});
-const serifKr = Noto_Serif_KR({
-  weight: ["600"],
-  subsets: ["latin"],
-  display: "swap",
-  preload: false,
-  variable: "--dm-face-serif-kr",
-});
-const FACES = [display, ui, figure, sansKr, serifKr].map((f) => f.variable).join(" ");
+const FACES = [display, ui, figure].map((f) => f.variable).join(" ");
 
 /** How long a page waits for the chain's first reading before it is sent without it. */
 const FIRST_READ_WAIT_MS = 3_000;
@@ -105,8 +94,18 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     ]));
   const now = Math.floor(Date.now() / 1000);
   const paperSync = card?.mode === "paper" ? await readPaperSync() : null;
+  const ko = koFaces();
   return (
     <html lang={lang} data-theme={theme} className={FACES}>
+      {/* inline, so the faces cost no round trip; `href` and `precedence` make React keep one copy in the head */}
+      <style href="ko-faces-base" precedence="faces">
+        {ko.baseCss}
+      </style>
+      {lang === "ko" ? (
+        <style href="ko-faces-hangul" precedence="faces">
+          {ko.hangulCss}
+        </style>
+      ) : null}
       <body className="dm-texture">
         <LiveProvider
           initial={card ? wire(card) : null}

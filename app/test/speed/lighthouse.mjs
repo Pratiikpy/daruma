@@ -3,7 +3,9 @@
 //
 //   node test/speed/lighthouse.mjs <out dir> [runs]          (run from daruma/app, after `next build`)
 //
-// SPEED_SCREENS ("home" for the landing page) takes part of it.
+// SPEED_SCREENS ("home" for the landing page) takes part of it. SPEED_METHOD=devtools measures under real throttling.
+// SPEED_LANG=ko asks for the Korean pages (Accept-Language: ko).
+// SPEED_RPC_URL points the app at another RPC (a replaying proxy, so repeated runs do not load the public one).
 import { spawn, execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -27,7 +29,8 @@ const SCREENS = process.env.SPEED_SCREENS
   : ALL;
 
 const env = { ...process.env, DARUMA_CHAIN_ID: "133", DARUMA_FROM_BLOCK: FROM_BLOCK };
-delete env.DARUMA_RPC_URL;
+if (process.env.SPEED_RPC_URL) env.DARUMA_RPC_URL = process.env.SPEED_RPC_URL;
+else delete env.DARUMA_RPC_URL;
 const next = join(APP_DIR, "node_modules", "next", "dist", "bin", "next");
 const app = spawn(process.execPath, [next, "start", "-p", String(PORT)], { cwd: APP_DIR, env, stdio: "ignore" });
 const log = join(OUT, "speed.jsonl");
@@ -56,6 +59,7 @@ try {
           "--output=json",
           `--output-path=${json}`,
           "--only-categories=performance,best-practices",
+          ...(process.env.SPEED_LANG ? [`--extra-headers={"Accept-Language":"${process.env.SPEED_LANG}"}`] : []),
           ...(process.env.SPEED_METHOD ? [`--throttling-method=${process.env.SPEED_METHOD}`] : []),
           `--chrome-path=${CHROME}`,
           "--chrome-flags=--headless=new --no-first-run",

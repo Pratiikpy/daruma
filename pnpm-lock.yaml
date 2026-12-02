@@ -54,6 +54,12 @@ importers:
       '@daruma/verify':
         specifier: workspace:*
         version: link:../packages/verify
+      '@fontsource-variable/noto-sans-kr':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/noto-serif-kr':
+        specifier: 5.3.1
+        version: 5.3.1
       '@fontsource/shippori-mincho':
         specifier: 5.3.0
         version: 5.3.0
@@ -781,6 +787,12 @@ packages:
     peerDependencies:
       ajv-formats: ^3.0.1
       typebox: ^1.1.14
+
+  '@fontsource-variable/noto-sans-kr@5.3.1':
+    resolution: {integrity: sha512-f5aty6Qgk2LVU5TjCtXHxiYHqUWYW8f75ll0Chn8ucCqoOlIomcACUwf1V47yUt6wTdWZiGr3dcbQk+zlOspMA==}
+
+  '@fontsource/noto-serif-kr@5.3.1':
+    resolution: {integrity: sha512-xtsAgK4S4MjPllHRSAFaMiB7xnFb8Nlhx47uPaD/qvyTP5WgRICNawZmwGzLVshCyA/QmydSVzA9kWF8otycpQ==}
 
   '@fontsource/shippori-mincho@5.3.0':
     resolution: {integrity: sha512-S41kRxQuubAaYss+LeXu0IOc02RQwsPaJbR1cWZx4VV15hXaYZViH3WAve9HpDVFqKYd/BVk86Bg7lp9ytV3KQ==}
@@ -4192,6 +4204,10 @@ snapshots:
     dependencies:
       ajv-formats: 3.0.1(ajv@8.20.0)
       typebox: 1.4.7
+
+  '@fontsource-variable/noto-sans-kr@5.3.1': {}
+
+  '@fontsource/noto-serif-kr@5.3.1': {}
 
   '@fontsource/shippori-mincho@5.3.0': {}
 
