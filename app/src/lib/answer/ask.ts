@@ -379,7 +379,7 @@ export function answer(text: string, t: Turn): Answer {
       );
       break;
     case "setting":
-      say("That is a setting: see the proposal card below.", "설정 변경입니다. 아래 제안 카드를 보세요.", {
+      say("That is a request about your settings: see the card below.", "설정에 대한 요청입니다. 아래 카드를 보세요.", {
         kind: "rule",
       });
       break;
