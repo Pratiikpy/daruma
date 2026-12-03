@@ -36,6 +36,44 @@ decision is committed on chain before the trade, with odds the agent measures fr
 revealed and settled against what actually happened. Decisions it refuses are committed and settled too, so its record shows what it chose
 not to do as well as what it did.
 
+## Daruma in plain words
+
+**The problem.** You want a program to trade for you, but you do not want to hand it your keys. Most trading bots ask you
+to trust them. If one goes wrong, your money goes with it, and you find out afterwards.
+
+**What Daruma does differently.**
+
+- **Your money stays in your own safe, not with the bot.** The safe (we call it a vault) is a small program on the
+  blockchain that only you own. The bot can ask it to make a trade, but the safe checks every request against your
+  rules. Even if the bot is hacked or misbehaves, it cannot take your money out.
+- **You write the rules like a text message.** "Never put more than twelve dollars in one trade." "Be more careful."
+  "Stop trading Bitcoin." It works in English and Korean. Nothing changes until you approve it with your wallet.
+- **It writes down what it is about to do before it does it.** The note goes somewhere nobody can edit, and afterwards
+  the result is checked against what it said. When it decides not to trade, that is written down too.
+- **You can check all of it yourself.** No sign-up and no wallet. One button tries eleven ways to rob the safe, and you
+  watch it refuse them. Another recomputes the whole record in your browser, and if you change a single letter it
+  tells you exactly where.
+
+**What using it looks like.**
+
+1. Open the chat and say your limits in your own words. Approve them with your wallet.
+2. The agent watches the market on HSKSwap and trades, or sits out, inside those limits.
+3. Ask it anything, for example "Why didn't you trade?". It answers from its own written record and shows where each
+   line came from.
+4. Pause or stop it whenever you like.
+
+**The honest part.** Daruma runs on a test network with test money today. It does not promise profit: on this exchange the
+one strategy we tested loses money, so the agent refuses to trade it and says so. What Daruma offers is safety and proof,
+not returns.
+
+| Word we use | What it means |
+|---|---|
+| Vault | Your own safe on the blockchain. Only you can take money out. |
+| Limits | The rules you set: how much per trade, how often, how careful. |
+| Committed | Written down on the blockchain before acting, so it cannot be changed later. |
+| Settled | Checked afterwards against what really happened. |
+| Testnet | A practice copy of the blockchain that uses test money. |
+
 ## See it
 
 <table>
@@ -78,7 +116,7 @@ No install and no wallet are needed to look. Everything below is on the live sit
 | Chat with positions and profit and loss live | Chat, live card and desk read from the chain every block; every figure names its source. | [Chat](https://daruma.knole.me/chat) |
 | Adjust size, frequency, risk and assets by conversation | Limits and standing orders in words, applied only by your wallet's signature. | [Limits](https://daruma.knole.me/limits) |
 
-## What it does
+## What it does, in detail
 
 - **Your money stays in your own vault.** A contract you own holds the funds. The agent's key can swap only through
   the vault's checks, tighten a limit, stop new buying and send its heartbeat. It cannot withdraw, loosen a limit, add
@@ -219,7 +257,7 @@ flowchart LR
 4. **Check again.** The vault checks your limits once more on chain and reverts anything outside them. Then the
    decision is revealed, and later settled against the price that followed.
 
-## Under the hood
+## For engineers: under the hood
 
 The parts that make the claims above hold. Each is wired into the running product and covered by tests.
 
